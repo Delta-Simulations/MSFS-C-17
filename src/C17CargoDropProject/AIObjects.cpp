@@ -1,15 +1,16 @@
 ﻿#include <windows.h>
 #include <tchar.h>
 #include <stdio.h>
-#include <vector>
+#include <map>
+#include <cmath>
+#include <cstring>
 #include "SimConnect.h"
 
 int quit = 0;
 HANDLE hSimConnect = NULL;
-std::vector<DWORD> cargoIDs;
 
-// Track L:C17_AD_RedLT last value
-double g_lastDrop = 0.0;
+// Sync external cargo to the same release indication as the onboard animation.
+bool g_lastDrop = false;
 bool   g_lastDropValid = false;
 DWORD  g_lastDropPollTick = 0;
 
@@ -22,7 +23,6 @@ enum EVENT_ID {
 
 enum DATA_REQUEST_ID {
     REQUEST_USER_POSITION = 0,
-    REQUEST_CARGO_POSITION = 1,
     REQUEST_LVAR_DROP = 2
 };
 
@@ -39,6 +39,25 @@ struct UserPosition {
     double Altitude;
     double Heading;
 };
+struct PendingCargo {
+    UserPosition origin;
+    DWORD queuedAt;
+};
+std::map<DWORD, PendingCargo> pendingCargo;
+std::map<DWORD, UserPosition> cargoOrigins;
+DWORD nextCargoRequest = 100;
+
+HRESULT requestUserPosition() {
+    return SimConnect_RequestDataOnSimObject(
+        hSimConnect, REQUEST_USER_POSITION, DEFINITION_USER_POSITION,
+        SIMCONNECT_OBJECT_ID_USER, SIMCONNECT_PERIOD_ONCE);
+}
+
+HRESULT requestDropSignal() {
+    return SimConnect_RequestDataOnSimObject(
+        hSimConnect, REQUEST_LVAR_DROP, DEFINITION_LVAR_DROP,
+        SIMCONNECT_OBJECT_ID_USER, SIMCONNECT_PERIOD_ONCE);
+}
 
 // Spawn cargo at user-defined location
 void setUpCargo(double latitude, double longitude, double altitude, double heading)
@@ -58,15 +77,18 @@ void setUpCargo(double latitude, double longitude, double altitude, double headi
     printf("Spawning Cargo at Lat: %f, Lon: %f, Alt: %f, Heading: %f\n",
         latitude, longitude, altitude, heading);
 
+    const DWORD request = nextCargoRequest++;
     hr = SimConnect_AICreateSimulatedObject(
         hSimConnect,
         "ISU_Animal",                    // Model title in sim
         Init,
-        REQUEST_CARGO_POSITION
+        request
     );
 
     if (FAILED(hr)) {
-        printf("Failed to spawn Cargo. HRESULT: %d\n", hr);
+        printf("Failed to spawn Cargo. HRESULT: %ld\n", hr);
+    } else {
+        pendingCargo.emplace(request, PendingCargo{{latitude, longitude, altitude, heading}, GetTickCount()});
     }
 }
 
@@ -122,7 +144,8 @@ void removeAllCargo()
 {
     HRESULT hr;
 
-    for (DWORD cargoID : cargoIDs) {
+    for (const auto& cargo : cargoOrigins) {
+        const auto cargoID = cargo.first;
         if (cargoID != SIMCONNECT_OBJECT_ID_USER) {
             hr = SimConnect_AIRemoveObject(hSimConnect, cargoID, 0);
             if (SUCCEEDED(hr)) {
@@ -133,7 +156,7 @@ void removeAllCargo()
             }
         }
     }
-    cargoIDs.clear();
+    cargoOrigins.clear();
 }
 
 // Handle SimConnect events
@@ -151,34 +174,19 @@ void CALLBACK MyDispatchProcSO(SIMCONNECT_RECV* pData, DWORD cbData, void* pCont
         {
         case EVENT_Z:
             // Request the user's current position to spawn cargo
-            hr = SimConnect_RequestDataOnSimObject(
-                hSimConnect,
-                REQUEST_USER_POSITION,
-                SIMCONNECT_OBJECT_ID_USER,
-                DEFINITION_USER_POSITION,
-                SIMCONNECT_PERIOD_ONCE,
-                0, 0, 0, 0
-            );
+            hr = requestUserPosition();
             if (FAILED(hr)) {
                 printf("Failed to request user position (Z). HRESULT: %d\n", hr);
             }
             break;
 
         case EVENT_X:
-            // Set waypoints for all cargo using current user position
-            hr = SimConnect_RequestDataOnSimObject(
-                hSimConnect,
-                REQUEST_USER_POSITION,
-                SIMCONNECT_OBJECT_ID_USER,
-                DEFINITION_USER_POSITION,
-                SIMCONNECT_PERIOD_ONCE,
-                0, 0, 0, 0
-            );
-            if (FAILED(hr)) {
-                printf("Failed to request user position for waypoints. HRESULT: %d\n", hr);
+            // Reissue the existing cargo routes without spawning or moving the target.
+            for (const auto& cargo : cargoOrigins) {
+                const auto& origin = cargo.second;
+                setCargoWaypoints(origin.Latitude, origin.Longitude, origin.Altitude, cargo.first);
             }
             break;
-
         case EVENT_C:
             removeAllCargo();
             break;
@@ -195,13 +203,17 @@ void CALLBACK MyDispatchProcSO(SIMCONNECT_RECV* pData, DWORD cbData, void* pCont
         SIMCONNECT_RECV_SIMOBJECT_DATA* pObjData =
             (SIMCONNECT_RECV_SIMOBJECT_DATA*)pData;
 
-        if (pObjData->dwRequestID == REQUEST_USER_POSITION)
+        if (pObjData->dwRequestID == REQUEST_USER_POSITION &&
+            pObjData->dwDefineID == DEFINITION_USER_POSITION && pObjData->dwDefineCount == 4)
         {
-            UserPosition* pUserPos = (UserPosition*)&pObjData->dwData;
-            double latitude = pUserPos->Latitude;
-            double longitude = pUserPos->Longitude;
-            double altitude = pUserPos->Altitude;
-            double heading = pUserPos->Heading;
+            UserPosition position{};
+            const auto offset = reinterpret_cast<const char*>(&pObjData->dwData) - reinterpret_cast<const char*>(pData);
+            if (cbData < offset + sizeof position) break;
+            std::memcpy(&position, &pObjData->dwData, sizeof position);
+            double latitude = position.Latitude;
+            double longitude = position.Longitude;
+            double altitude = position.Altitude;
+            double heading = position.Heading;
 
             printf("User Position - Lat: %f, Lon: %f, Alt: %f, Heading: %f\n",
                 latitude, longitude, altitude, heading);
@@ -209,39 +221,23 @@ void CALLBACK MyDispatchProcSO(SIMCONNECT_RECV* pData, DWORD cbData, void* pCont
             // Spawn cargo at this position
             setUpCargo(latitude, longitude, altitude, heading);
 
-            // Optionally assign waypoints to all cargo
-            for (DWORD cargoID : cargoIDs) {
-                setCargoWaypoints(latitude, longitude, altitude, cargoID);
-            }
         }
-        else if (pObjData->dwRequestID == REQUEST_LVAR_DROP)
+        else if (pObjData->dwRequestID == REQUEST_LVAR_DROP &&
+                 pObjData->dwDefineID == DEFINITION_LVAR_DROP && pObjData->dwDefineCount == 1)
         {
-            // L:C17_AD_RedLT value (FLOAT64)
-            double currentDrop = *(double*)&pObjData->dwData;
-
-            bool changed = false;
-            if (!g_lastDropValid || currentDrop != g_lastDrop)
-                changed = true;
-
+            double value{};
+            const auto offset = reinterpret_cast<const char*>(&pObjData->dwData) - reinterpret_cast<const char*>(pData);
+            if (cbData < offset + sizeof value) break;
+            std::memcpy(&value, &pObjData->dwData, sizeof value);
+            if (!std::isfinite(value)) break;
+            const bool currentDrop = value != 0.0;
+            const bool released = g_lastDropValid && !g_lastDrop && currentDrop;
             g_lastDrop = currentDrop;
             g_lastDropValid = true;
 
-            if (changed) {
-                printf("L:C17_AD_RedLT changed to %f, requesting user position to drop cargo.\n",
-                    currentDrop);
-
-                hr = SimConnect_RequestDataOnSimObject(
-                    hSimConnect,
-                    REQUEST_USER_POSITION,
-                    SIMCONNECT_OBJECT_ID_USER,
-                    DEFINITION_USER_POSITION,
-                    SIMCONNECT_PERIOD_ONCE,
-                    0, 0, 0, 0
-                );
-                if (FAILED(hr)) {
-                    printf("Failed to request user position for L:C17_AD_RedLT change. HRESULT: %d\n",
-                        hr);
-                }
+            if (released) {
+                hr = requestUserPosition();
+                if (FAILED(hr)) printf("Could not read position for cargo drop. HRESULT: %ld\n", hr);
             }
         }
         break;
@@ -252,11 +248,23 @@ void CALLBACK MyDispatchProcSO(SIMCONNECT_RECV* pData, DWORD cbData, void* pCont
         SIMCONNECT_RECV_ASSIGNED_OBJECT_ID* pObjData =
             (SIMCONNECT_RECV_ASSIGNED_OBJECT_ID*)pData;
 
-        if (pObjData->dwRequestID == REQUEST_CARGO_POSITION) {
-            DWORD cargoID = pObjData->dwObjectID;
-            cargoIDs.push_back(cargoID);
+        const auto pending = pendingCargo.find(pObjData->dwRequestID);
+        if (pending != pendingCargo.end() && pObjData->dwObjectID != SIMCONNECT_OBJECT_ID_USER) {
+            const auto origin = pending->second.origin;
+            pendingCargo.erase(pending);
+            const DWORD cargoID = pObjData->dwObjectID;
+            cargoOrigins.emplace(cargoID, origin);
             printf("Cargo assigned object ID: %lu\n", cargoID);
+            setCargoWaypoints(origin.Latitude, origin.Longitude, origin.Altitude, cargoID);
         }
+        break;
+    }
+
+    case SIMCONNECT_RECV_ID_EXCEPTION:
+    {
+        const auto* error = (const SIMCONNECT_RECV_EXCEPTION*)pData;
+        printf("SimConnect exception: %lu (send %lu, index %lu)\n",
+            error->dwException, error->dwSendID, error->dwIndex);
         break;
     }
 
@@ -329,11 +337,11 @@ void testCargoSpawn()
             SIMCONNECT_DATATYPE_WAYPOINT
         );
 
-        // Set up L:C17_AD_RedLT L:Var definition (MSFS/SimConnect L:Var pattern)
+        // Set up L:C17_AD_GreenLT L:Var definition (MSFS/SimConnect L:Var pattern)
         hr = SimConnect_AddToDataDefinition(
             hSimConnect,
             DEFINITION_LVAR_DROP,
-            "L:C17_AD_RedLT",
+            "L:C17_AD_GreenLT",
             "number",
             SIMCONNECT_DATATYPE_FLOAT64
         ); // L vars are always FLOAT64 and use "number" as unit.[web:12][web:8]
@@ -341,7 +349,7 @@ void testCargoSpawn()
         printf("Press 'Z' to spawn Cargo.\n");
         printf("Press 'X' to set waypoints for Cargo.\n");
         printf("Press 'C' to remove all Cargo.\n");
-        printf("Changing L:C17_AD_RedLT will also drop cargo at your aircraft position.\n");
+        printf("A rising L:C17_AD_GreenLT signal drops cargo.\n");
 
         g_lastDropValid = false;
         g_lastDropPollTick = GetTickCount();
@@ -350,19 +358,21 @@ void testCargoSpawn()
         {
             SimConnect_CallDispatch(hSimConnect, MyDispatchProcSO, NULL);
 
-            // Poll L:C17_AD_RedLT every 200 ms
+            // Poll L:C17_AD_GreenLT every 200 ms
             DWORD now = GetTickCount();
             if (now - g_lastDropPollTick >= 200) {
                 g_lastDropPollTick = now;
 
-                hr = SimConnect_RequestDataOnSimObject(
-                    hSimConnect,
-                    REQUEST_LVAR_DROP,
-                    SIMCONNECT_OBJECT_ID_USER,
-                    DEFINITION_LVAR_DROP,
-                    SIMCONNECT_PERIOD_ONCE,
-                    0, 0, 0, 0
-                );
+                hr = requestDropSignal();
+                if (FAILED(hr)) printf("Could not read cargo release signal. HRESULT: %ld\n", hr);
+                for (auto it = pendingCargo.begin(); it != pendingCargo.end();) {
+                    if (now - it->second.queuedAt >= 10000) {
+                        printf("Cargo spawn request %lu was not acknowledged.\n", it->first);
+                        it = pendingCargo.erase(it);
+                    } else {
+                        ++it;
+                    }
+                }
             }
 
             Sleep(1);
