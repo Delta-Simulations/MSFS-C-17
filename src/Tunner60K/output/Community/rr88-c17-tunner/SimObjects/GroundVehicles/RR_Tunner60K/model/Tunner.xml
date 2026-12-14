@@ -8,6 +8,7 @@
 	<Animation name="Tunner_Bridge" guid="{44B06F3B-A56F-5F18-B8E8-DE9AEFF0E721}" type="Sim" typeParam="AutoPlay" length="100"/>
 	<Animation name="Tunner_Wheels" guid="{9F32B9CB-B59E-52A2-888D-D917C8C3E59D}" type="Sim" typeParam="AutoPlay" length="100"/>
 	<Animation name="Tunner_Handoff" guid="{D1D0F2DE-B4F4-52AC-B1EF-A1A0D7B7816F}" type="Sim" typeParam="AutoPlay" length="100"/>
+	<Animation name="Tunner_Cargo" guid="{C1BC1A3F-FABB-513F-B243-C37679F889BD}" type="Sim" typeParam="AutoPlay" length="100"/>
 	<Animation name="Tunner_Grade_1" guid="{7CCBF488-463E-5134-82CE-4DAA14C39CFF}" type="Sim" typeParam="AutoPlay" length="100"/>
 	<Animation name="Tunner_Transfer" guid="{BE2E7137-6D25-564E-8792-99602B161654}" type="Sim" typeParam="AutoPlay" length="100"/>
 	<Animation name="Tunner_Grade_2" guid="{F8DACB55-D809-5AF3-92DC-578A2458697C}" type="Sim" typeParam="AutoPlay" length="100"/>
@@ -43,6 +44,13 @@
 				<ANIM_NAME>Tunner_Handoff</ANIM_NAME>
 				<ANIM_LENGTH>100</ANIM_LENGTH>
 				<ANIM_CODE>(L:RR_C17_TUNNER_HANDOFF, number) 100 *</ANIM_CODE>
+			</UseTemplate>
+		</Component>
+		<Component ID="Tunner_Cargo" UpdateFrequencyPreset="Asobo_FrequentWhenSmall">
+			<UseTemplate Name="ASOBO_GT_Anim_Code">
+				<ANIM_NAME>Tunner_Cargo</ANIM_NAME>
+				<ANIM_LENGTH>100</ANIM_LENGTH>
+				<ANIM_CODE>(L:RR_C17_TUNNER_ACTIVE_CARGO, number) 100 *</ANIM_CODE>
 			</UseTemplate>
 		</Component>
 		<Component ID="Tunner_Grade_1" UpdateFrequencyPreset="Asobo_FrequentWhenSmall">

@@ -11,57 +11,71 @@ const faults = ['', 'Use a supported Delta C-17 4.7.0 livery.', 'Stop and set th
     'Check apron slope and deck trim.', 'The aircraft moved during loading.',
     'The loader did not spawn. Check the Tunner package.', 'Service timed out. Check both stations.',
     'Payload unconfirmed. Check the Cargo tab before retrying.', 'Loader removed. Check the Cargo tab.',
-    'Ramp contact unconfirmed. Check the loader and try again on a level apron.'];
+    'Ramp contact unconfirmed. Check the loader and try again on a level apron.',
+    'Select a supported cargo and Tunner combination.', 'Check the selected cargo mode.'];
 const prefix = 'L:RR_C17_TUNNER_';
 const amber = '#ffb531', white = '#f0f3f5', grey = '#b0bbc1', mint = '#9ed8bd';
 const label = {fontSize: 17, letterSpacing: 1.5, fontWeight: 600, color: grey};
 const row: React.CSSProperties = {display:'flex',alignItems:'center',justifyContent:'space-between'};
 const button: React.CSSProperties = {fontFamily:'inherit',fontSize:20,fontWeight:600,color:white,
     border:'1px solid #697881',borderRadius:5,background:'#343c42',height:56,cursor:'pointer',padding:'0 18px'};
-const clamp = (x: number) => Math.min(1,Math.max(0,x));
+const presets = [
+    {type:'pallets', count:6, lb:14000}, {type:'pallets', count:12, lb:28000},
+    {type:'ISUs', count:6, lb:22000}, {type:'ISUs', count:12, lb:44000},
+    {type:'A-22s', count:22, lb:24000}
+];
+const fmt = (lb:number) => Math.round(lb).toString().replace(/\B(?=(\d{3})+(?!\d))/g,',');
+const clamp = (v:number) => Math.max(0,Math.min(1,v));
+const smooth = (v:number) => clamp(v)**2*(3-2*clamp(v));
 
-function LoadPlan({approach,transfer,locked,finished,show}: {approach:number,transfer:number,locked:boolean,finished:boolean,show:boolean}) {
-    // Scale is 13.5 px/m. The six trajectories follow the same handedness as the aircraft.
-    const front = 542 - 324 * (1 - clamp(approach));
+function Plan({isu,drop,full,approach,first,second,forward,aft,gone,bridge,show}:
+    {isu:boolean,drop:boolean,full:boolean,approach:number,first:number,second:number,forward:boolean,aft:boolean,gone:boolean,bridge:number,show:boolean}) {
+    // Project the controller's path into a top-down view. Both decks share one origin.
+    const scale=10.5, zero=817, center=95;
+    const origin=zero-(21.5+24*(1-clamp(approach)))*scale;
     const u=clamp(24*approach/19);
-    const offset=1.65*(1-u*u*u*(10+u*(-15+6*u)))*13.5;
-    const yaw=Math.atan(-1.65*30*u*u*(1-u)*(1-u)/19)*180/Math.PI;
-    const truck='translate(0 '+offset+') rotate('+yaw+' '+(front-101.25)+' 112)';
-    const slots = [8.97883,6.45867,3.9142];
-    return <svg width="976" height="223" viewBox="0 0 976 223" style={{display:'block',backgroundColor:'#192126',borderRadius:6}}>
-        <defs><pattern id="tunner-grid" width="27" height="27" patternUnits="userSpaceOnUse">
-            <path d="M0 27V0H27" stroke="#283138" strokeWidth="1.3" fill="none"/></pattern></defs>
-        <rect width="976" height="223" fill="url(#tunner-grid)"/>
-        <path d="M338 73L501 94L614 63L671 47H977V177H671L614 161L501 130L338 151L321 140L457 112L321 84Z" fill="#28333b" stroke="#495861" strokeWidth="1.3"/>
-        <path d="M692 47L791 -8H857L812 47M692 177L791 232H857L812 177" fill="#39474f" stroke="#586973"/>
-        <path d="M545 84L631 76H954V148H631L545 140Z" stroke="#788891" fill="#1c262b" strokeWidth="1.5"/>
-        <path d="M548 93H943M548 131H943M631 77V147" stroke="#495861" strokeWidth="2" strokeDasharray="8 5"/>
-        <path d="M8 112H956" stroke="#b79759" strokeDasharray="9 7" strokeWidth="1.5"/>
-        {slots.map(z=> <g key={z} fill="none" stroke="#81929b" strokeDasharray="4 3">
-            <rect x={716+z*13.5} y={85} width={31} height={25}/><rect x={716+z*13.5} y={114} width={31} height={25}/></g>)}
-        {!finished && <g transform={truck+' translate('+front+' 112)'} opacity={show?1:.32}>
-            <rect x="-202" y="-26" width="202" height="52" rx="3" fill="#586756" stroke="#b8c7a7" strokeWidth="1.6"/>
-            <rect x="-35" y="-37" width="28" height="16" rx="2" fill="#93a385" stroke="#c6d8be"/>
-            <path d="M-14 -36V-23" stroke="#303b39" strokeWidth="4"/>
-            {Array.from({length:40},(_,i)=><rect key={i} x={-199+i*5} y="-17" width="2.5" height="34" fill="#93a092"/>)}
-            <path d="M-195 -21H-42M-195 21H-5" stroke="#d1d8cc" strokeWidth="1.8"/>
+    const lateral=full?0:1.65*(1-u*u*u*(10+u*(-15+6*u)))*scale;
+    const yaw=full?0:Math.atan(-1.65*30*u*u*(1-u)*(1-u)/19)*180/Math.PI;
+    const rig='translate(0 '+lateral+') rotate('+yaw+' '+origin+' '+center+')';
+    const data = Array.from({length:drop?22:full?12:6},(_,n)=>{
+        const rear=n>=(drop?12:6), i=n%(drop?12:6), line=Math.floor(i/2);
+        const slot=drop?[9.032,7.503,5.999,4.514,2.981,1.481,-.017,-1.481,-2.973,-4.508,-6.066][Math.floor(n/2)]:isu?(rear?[1.543,-1.238,-3.998]:[9.808,7.027,4.268])[line]
+                      :(rear?[1.331,-1.251,-3.859]:[8.979,6.459,3.914])[line];
+        const parked=rear?aft:forward;
+        const start=drop?(rear?3.8:4.75)-1.9*line:6.075-2.43*i;
+        const remaining=21.5+slot-(start-(rear?15.3:0))-(rear?41*second:33*first);
+        const gap=remaining>=.8?remaining:Math.max(0,remaining+.8)**2/3.2;
+        const z=slot-gap;
+        const y=(i%2?1:-1)*(drop?.866355:isu?(i%2?1.05:.924):1.08)*scale;
+        return {n,parked,tx:zero+slot*scale,ty:center+y,
+            x:parked?zero+slot*scale:origin+(21.5+z)*scale,
+            y:parked?center+y:center+y*(drop?(.69+.176355*smooth((z+12.4)/4.25))/.866355:smooth((z+12.4)/4.25))};
+    });
+    return <svg width="976" height="190" viewBox="0 0 976 190" style={{display:'block',background:'#141b20'}}>
+        <defs><pattern id="tunnerGrid" width="42" height="42" patternUnits="userSpaceOnUse">
+            <path d="M0 42V0H42" fill="none" stroke="#202a31" strokeWidth="1.4"/></pattern></defs>
+        <rect width="976" height="190" fill="url(#tunnerGrid)"/>
+        <path d="M470 50L622 75L724 48H975V142H724L622 115L470 140L465 133L553 95L465 57Z" fill="#2a353e" stroke="#46545f"/>
+        <path d="M776 48L868 0H938L891 48M776 142L868 190H938L891 142" fill="#37454f"/>
+        <path d="M673 76L721 66H952V124H721L673 114Z" fill="#1a242b" stroke="#8296a2"/>
+        <path d="M12 95H953" stroke="#b79759" strokeDasharray="9 6"/>
+        {data.map(d=><rect key={d.n} x={d.tx-(drop?7:12)} y={d.ty-(drop?7:10)} width={drop?14:24} height={drop?14:20} rx="1" fill="none" stroke="#84939d" strokeDasharray="3 3"/>)}
+        {!gone && <g transform={rig} opacity={show?1:.35}>
+            {(full?[0,1]:[0]).map(i=><g key={i} transform={'translate('+(origin-15.3*i*scale)+' 95)'}>
+                <rect x="-79" y="-20" width="158" height="40" rx="3" fill="#4f5f52" stroke="#bac9b6" strokeWidth="1.5"/>
+                {Array.from({length:32},(_,j)=><path key={j} d={'M'+(-76+j*4.85)+' -16v32'} stroke="#81907b" strokeWidth="2"/>)}
+                <rect x="49" y="-29" width="22" height="10" rx="2" fill="#91a492" stroke="#c0d0c1"/>
+                <rect x="78" y="-14" width={Math.max(0,bridge)*8} height="28" fill="#baccba"/>
+                <text x="0" y="43" textAnchor="middle" fill="#b5c5bc" fontSize="14" letterSpacing="1.5">{i?'TUNNER 2':'TUNNER 1'}</text>
+            </g>)}
         </g>}
-        {[0,1,2,3,4,5].map(i=>{
-            const end=slots[Math.floor(i/2)];
-            const z=Math.min(end,6.075-2.43*i-21.5+33*transfer);
-            const u=clamp((z+12.4)/4.25);
-            const x=locked?731+13.5*end:front+13.5*(14+z);
-            const y=112+(i%2?1:-1)*14.59*(locked?1:u*u*(3-2*u));
-            return <g key={i} transform={(locked?'':truck+' ')+'translate('+x+' '+y+')'} opacity={show?1:.28}>
-                <rect x="-14.7" y="-12" width="29.4" height="24" rx="1" fill={locked||z>=end-.02?mint:'#e9b765'} stroke="#111a1e"/>
-                <path d="M-9 -12V12M9 -12V12M-14.5 0H14.5" stroke="#3c3c32" strokeWidth="2" opacity=".63"/>
-            </g>;
-        })}
-        <g style={{fontFamily:'system-ui',letterSpacing:1.2}}>
-            <text x="21" y="31" style={{fontSize:15,fill:grey}}>APPROACH</text>
-            <text x="545" y="31" style={{fontSize:15,fill:grey}}>RAMP</text>
-            <text x="769" y="31" style={{fontSize:15,fill:grey}}>FWD</text>
-            <text x="21" y="201" style={{fontSize:15,fill:grey}}>PLAN VIEW</text>
+        {data.map(d=><g key={d.n} transform={(d.parked?'':rig+' ')+'translate('+d.x+' '+d.y+')'+(drop?' scale(.56 .67)':'')} opacity={show?1:.23}>
+            <rect x="-11.8" y="-9.7" width="23.6" height="19.4" rx={isu?1:3} fill={d.parked?mint:amber} stroke="#131a21" strokeWidth="1.4"/>
+            <path d={drop?'M-9 0H9M0 -7V7M-6 -5H6V5H-6Z':isu?'M-7 -7V7M-3 -7V7M1 -7V7M5 -7V7M9 -7V7':'M-9 -7L9 7M-9 7L9 -7M-6 -8V8M6 -8V8'} stroke="#393b36" strokeWidth="1.2" opacity=".75"/>
+        </g>)}
+        <g style={{fontSize:14,letterSpacing:1.5,fill:grey}}>
+            <text x="20" y="26">{full?'TANDEM':'SINGLE'} &nbsp; / &nbsp; PLAN VIEW</text>
+            <text x="674" y="32">RAMP</text><text x="778" y="60">AFT</text><text x="875" y="60">FWD</text>
         </g>
     </svg>;
 }
@@ -87,61 +101,108 @@ export const Tunner = () => {
     const [fwd] = useSimVar('PAYLOAD STATION WEIGHT:3','pounds',200);
     const [aft] = useSimVar('PAYLOAD STATION WEIGHT:4','pounds',200);
     const [gross] = useSimVar('TOTAL WEIGHT','pounds',300);
+    const [cargo,setCargo] = useSimVar(prefix+'CARGO','number',75);
+    const [full,setFull] = useSimVar(prefix+'FULL','number',75);
+    const [latched] = useSimVar(prefix+'ACTIVE_CARGO','number',75);
+    const [dual] = useSimVar(prefix+'ACTIVE_FULL','number',75);
+    const [pass] = useSimVar(prefix+'PASS','number',75);
+    const [rear] = useSimVar(prefix+'REAR_TRANSFER','number',65);
+    const [bridge] = useSimVar(prefix+'BRIDGE','number',75);
+    const [expanded] = useSimVar(prefix+'ISU_SUPPORTED','number',250);
+    const [airdrop] = useSimVar(prefix+'A22_SUPPORTED','number',250);
     const busy=phase>=1 && phase<=8;
-    const done=phase===9 && Math.abs(fwd-14000)<.5 && Math.abs(aft)<.1;
+    const empty=Math.abs(fwd)<=.1 && Math.abs(aft)<=.1;
+    const finished=phase===9&&!empty;
+    const active=busy||finished;
+    const selected=active?latched:cargo;
+    const two=!!(active?dual:full);
+    const isu=selected===1, drop=selected===2;
+    const index=drop?4:(isu?2:0)+(two?1:0);
+    const item=presets[index];
+    const supported=!!expanded&&(!drop||!!airdrop);
+    const target=item.lb/(two?2:1);
+    const frontOK=Math.abs(fwd-target)<.5;
+    const rearOK=Math.abs(aft-(two?target:0))<.5;
+    const done=finished&&frontOK&&rearOK;
     const parked=!!onGround && !!brake && Math.abs(speed)<=.1;
     const level=door===50 && !!b4 && !b5;
-    const empty=Math.abs(fwd)<=.1 && Math.abs(aft)<=.1;
-    const enough=gross>100000 && gross+14000<=585000;
-    const enabled=!!ready && parked && level && mode===0 && empty && enough && !busy && !request && !abort;
-    const active=busy||done;
-    const clearOfRamp=phase===8 && approach===0;
-    const advice=!ready?'Waiting for the Tunner service. Check the package in Community.':
-        clearOfRamp?'The empty loader will stay here for 15 seconds. Press Cancel to dismiss it now.':
-        phase===5?'Loader aligned and bridge deployed. Keep the brake set and the ramp level.':
-        busy?'Keep the brake set and the ramp level. You can leave this tab.':
-        done?'Forward station confirmed. The loader is clear of the aircraft.':
+    const enough=gross>100000 && gross+item.lb<=585000;
+    const free=!busy&&!request&&!abort;
+    const correctMode=mode===(drop?1:0);
+    const enabled=!!ready&&supported&&parked&&level&&correctMode&&empty&&enough&&free&&(!drop||two);
+    const clearOfRamp=phase===8&&approach===0;
+    const percent=done?100:busy?Math.round(100*(two?(transfer+rear)/2:transfer)):0;
+    const status=!ready?'Service offline':clearOfRamp?'Parked clear':phase===5?
+        (pass===2?'Feeding across front deck':'Loading forward bay'):
+        busy?stages[phase]:done?'Load complete':phase===10?'Service stopped':enabled?'Ready to load':'Prepare aircraft';
+    const advice=!ready?'Check the Tunner package in Community.':
+        !supported?'Install the matching Tunner 0.2.4 controller and vehicles.':
+        clearOfRamp?'Parked for 15 seconds. Cancel dismisses the empty equipment now.':
+        busy?'Keep the parking brake set and the ramp level. You can leave this tab.':
+        done?(drop?'All 22 A-22s aboard. Use the C-17 Cargo tab for airdrop controls.':'Payload confirmed. The ramp is clear.'):
+        phase===10&&error===4?'On the Cargo tab, choose '+(drop?'Airdrop Cargo.':'Static Cargo.'):
+        phase===10&&error&&faults[error]?faults[error]:
         !parked?'Park on a level apron and set the parking brake.':
-        mode!==0 || !empty?'On Cargo, choose Static Cargo and Empty to prepare both stations.':
-        !level?'Select Level ramp below. This uses the aircraft’s AIRDROP position.':
-        !enough?'Check the aircraft’s gross weight before loading.':
-        error && faults[error]?faults[error]:'Leave 40 m of clear pavement behind the open ramp.';
-    const status=!ready?'Service offline':clearOfRamp?'Parked clear':active?stages[phase]:phase===10?'Service stopped':enabled?'Ready to dispatch':'Prepare aircraft';
+        !empty?'Cargo is already aboard. Empty both stations on the Cargo tab before loading.':
+        !correctMode?'On the Cargo tab, choose '+(drop?'Airdrop Cargo.':'Static Cargo.'):
+        !level?'Select Level ramp to prepare the rear door.':
+        !enough?'This load would exceed the aircraft weight limit.':
+        'Leave '+(two?'60':'40')+' m of clear pavement behind the ramp.';
     const control=(text:string,fn:()=>void,ok:boolean,w:number,style:React.CSSProperties={})=>
         <button type="button" disabled={!ok} onClick={()=>{if(ok)fn();}} style={{...button,width:w,...style,opacity:ok?1:.45,cursor:ok?'pointer':'default'}}>{text}</button>;
-    const indicator=(title:string,pass:boolean,txt:string)=><div style={{width:224}}>
+    const indicator=(title:string,pass:boolean,txt:string)=><div style={{width:216}}>
         <div style={label}>{title}</div>
-        <div style={{fontSize:23,color:pass?mint:white,fontWeight:600,marginTop:6}}>{txt}</div>
+        <div style={{fontSize:21,color:pass?mint:white,fontWeight:600,marginTop:3}}>{txt}</div>
     </div>;
-    return <div style={{position:'absolute',top:0,left:0,width:1040,height:755,padding:'22px 32px',boxSizing:'border-box',color:white,background:'#22262a',fontFamily:'system-ui'}}>
-        <div style={{...row,height:60}}>
-            <div style={{fontSize:34,fontWeight:600}}>Tunner 60K</div>
-            <div style={{fontSize:21,color:grey}}>6 PALLETS &nbsp; / &nbsp; 14,000 LB &nbsp; / &nbsp; FWD</div>
+    const choose=(n:number)=>{
+        if(!free||!empty||!expanded||(n===4&&!airdrop))return;
+        setCargo(n===4?2:n>=2?1:0);
+        setFull(n===1||n===3||n===4?1:0);
+    };
+    return <div style={{position:'absolute',top:0,left:0,width:1040,height:755,padding:'14px 32px',boxSizing:'border-box',color:white,background:'#22262a',fontFamily:'system-ui'}}>
+        <div style={{...row,height:49}}>
+            <div style={{fontSize:30,fontWeight:600}}>Tunner 60K</div>
+            <span style={{fontSize:18,color:grey}}>{drop?'AIRDROP':two?'FWD + AFT':'FORWARD'} &nbsp; / &nbsp; {fmt(item.lb)} LB</span>
         </div>
-        <LoadPlan approach={active?approach:0} transfer={active?transfer:0} locked={done||phase===7||phase===8} finished={done} show={active||empty}/>
-        <div style={{...row,height:85,borderBottom:'1px solid #495159'}}>
+        <div style={{...row,marginBottom:12}}>
+            {presets.map((p,n)=>{
+                const picked=index===n;
+                const ok=free&&empty&&!!expanded&&(n!==4||!!airdrop);
+                return <button type="button" key={n} disabled={!ok} aria-pressed={picked} onClick={()=>choose(n)}
+                    style={{...button,width:188,height:82,padding:0,textAlign:'left',paddingLeft:14,opacity:ok||picked?1:.52,
+                    border:picked?'2px solid '+amber:'1px solid #596670',background:picked?'#423a2a':'#30383e',cursor:ok?'pointer':'default'}}>
+                    <span style={{display:'block',fontSize:21,color:picked?amber:white}}>{p.count} {p.type}</span>
+                    <span style={{display:'block',marginTop:6,fontSize:15,fontWeight:500,color:picked?white:grey}}>
+                    {p.count===6?'1 Tunner':'2 Tunners'} · {p.lb/1000}k lb</span>
+                </button>;
+            })}
+        </div>
+        <Plan isu={isu} drop={drop} full={two} approach={active?approach:0} first={active?transfer:0}
+            second={active?rear:0} forward={active&&frontOK&&(!drop||rearOK)}
+            aft={active&&two&&rearOK&&frontOK} gone={done} bridge={busy?bridge:0} show={active||empty}/>
+        <div style={{...row,height:74,borderBottom:'1px solid #495159'}}>
             {indicator('AIRCRAFT',parked,parked?'Parked':'Check brake')}
             {indicator('REAR RAMP',level,level?'Level':door===100?'Ground':door===50?'Opening':'Closed')}
-            {indicator('FORWARD BAY',done||empty,active?inside+' / 6 aboard':empty?'Empty':Math.round(fwd)+' lb')}
-            {indicator('ROLLER DECK',busy,active?Number(height).toFixed(2)+' m':'Standby')}
+            {indicator('CARGO BAY',done||empty,active?inside+' / '+item.count+' aboard':empty?'Empty':fmt(fwd+aft)+' lb')}
+            {indicator('DECK HEIGHT',busy,busy?height.toFixed(2)+' m':'Standby')}
         </div>
-        <div style={{...row,marginTop:20}}>
-            <div style={{fontSize:27,color:done?mint:amber,fontWeight:600}}>{status}</div>
-            <span style={{color:grey,fontSize:19}}>{active?Math.round(100*transfer)+'% transferred':'Static cargo'}</span>
+        <div style={{...row,marginTop:13}}>
+            <div style={{fontSize:25,color:done?mint:amber,fontWeight:600}}>{status}</div>
+            <span style={{color:grey,fontSize:18}}>{active?percent+'% transferred':drop?'Delta A-22 · Airdrop Cargo':'Static Cargo'}</span>
         </div>
-        <div style={{marginTop:9,height:6,background:'#454d54'}}><div style={{height:6,width:(active?100*transfer:0)+'%',background:done?mint:amber}}/></div>
-        <div style={{fontSize:20,color:white,height:62,paddingTop:12,boxSizing:'border-box'}}>{advice}</div>
+        <div style={{marginTop:8,height:5,background:'#454d54'}}><div style={{height:5,width:percent+'%',background:done?mint:amber}}/></div>
+        <div style={{fontSize:19,height:55,paddingTop:11,boxSizing:'border-box'}}>{advice}</div>
         <div style={row}>
-            {control(level?'Ramp level':'Level ramp',()=>setDoor(50),parked&&!busy&&!level&&!!ready,216)}
-            {control('Load six pallets',()=>setRequest(1),enabled,481,{background:amber,border:'0',color:'#192126',fontWeight:700})}
-            {control('Cancel',()=>setAbort(1),!!ready&&(busy||!!request)&&!abort,234,{color:'#ffab9b'})}
+            {control(level?'Ramp level':'Level ramp',()=>setDoor(50),parked&&free&&!level&&!!ready,215)}
+            {control('Load '+item.count+' '+item.type,()=>setRequest(1),enabled,495,{background:amber,border:0,color:'#192126',fontWeight:700})}
+            {control('Cancel',()=>setAbort(1),!!ready&&(busy||!!request)&&!abort,230,{color:'#ffab9b'})}
         </div>
-        <div style={{...row,marginTop:26,paddingTop:20,borderTop:'1px solid #495159'}}>
+        <div style={{...row,marginTop:21,paddingTop:16,borderTop:'1px solid #495159'}}>
             <div style={{display:'flex',alignItems:'center'}}>
                 <span style={{...label,marginRight:16}}>DECK TRIM</span>
-                {control('−',()=>setTrim(trim-2),!busy&&!!ready&&trim>-20,58)}
+                {control('−',()=>setTrim(trim-2),free&&!!ready&&trim>-20,58)}
                 <div style={{fontSize:21,width:100,textAlign:'center'}}>{trim>0?'+':''}{trim} cm</div>
-                {control('+',()=>setTrim(trim+2),!busy&&!!ready&&trim<20,58)}
+                {control('+',()=>setTrim(trim+2),free&&!!ready&&trim<20,58)}
             </div>
             <div style={{fontSize:17,color:grey}}>Trim adjusts the next lift in 2 cm steps.</div>
         </div>

@@ -7,11 +7,22 @@
 #include <cstring>
 extern "C" void __stack_chk_fail() { __builtin_trap(); }
 namespace {
-constexpr double rad = 0.017453292519943295, mass=14000, dock=21.50;
+constexpr double rad = 0.017453292519943295, dock=21.50;
 constexpr double reverseSeconds=9., parkedSeconds=15.;
 constexpr char vehicle[]="RR88 Tunner 60K";
-enum Field {READY,REQUEST,ABORT,PHASE,ERROR_CODE,APPROACH,TRANSFER,DECK,HANDOFF,LOADED,TRIM,S1,S2,S3,S4,S5,S6,BRIDGE,COUNT};
-const char* names[COUNT]={"READY","REQUEST","ABORT","PHASE","ERROR","APPROACH","TRANSFER","DECK_M","HANDOFF","LOADED","TRIM_CM","SLOPE_1","SLOPE_2","SLOPE_3","SLOPE_4","SLOPE_5","SLOPE_6","BRIDGE"};
+constexpr char tandem[]="RR88 Tunner 60K Tandem";
+constexpr char a22Vehicle[]="RR88 Tunner 60K A22";
+enum Field {READY,REQUEST,ABORT,PHASE,ERROR_CODE,APPROACH,TRANSFER,DECK,HANDOFF,LOADED,TRIM,S1,S2,S3,S4,S5,S6,BRIDGE,
+            CARGO,ACTIVE_CARGO,ISU_SUPPORTED,FULL,ACTIVE_FULL,PASS,REAR_TRANSFER,REAR_HANDOFF,
+            A22_SUPPORTED,G1,G2,G3,G4,G5,G6,COUNT};
+const char* names[COUNT]={"READY","REQUEST","ABORT","PHASE","ERROR","APPROACH","TRANSFER","DECK_M","HANDOFF","LOADED","TRIM_CM","SLOPE_1","SLOPE_2","SLOPE_3","SLOPE_4","SLOPE_5","SLOPE_6","BRIDGE",
+                          "CARGO","ACTIVE_CARGO","ISU_SUPPORTED","FULL","ACTIVE_FULL","PASS","REAR_TRANSFER","REAR_HANDOFF",
+                          "A22_SUPPORTED","A22_GRADE_1","A22_GRADE_2","A22_GRADE_3","A22_GRADE_4","A22_GRADE_5","A22_GRADE_6"};
+enum Cargo {Pallets=0,Isu=1,A22=2};
+Cargo activeCargo=Pallets;
+bool activeFull=false,rear=false;
+// Pounds per station, matching the three presets on Delta's Cargo tab.
+double payload(){return activeCargo==A22?12000.:activeCargo==Isu?22000.:14000.;}
 enum Step {Idle,Opening,Spawning,Approach,Raise,Transfer,Verify,Lower,Depart,Complete,Stopped};
 FsLVarId ctrl[COUNT]; FsUnitId num;
 HANDLE sc=0;
@@ -30,7 +41,7 @@ double interrupted=-1;
 DWORD stream=0,samples=0,received=0,consumed=0;
 double limit(double v,double low=0,double high=1){return std::fmax(low,std::fmin(high,v));}
 double ease(double v){double t=limit(v);return t*t*(3-2*t);}
-double read(Field f){double v=0;return fsVarsLVarGet(ctrl[f],num,&v)==FS_VAR_ERROR_NONE && std::isfinite(v)?v:0;}
+double read(Field f,double fallback=0){double v=0;return fsVarsLVarGet(ctrl[f],num,&v)==FS_VAR_ERROR_NONE && std::isfinite(v)?v:fallback;}
 void put(Field f,double v){fsVarsLVarSet(ctrl[f],num,v);}
 bool a(const char* key,const char* unit,double& v,int idx=-1,FsObjectId target=FS_OBJECT_ID_USER_AIRCRAFT){
     FsVarParamVariant p{}; p.type=FsVarParamTypeInteger; p.intValue=idx;
@@ -57,15 +68,23 @@ bool l(const char* key,double& v){
 bool running(){return state>=Opening && state<=Depart;}
 void phase(Step s){state=s;age=0;put(PHASE,s);}
 void removeOwned(DWORD id){if(sc&&id&&id<=(FS_OBJECT_ID_MAX))SimConnect_AIRemoveObject(sc,id,serial++);}
+void resetCargo(){
+    activeCargo=Pallets;
+    activeFull=rear=false;
+    put(CARGO,Pallets);put(ACTIVE_CARGO,Pallets);
+    put(FULL,0);put(ACTIVE_FULL,0);put(PASS,0);
+}
 void clear(int err=0,Step next=Idle){
     DWORD id=object; object=pending=stream=0; removeOwned(id);
     phase(next);put(ERROR_CODE,err);
+    if(next==Idle)resetCargo();
     put(REQUEST,0);put(ABORT,0);
 }
 void fault(int err){clear(err,Stopped);}
 void resetMotion(){
     put(APPROACH,0);put(BRIDGE,0);put(TRANSFER,0);put(DECK,1.43);put(HANDOFF,0);put(LOADED,0);
-    for(int i=0;i<6;i++)put(Field(S1+i),0);
+    put(REAR_TRANSFER,0);put(REAR_HANDOFF,0);
+    for(int i=0;i<6;i++){put(Field(S1+i),0);put(Field(G1+i),0);}
 }
 bool allowed(const char* title){
     // Only known Delta 4.7.0 variants. Other C-17 products must not inherit this mapping.
@@ -86,6 +105,7 @@ double deck(const Air& v){
         13.718*std::sin(rad*v.pitch)+(dock-13.718)*std::sin(rad*truck.pitch)+trim;
 }
 int check(Air& v){
+    const double mass=payload();
     double count,on,brake,vel,bank,mode,door,b4,b5;
     if(fsVarsAVarBufferGet(fsVarsGetAVarId("TITLE"),fsVarsGetUnitId("string"),{},v.title,255)!=FS_VAR_ERROR_NONE ||
        !allowed(v.title)||!a("PAYLOAD STATION COUNT","number",count)||count!=4) return 1;
@@ -93,13 +113,23 @@ int check(Air& v){
        !a("GROUND VELOCITY","meters per second",vel)||std::fabs(vel)>.10) return 2;
     if(!l("C17_CargoDoor_POS",door)||door!=50||!a("LIGHT BEACON","bool",b4,4)||b4<.5||
        !a("LIGHT BEACON","bool",b5,5)||b5>.5) return 3;
-    if(!l("C17_PAYLOAD_MODE",mode)||mode!=0) return 4;
+    if(!l("C17_PAYLOAD_MODE",mode)||mode!=(activeCargo==A22?1:0)) return 4;
     if(!a("PAYLOAD STATION WEIGHT","pounds",v.fore,3)||!a("PAYLOAD STATION WEIGHT","pounds",v.aft,4)||
        !a("TOTAL WEIGHT","pounds",v.gross)||v.gross<100000) return 6;
-    if(std::fabs(v.aft)>.1 || (state<Verify&&running()&&std::fabs(v.fore)>.1)||
-       (!running()&&std::fabs(v.fore)>.1)||
-       ((state==Lower||state==Depart)&&std::fabs(v.fore-mass)>.5))return 5;
-    if(state!=Verify && v.gross+(state==Lower||state==Depart?0:mass)>585000) return 7;
+    // A-22s use one visibility gate for all 22 items. Reserve both empty
+    // stations until both decks finish. Static loads commit one at a time.
+    const bool delivered=state==Lower || state==Depart;
+    if(delivered){
+        if(std::fabs(v.fore-mass)>.5 ||
+           (activeFull?std::fabs(v.aft-mass)>.5:std::fabs(v.aft)>.1))return 5;
+    }else if(activeCargo==A22){
+        if(state!=Verify && (std::fabs(v.fore)>.1 || std::fabs(v.aft)>.1))return 5;
+    }else if(rear){
+        if(std::fabs(v.fore-mass)>.5 || (state!=Verify && std::fabs(v.aft)>.1))return 5;
+    }else if(std::fabs(v.aft)>.1 || (state!=Verify && std::fabs(v.fore)>.1))return 5;
+    const int unwritten=delivered?0:activeCargo==A22?(state==Verify?0:2):
+                        (state!=Verify)+(activeFull && !rear);
+    if(v.gross+unwritten*mass>585000) return 7;
     if(!a("PLANE LATITUDE","degrees",v.lat)||!a("PLANE LONGITUDE","degrees",v.lon)||
        !a("PLANE HEADING DEGREES TRUE","degrees",v.heading)||!a("PLANE PITCH DEGREES","degrees",v.pitch)||
        !a("PLANE BANK DEGREES","degrees",bank)||!a("GROUND ALTITUDE","meters",v.ground)||
@@ -110,12 +140,13 @@ int check(Air& v){
     }
     return 0;
 }
-// The SimObject follows a lane change followed by five metres straight.
-// Same progress and path as the wheel pivot and roll tracks in export.py.
+// Only a single loader changes lanes. A coupled pair stays on centerline
+// for the full trip, matching the tandem model's straight wheel tracks.
 Position path(double q){
     double along=-dock-24*(1-q),u=limit(24*q/19);
-    double right=1.65*(1-u*u*u*(10+u*(-15+6*u)));
-    double slope=-1.65*30*u*u*(1-u)*(1-u)/19;
+    double offset=activeFull?0.:1.65;
+    double right=offset*(1-u*u*u*(10+u*(-15+6*u)));
+    double slope=-offset*30*u*u*(1-u)*(1-u)/19;
     return {anchor.lat+(along*c-right*s)/northScale,
             anchor.lon+(along*s+right*c)/eastScale,
             std::fmod(360+anchor.heading+std::atan(slope)/rad,360.)};
@@ -160,23 +191,56 @@ void spawn(){
     p.Altitude=anchor.ground/.3048; p.Heading=start.heading; p.OnGround=1;
     samples=received=consumed=0; interrupted=alignedSince=lastSample=-1;
     pending=serial++; phase(Spawning);
-    if(SimConnect_AICreateSimulatedObject(sc,vehicle,p,pending)<0)fault(10);
+    const char* title=activeCargo==A22?a22Vehicle:activeFull?tandem:vehicle;
+    if(SimConnect_AICreateSimulatedObject(sc,title,p,pending)<0)fault(10);
+}
+double positionOnBelt(double end,double start,double distance){
+    const double rem=end+dock-start-distance;
+    const double braking=std::fmax(0.,rem+.8);
+    return end-(rem>=.8?rem:braking*braking/3.2);
+}
+void a22Belt(double q,const Air& v){
+    // Native Airdrop_Pivot, AIRDROP_HUMMER at frame zero. Each row is a
+    // pair. Keep all six front pairs aligned while the rear five roll in.
+    constexpr double rows[]={9.031784,7.503193,5.999405,4.514254,2.980763,1.480690,
+                             -.016888,-1.481224,-2.973115,-4.507683,-6.066336};
+    const double slope=std::sin(truck.pitch*rad)-std::sin(v.pitch*rad);
+    int inside=0;
+    for(int i=0;i<(rear?11:6);++i){
+        const bool second=i>=6;
+        const int row=second?i-6:i;
+        const double start=(second?3.80-15.30:4.75)-1.90*row;
+        const double travel=second?41.*q:33.*(rear?1.:q);
+        const double fwd=positionOnBelt(rows[i],start,travel);
+        put(Field((second?S1:G1)+row),std::fmax(0.,fwd+13.718)*slope);
+        // Count the entire pair once its trailing edge clears the ramp hinge.
+        if(fwd-.63243 > -7.344325)inside+=2;
+    }
+    put(LOADED,inside);
 }
 void belt(double q,const Air& v){
-    put(TRANSFER,q); int inside=0;
+    put(rear?REAR_TRANSFER:TRANSFER,q);
+    if(activeCargo==A22){a22Belt(q,v);return;}
+    // Each deck feeds three pairs. Keep the first belt at 100% and reuse
+    // its grade channels only when the aircraft owns the forward group.
+    constexpr double slots[2][2][3]={
+        {{8.97883,6.45867,3.91420},{9.80843,7.02694,4.26759}},
+        {{1.33144,-1.25132,-3.85891},{1.54317,-1.23832,-3.99767}}
+    };
+    const double nose=6.075-(rear?15.30:0.), stroke=rear?41.:33.;
+    int inside=rear?6:0;
     for(int i=0;i<6;i++){
-        double end[]={8.97883,6.45867,3.91420};
-        double fwd=std::fmin(end[i/2],6.075-2.43*i-dock+33*q);
+        const double fwd=positionOnBelt(slots[rear][activeCargo][i/2],nose-2.43*i,stroke*q);
         double grade=std::fmax(0.,fwd+13.718)*(std::sin(truck.pitch*rad)-std::sin(v.pitch*rad));
         put(Field(S1+i),grade);
         if(fwd>-5.9) inside++;
     }
     put(LOADED,inside);
 }
-bool commit(){
-    // One write only. Never clear an existing load, write the aft station or edit the aircraft.
-    FsVarParamVariant p{};p.type=FsVarParamTypeInteger;p.intValue=3;
-    return fsVarsAVarSet(fsVarsGetAVarId("PAYLOAD STATION WEIGHT"),fsVarsGetUnitId("pounds"),{1,&p},mass)==FS_VAR_ERROR_NONE;
+bool commit(int station){
+    // One write per station. Never clear an existing load or retry a write.
+    FsVarParamVariant p{};p.type=FsVarParamTypeInteger;p.intValue=station;
+    return fsVarsAVarSet(fsVarsGetAVarId("PAYLOAD STATION WEIGHT"),fsVarsGetUnitId("pounds"),{1,&p},payload())==FS_VAR_ERROR_NONE;
 }
 void tick(double dt){
     if(read(ABORT)>.5){clear(0,Stopped);return;}
@@ -185,7 +249,17 @@ void tick(double dt){
     if(start)put(REQUEST,0);
     if(!running()){
         if(!start)return;
+        // Lock the model, gross-weight check and final write to the same
+        // cargo even if a second cockpit request arrives during transfer.
+        const double selection=read(CARGO,-1), full=read(FULL,-1);
+        if((selection!=Pallets && selection!=Isu && selection!=A22) ||
+           (full!=0 && full!=1) || (selection==A22 && full!=1)){
+            resetCargo();fault(15);return;
+        }
+        activeCargo=static_cast<Cargo>(static_cast<int>(selection));
+        activeFull=full==1;rear=false;
         Air v{};int error=check(v);if(error){fault(error);return;}
+        put(ACTIVE_CARGO,activeCargo);put(ACTIVE_FULL,activeFull);put(PASS,1);
         trim=limit(read(TRIM),-20,20)*.01;anchor=v;since=0;
         put(ERROR_CODE,0);resetMotion();phase(Opening);return;
     }
@@ -198,7 +272,7 @@ void tick(double dt){
         (lastSample<0 || since-lastSample>=.22))fresh=pollTruck();
     Air v{};int err=check(v);
     if(err){fault(err);return;}
-    if(since>80){fault(11);return;}
+    if(since>(activeFull?105.:80.)){fault(11);return;}
     if(state>=Raise && state<=Lower && !holdDock())return;
     if(state==Raise||state==Transfer){
         // Check measured alignment independently of the position command.
@@ -242,19 +316,43 @@ void tick(double dt){
             break;
         case Transfer:{
             put(DECK,deck(v));
-            // One second easing at each end of the 19-second transfer.
-            double t=limit(age,0,19), d=t<1?.5*t*t:(t<=18?t-.5:18-.5*(19-t)*(19-t));
-            belt(d/18,v);
-            if(age>=19 && fresh){
-                if(!commit()){fault(12);break;}
+            // One second easing at each end of each deck's transfer.
+            const double duration=rear?24.:19., travel=duration-1;
+            const double t=limit(age,0,duration), left=duration-t;
+            const double d=t<1?.5*t*t:(t<=travel?t-.5:travel-.5*left*left);
+            belt(d/travel,v);
+            if(age>=duration && fresh){
+                if(activeCargo==A22 && !rear){
+                    rear=true;put(PASS,2);belt(0,v);phase(Transfer);
+                    break;
+                }
+                // Delta's ADS gauge shows all A-22s if either station exceeds
+                // 10,000 lb. Match the EFB's two writes in the final frame.
+                if(activeCargo==A22 && !commit(3)){fault(12);break;}
+                if(!commit(rear?4:3)){fault(12);break;}
                 phase(Verify);
             }
             break;
         }
-        case Verify:
-            if(std::fabs(v.fore-mass)<.5){put(HANDOFF,1);phase(Lower);}
-            else if(age>3||std::fabs(v.fore)>.1)fault(12);
+        case Verify:{
+            if(activeCargo==A22){
+                const bool foreOK=std::fabs(v.fore-payload())<.5;
+                const bool aftOK=std::fabs(v.aft-payload())<.5;
+                if(foreOK && aftOK){
+                    put(HANDOFF,1);put(REAR_HANDOFF,1);phase(Lower);
+                }else if(age>3 || (!foreOK && std::fabs(v.fore)>.1) ||
+                                  (!aftOK && std::fabs(v.aft)>.1))fault(12);
+                break;
+            }
+            const double weight=rear?v.aft:v.fore;
+            if(std::fabs(weight-payload())<.5){
+                put(rear?REAR_HANDOFF:HANDOFF,1);
+                if(activeFull && !rear){
+                    rear=true;put(PASS,2);belt(0,v);phase(Transfer);
+                }else phase(Lower);
+            }else if(age>3||std::fabs(weight)>.1)fault(12);
             break;
+        }
         case Lower: put(BRIDGE,1-ease(age/.9));put(DECK,deck(v)+(1.43-deck(v))*ease((age-.9)/2.1));if(age>=3)phase(Depart);break;
         case Depart:
             // The truck remains empty and stationary at its staging point.
@@ -332,9 +430,9 @@ extern "C" MSFS_CALLBACK void module_init(){
 }
 extern "C" MSFS_CALLBACK void module_pre_sim_physics_update(float elapsed){
     if(!sc)connect();
-    put(READY,online?1:0);
+    put(ISU_SUPPORTED,online?1:0);put(A22_SUPPORTED,online?1:0);put(READY,online?1:0);
     if(online)tick(std::isfinite(elapsed)?limit(elapsed,0,.2):0);
 }
 extern "C" MSFS_CALLBACK void module_deinit(){
-    clear();put(READY,0);if(sc)SimConnect_Close(sc);online=false;sc=0;
+    clear();put(ISU_SUPPORTED,0);put(A22_SUPPORTED,0);put(READY,0);if(sc)SimConnect_Close(sc);online=false;sc=0;
 }

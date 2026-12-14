@@ -4,7 +4,7 @@
   "title": "C-17 | Tunner 60K",
   "manufacturer": "",
   "creator": "RoadRunner88",
-  "package_version": "0.2.3",
+  "package_version": "0.2.4",
   "minimum_game_version": "1.9.36",
   "minimum_compatibility_version": "9.35.0.265",
   "export_type": "Community",
@@ -16,5 +16,5 @@
       "OlderHistory": ""
     }
   },
-  "total_package_size": "13186231"
+  "total_package_size": "40521681"
 }
