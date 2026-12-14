@@ -1,0 +1,30 @@
+<ModelInfo version="1.1" guid="{024B07C2-52EB-5402-A34F-90A357C7B031}">
+  <LODS>
+    <LOD minSize="35" ModelFile="A22_Rear.gltf"/>
+    <LOD minSize="10" ModelFile="A22_Rear_LOD01.gltf"/>
+    <LOD minSize="0" ModelFile="A22_Rear_LOD02.gltf"/>
+  </LODS>
+  <Animation name="Tunner_Elevate" guid="{553A2694-7A30-5E4A-9AF7-ADFB2CBBD6BC}" type="Sim" typeParam="AutoPlay" length="100"/>
+  <Animation name="Tunner_Bridge" guid="{E23021E5-16EE-54A2-8848-E5D348C684F6}" type="Sim" typeParam="AutoPlay" length="100"/>
+  <Animation name="Tunner_Wheels" guid="{9FE73237-B671-5612-9761-A5DDA5342598}" type="Sim" typeParam="AutoPlay" length="100"/>
+  <Animation name="Tunner_Rear_Handoff" guid="{294BD9B8-FFC2-5BFD-8904-2CC84854D205}" type="Sim" typeParam="AutoPlay" length="100"/>
+  <Animation name="Tunner_Rear_Grade_1" guid="{94955AC8-43F9-5DDC-A502-CC8D6E1F026A}" type="Sim" typeParam="AutoPlay" length="100"/>
+  <Animation name="Tunner_Rear_Transfer" guid="{3CC8DE17-C120-5567-B6CD-F384BF534B2E}" type="Sim" typeParam="AutoPlay" length="100"/>
+  <Animation name="Tunner_Rear_Grade_2" guid="{1FFA5916-3656-52FD-BE02-8D3E3A6640AD}" type="Sim" typeParam="AutoPlay" length="100"/>
+  <Animation name="Tunner_Rear_Grade_3" guid="{3EA89D5E-0CC8-58A8-A4BE-AAE316DC0868}" type="Sim" typeParam="AutoPlay" length="100"/>
+  <Animation name="Tunner_Rear_Grade_4" guid="{BE40D954-3E6C-5517-9453-8BBA9BCBE36D}" type="Sim" typeParam="AutoPlay" length="100"/>
+  <Animation name="Tunner_Rear_Grade_5" guid="{DB75BF16-C1C9-5BC4-8FA5-7E0E29417D65}" type="Sim" typeParam="AutoPlay" length="100"/>
+  <Behaviors>
+    <Include ModelBehaviorFile="Asobo\Generic.xml"/>
+    <Component ID="Tunner_Elevate" UpdateFrequencyPreset="Asobo_FrequentWhenSmall"><UseTemplate Name="ASOBO_GT_Anim_Code"><ANIM_NAME>Tunner_Elevate</ANIM_NAME><ANIM_LENGTH>100</ANIM_LENGTH><ANIM_CODE>(L:RR_C17_TUNNER_REAR_DECK_M, number) 1.4 - 1.2 / 100 * 0 max 100 min</ANIM_CODE></UseTemplate></Component>
+    <Component ID="Tunner_Bridge" UpdateFrequencyPreset="Asobo_FrequentWhenSmall"><UseTemplate Name="ASOBO_GT_Anim_Code"><ANIM_NAME>Tunner_Bridge</ANIM_NAME><ANIM_LENGTH>100</ANIM_LENGTH><ANIM_CODE>(L:RR_C17_TUNNER_REAR_BRIDGE, number) 100 *</ANIM_CODE></UseTemplate></Component>
+    <Component ID="Tunner_Wheels" UpdateFrequencyPreset="Asobo_FrequentWhenSmall"><UseTemplate Name="ASOBO_GT_Anim_Code"><ANIM_NAME>Tunner_Wheels</ANIM_NAME><ANIM_LENGTH>100</ANIM_LENGTH><ANIM_CODE>(L:RR_C17_TUNNER_REAR_APPROACH, number) 100 *</ANIM_CODE></UseTemplate></Component>
+    <Component ID="Tunner_Rear_Handoff" UpdateFrequencyPreset="Asobo_FrequentWhenSmall"><UseTemplate Name="ASOBO_GT_Anim_Code"><ANIM_NAME>Tunner_Rear_Handoff</ANIM_NAME><ANIM_LENGTH>100</ANIM_LENGTH><ANIM_CODE>(L:RR_C17_TUNNER_REAR_HANDOFF, number) 100 *</ANIM_CODE></UseTemplate></Component>
+    <Component ID="Tunner_Rear_Grade_1" UpdateFrequencyPreset="Asobo_FrequentWhenSmall"><UseTemplate Name="ASOBO_GT_Anim_Code"><ANIM_NAME>Tunner_Rear_Grade_1</ANIM_NAME><ANIM_LENGTH>100</ANIM_LENGTH><ANIM_CODE>(L:RR_C17_TUNNER_SLOPE_1, number) 0.65 + 1.3 / 100 * 0 max 100 min</ANIM_CODE></UseTemplate></Component>
+    <Component ID="Tunner_Rear_Transfer" UpdateFrequencyPreset="Asobo_FrequentWhenSmall"><UseTemplate Name="ASOBO_GT_Anim_Code"><ANIM_NAME>Tunner_Rear_Transfer</ANIM_NAME><ANIM_LENGTH>100</ANIM_LENGTH><ANIM_CODE>(L:RR_C17_TUNNER_REAR_TRANSFER, number) 100 *</ANIM_CODE></UseTemplate></Component>
+    <Component ID="Tunner_Rear_Grade_2" UpdateFrequencyPreset="Asobo_FrequentWhenSmall"><UseTemplate Name="ASOBO_GT_Anim_Code"><ANIM_NAME>Tunner_Rear_Grade_2</ANIM_NAME><ANIM_LENGTH>100</ANIM_LENGTH><ANIM_CODE>(L:RR_C17_TUNNER_SLOPE_2, number) 0.65 + 1.3 / 100 * 0 max 100 min</ANIM_CODE></UseTemplate></Component>
+    <Component ID="Tunner_Rear_Grade_3" UpdateFrequencyPreset="Asobo_FrequentWhenSmall"><UseTemplate Name="ASOBO_GT_Anim_Code"><ANIM_NAME>Tunner_Rear_Grade_3</ANIM_NAME><ANIM_LENGTH>100</ANIM_LENGTH><ANIM_CODE>(L:RR_C17_TUNNER_SLOPE_3, number) 0.65 + 1.3 / 100 * 0 max 100 min</ANIM_CODE></UseTemplate></Component>
+    <Component ID="Tunner_Rear_Grade_4" UpdateFrequencyPreset="Asobo_FrequentWhenSmall"><UseTemplate Name="ASOBO_GT_Anim_Code"><ANIM_NAME>Tunner_Rear_Grade_4</ANIM_NAME><ANIM_LENGTH>100</ANIM_LENGTH><ANIM_CODE>(L:RR_C17_TUNNER_SLOPE_4, number) 0.65 + 1.3 / 100 * 0 max 100 min</ANIM_CODE></UseTemplate></Component>
+    <Component ID="Tunner_Rear_Grade_5" UpdateFrequencyPreset="Asobo_FrequentWhenSmall"><UseTemplate Name="ASOBO_GT_Anim_Code"><ANIM_NAME>Tunner_Rear_Grade_5</ANIM_NAME><ANIM_LENGTH>100</ANIM_LENGTH><ANIM_CODE>(L:RR_C17_TUNNER_SLOPE_5, number) 0.65 + 1.3 / 100 * 0 max 100 min</ANIM_CODE></UseTemplate></Component>
+  </Behaviors>
+</ModelInfo>

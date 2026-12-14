@@ -1,0 +1,4 @@
+__pycache__/
+/art/*.blend*
+/art/*.png
+/output/

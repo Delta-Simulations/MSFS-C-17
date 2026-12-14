@@ -9,6 +9,7 @@ export const ButtonBar = () => {
   const tabs = [
     { label: 'Aircraft', path: '/' },
     { label: 'Cargo', path: '/Cargo' },
+    { label: 'Tunner 60K', path: '/Tunner' },
     { label: 'Manual', path: '/PDF' },
     // { label: 'Browser', path: '/Browser' },
     { label: 'Settings', path: '/Settings' },
