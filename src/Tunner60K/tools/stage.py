@@ -1,18 +1,15 @@
-"""Check SDK geometry and clips against the source, then stage the loader package."""
+"""Validate the integrated aircraft build. Optionally extend vehicle culling bounds in a fresh build."""
 from pathlib import Path
 import hashlib
 import json
 import math
-import shutil
-import struct
-import sys
+import argparse
 import xml.etree.ElementTree as ET
 
-ROOT = Path(__file__).resolve().parents[1]
-NAME = 'rr88-c17-tunner'
+ROOT = Path(__file__).resolve().parents[3]
 MODULE = Path('modules/rr88_tunner.wasm')
-FLEET = [('','Tunner','',121),('_Tandem','Tandem',' Tandem',242),('_A22','A22',' A22',223)]
-VERSION = '0.2.4'
+FLEET = [('','Tunner','',121),('_Lead','Lead',' Lead',121),('_Rear','Rear',' Rear',121),
+         ('_A22','A22',' A22',113),('_A22_Rear','A22_Rear',' A22 Rear',110)]
 
 def check(cond, message):
     if not cond:
@@ -26,12 +23,6 @@ def save(p, data):
 
 def read(p):
     return json.loads(p.read_bytes())
-
-def index(folder):
-    return [{'path': f.relative_to(folder).as_posix(), 'size': f.stat().st_size,
-             'date': 116444736000000000+f.stat().st_mtime_ns//100}
-            for f in sorted(folder.rglob('*')) if f.is_file()
-            and f.name.lower() not in ('manifest.json','layout.json')]
 
 def tracks(path):
     d=read(path)
@@ -88,17 +79,18 @@ def compare(source,compiled,count):
     for name,p in rest.items():
         check(all(math.isclose(x,y,abs_tol=1e-5) for x,y in zip(p,poses[name])),f'Node pose {name}')
     box=d['asset']['extensions']['ASOBO_asset_optimized']
-    # Keep the rear end of the second vehicle and all cargo in the culling bounds.
-    for prop, bound, combine in [('BoundingBoxMin',[-3.,-.2,-23.5 if count>121 else -8.],min),
-                                  ('BoundingBoxMax',[3.,6.,33.],max)]:
+    # The rear truck's loads cross both decks and enter the aircraft.
+    rear = 'Rear' in source.stem
+    for prop, bound, combine in [('BoundingBoxMin',[-3.,-.2,-8.],min),
+                                  ('BoundingBoxMax',[3.,6.,40. if rear else 33.],max)]:
         box[prop]=[combine(x,y) for x,y in zip(box[prop],bound)]
     return d,clips,sum(geometry.values())
 
-def verify(produced):
+def verify(produced,edition):
     source=ROOT/'PackageSources'
     manifest=read(produced/'manifest.json')
-    check(manifest.get('package_version')==VERSION and manifest['content_type']=='MISC','Unexpected SDK version')
-    check(sha(produced/MODULE)==sha(source/MODULE),'Controller mismatch')
+    check(manifest['content_type']=='AIRCRAFT' and (produced/'SimObjects/Airplanes/C17').is_dir(),'Expected a C-17 aircraft build')
+    check(sha(produced/MODULE)==sha(source/'modules'/edition/MODULE.name),'Controller mismatch')
     expected={MODULE}
     models={}
     details={}
@@ -122,26 +114,44 @@ def verify(produced):
             previous=(animation,triangles)
             models[gltf]=model
             details[gltf.name]={'triangles':triangles,'channels':len(animation),'clips':len(model['animations'])}
-    check({p.as_posix().lower() for p in expected}=={r['path'].lower() for r in index(produced)},'Unexpected SDK files')
-    return models,details,manifest
+    actual={f.relative_to(produced).as_posix().lower() for f in
+            (produced/'SimObjects/GroundVehicles').glob('RR_Tunner60K*/**/*') if f.is_file()}
+    check(actual=={p.as_posix().lower() for p in expected-{MODULE}},'Missing or obsolete loader files')
+    layout=read(produced/'layout.json')
+    paths={r['path'].lower():r for r in layout['content']}
+    check(len(paths)==len(layout['content']), 'Duplicate layout paths')
+    check([x for x in paths if x.endswith('rr88_tunner.wasm')]==[MODULE.as_posix()],'Duplicate or missing Tunner controller')
+    for file in expected:
+        check(paths[file.as_posix().lower()]['size']==(produced/file).stat().st_size,'Layout size '+str(file))
+    tablet=produced/'html_ui/Pages/VCockpit/Instruments/C17/C17EFB/template.html'
+    check(b'INDEPENDENT_SUPPORTED' in tablet.read_bytes(),'Missing updated Tunner tab')
+    return models,details,manifest,layout,paths
 
 def main():
-    if len(sys.argv)!=2:raise SystemExit('python tools/stage.py <compiled rr88-c17-tunner folder>')
-    produced=Path(sys.argv[1]).resolve()
-    package=ROOT/'output/Community'/NAME
-    check(produced!=package and not package.exists(),'Use a fresh output folder')
-    models,details,manifest=verify(produced)
-    shutil.copytree(produced,package)
-    for gltf,d in models.items():
-        (package/gltf).write_bytes(json.dumps(d,separators=(',',':'),allow_nan=False).encode('utf-8'))
-    records=index(package)
-    check(len(records)==28,'Package file count')
-    manifest['total_package_size']=str(sum(r['size'] for r in records))
-    save(package/'manifest.json',manifest)
-    save(package/'layout.json',{'content':records})
-    check(index(package)==read(package/'layout.json')['content'],'Layout write')
-    hashes={p.relative_to(package).as_posix():sha(p) for p in sorted(package.rglob('*')) if p.is_file()}
-    save(ROOT/'output/validation.json',dict(package_version=VERSION,models=details,package_sha256_by_file=hashes))
-    print('Verified',len(hashes),'files,',len(models),'SDK models and',sum(r['channels'] for r in details.values()),'animation tracks.')
+    parser=argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('edition',choices=['2020','2024'])
+    parser.add_argument('aircraft',type=Path)
+    parser.add_argument('--extend-bounds',action='store_true')
+    args=parser.parse_args()
+    produced=args.aircraft.resolve()
+    models,details,manifest,layout,paths=verify(produced,args.edition)
+    changes={k:v for k,v in models.items() if v!=read(produced/k)}
+    if changes and not args.extend_bounds:
+        raise SystemExit('Cargo outside default bounds. Run with --extend-bounds on a clean build before packaging.')
+    if changes:
+        check(not any(s.lower().startswith('community') for s in produced.parts),'Use a build outside Community')
+        for path,model in changes.items():
+            file=produced/path
+            file.write_bytes(json.dumps(model,separators=(',',':'),allow_nan=False).encode('utf-8'))
+            stat=file.stat()
+            paths[path.as_posix().lower()].update(size=stat.st_size,date=116444736000000000+stat.st_mtime_ns//100)
+        save(produced/'layout.json',layout)
+        if 'total_package_size' in manifest:
+            manifest['total_package_size']=str(sum(r['size'] for r in layout['content']))
+            save(produced/'manifest.json',manifest)
+        updated,*_=verify(produced,args.edition)
+        check(all(read(produced/k)==v for k,v in updated.items()),'Invalid bounds')
+    print('Verified MSFS',args.edition,'C-17 with',len(models),'models and',
+          sum(r['channels'] for r in details.values()),'animation tracks.')
 
 if __name__=='__main__':main()

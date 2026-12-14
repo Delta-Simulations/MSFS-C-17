@@ -2,7 +2,10 @@ param([string]$SDK='C:\MSFS 2024 SDK')
 $ErrorActionPreference='Stop'
 $root=Split-Path $PSScriptRoot -Parent
 $wasm=Join-Path $SDK 'WASM'
-$target=Join-Path $root 'PackageSources\modules'
+if(!(Test-Path "$wasm\include\MSFS\MSFS_Vars.h") -or !(Test-Path "$wasm\WasmVersions\MSFS_WasmVersions.a")){
+    throw 'Specify the MSFS 2024 SDK with -SDK.'
+}
+$target=Join-Path $root '..\..\PackageSources\modules\2024'
 New-Item -Path $target,(Join-Path $root 'output') -ItemType Directory -Force | Out-Null
 $obj=Join-Path $root 'output\Tunner.obj'
 & "$wasm\llvm\bin\clang-cl.exe" '--target=wasm32-wasi' '/clang:-std=c++17' '/clang:-fms-extensions' '/clang:-fno-stack-protector' '/clang:-O2' '/c' '/I' "$wasm\include" '/I' "$SDK\SimConnect SDK\include" '/I' "$wasm\wasi-sysroot\include\c++\v1" '/I' "$wasm\wasi-sysroot\include" ('/Fo'+$obj) "$root\src\Tunner.cpp"

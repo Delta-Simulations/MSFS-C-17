@@ -7,22 +7,26 @@ import sys
 sys.dont_write_bytecode=True
 sys.path.insert(0,str(root/'art'))
 from rig import lift_pose
-out=root/'PackageSources/SimObjects/GroundVehicles/RR_Tunner60K/model'
-airdrop='airdrop' in sys.argv
-tandem=airdrop or 'tandem' in sys.argv
-if tandem: out=out.parent.parent/('RR_Tunner60K_A22' if airdrop else 'RR_Tunner60K_Tandem')/'model'
+args=sys.argv[sys.argv.index('--')+1:] if '--' in sys.argv else []
+lod=int(args[0]) if args else 0
+mode=args[1] if len(args)>1 else 'single'
+assert lod in (0,1,2)
+base={'single':'Tunner','lead':'Lead','rear':'Rear','airdrop':'A22','airdrop_rear':'A22_Rear'}[mode]
+airdrop=mode.startswith('airdrop')
+aft=mode in ('rear','airdrop_rear')
+prefix='Rear_' if aft else ''
+command='REAR_' if aft else ''
+folder='RR_Tunner60K'+('' if mode=='single' else '_'+base)
+out=root.parents[1]/'PackageSources/SimObjects/GroundVehicles'/folder/'model'
 out.mkdir(parents=True,exist_ok=True)
 bpy.ops.wm.read_factory_settings(use_empty=True)
-lod=int(sys.argv[sys.argv.index('--')+1]) if '--' in sys.argv else 0
-assert lod in (0,1,2)
-stem='Tunner' if not lod else 'Tunner_LOD0%d'%lod
+stem=base+('_LOD0%d'%lod if lod else '')
 if airdrop:
     from a22 import build_a22
     build_a22(lod)
 else:
     from isu import build_isus
     build_isus(lod)
-if tandem: stem=stem.replace("Tunner","A22" if airdrop else "Tandem")
 for f in (('lod%d'%lod,) if lod else ('tunner_lift','cargo')):
     with bpy.data.libraries.load(str(root/'art'/(f+'.blend')),link=False) as (source,dest):
         dest.objects=list(source.objects)
@@ -114,25 +118,25 @@ def keys(tag,expr,idx,prop,values):
     a['samplers'].append(sampler)
 def slide(name,expr,idx,values):
     keys(name,expr,idx,'translation',values)
-travel='(L:RR_C17_TUNNER_APPROACH, number) 100 *'
-transfer='(L:RR_C17_TUNNER_TRANSFER, number) 100 *'
-lift='(L:RR_C17_TUNNER_DECK_M, number) 1.4 - 1.2 / 100 * 0 max 100 min'
+travel='(L:RR_C17_TUNNER_'+command+'APPROACH, number) 100 *'
+lift='(L:RR_C17_TUNNER_'+command+'DECK_M, number) 1.4 - 1.2 / 100 * 0 max 100 min'
 r=node('RampService')
-truck=node('VehicleOrigin',r)  # Travel happens on the SimObject, never in the model.
-level=node('Elevator',truck,translation=[0,-.22,0])
+truck=node(prefix+'VehicleOrigin',r)  # Each SimObject follows its own path in Tunner.cpp.
+level=node(prefix+'Elevator',truck,translation=[0,-.22,0])
 slide('Tunner_Elevate',lift,level,[[0,-.22,0],[0,.98,0]])
+# Initial lateral offset, lane change length and total forward travel (m).
+# All three routes finish straight and run in reverse on the return to parking.
+offset,merge,distance=((1.65,19.,24.) if mode=='single' else
+                       (-4.25,19.2,24.2) if aft else (4.25,29.,39.5))
 def wheel(o,parent):
-    # The vehicle starts to the right, joins the centerline over 19 m and
-    # travels straight for the final 5 m. Integrate the path of each wheel.
     x,z,_=o.location
-    pivot=node('Steer_'+o.name,parent,translation=convert(o.location))
-    idx=node(o.name,pivot)
+    pivot=node(prefix+'Steer_'+o.name,parent,translation=convert(o.location))
+    idx=node(prefix+o.name,pivot)
     rolls=[]; turns=[]; angle=0.; last=None
-    for d0 in np.linspace(0.,24.,241):
-        u=min(1.,d0/19.)
-        slope=-1.65/19.*30*u*u*(1-u)**2
-        k=(-1.65/19.**2*60*u*(1-u)*(1-2*u))/(1+slope*slope)**1.5
-        if tandem: slope=k=0.
+    for d0 in np.linspace(0.,distance,round(distance*10)+1):
+        u=min(1.,d0/merge)
+        slope=-offset/merge*30*u*u*(1-u)**2
+        k=(-offset/merge**2*60*u*(1-u)*(1-2*u))/(1+slope*slope)**1.5
         yaw=-math.atan2(z*k,1-x*k)
         speed=math.hypot(1.,slope)*math.hypot(1-x*k,z*k)
         if last is not None:angle+=.05*(last+speed)/.525
@@ -143,12 +147,12 @@ def wheel(o,parent):
     keys('Tunner_Wheels',travel,idx,'rotation',rolls)
     return idx
 def attach(o,parent):
-    child=wheel(o,parent) if o.name.startswith('WHEEL_') else node(o.name,parent,translation=convert(o.location))
+    child=wheel(o,parent) if o.name.startswith('WHEEL_') else node(prefix+o.name,parent,translation=convert(o.location))
     if o.type=='MESH':
         d['nodes'][child]['mesh']=mesh(o)
     if o.name=='BridgePlate':
         d['nodes'][child]['translation']=[0,1.525,6.72]
-        slide('Tunner_Bridge','(L:RR_C17_TUNNER_BRIDGE, number) 100 *',child,[[0,1.525,6.72],[0,1.602,7.49]])
+        slide('Tunner_Bridge','(L:RR_C17_TUNNER_'+command+'BRIDGE, number) 100 *',child,[[0,1.525,6.72],[0,1.602,7.49]])
     if o.parent and o.parent.name=='LIFT':
         poses=[lift_pose(o.name,h) for h in np.linspace(1.40,2.60,61)]
         pos=[convert(q[0]) for q in poses]
@@ -164,26 +168,6 @@ def attach(o,parent):
         attach(sub,child)
 for name,parent in [('DECK',level),('CHASSIS',truck),('LIFT',truck)]:
     attach(bpy.data.objects[name],parent)
-# Both truck chassis share geometry and have independent wheel and lift nodes.
-# SimConnect drives the coupled pair as one rigid formation.
-if tandem:
-    from copy import deepcopy
-    indices={}
-    def duplicate(old,parent):
-        obj=d['nodes'][old]
-        i=node('Rear_'+obj['name'],parent,**{k:deepcopy(v) for k,v in obj.items() if k not in ('children','name')})
-        indices[old]=i
-        for child in obj.get('children',[]):duplicate(child,i)
-        return i
-    back=duplicate(truck,r)
-    d['nodes'][back]['translation']=[0.,0.,-15.3]
-    for clip in d['animations']:
-        for chan in list(clip['channels']):
-            n=chan['target']['node']
-            if n in indices:
-                dupe=deepcopy(chan)
-                dupe['target']['node']=indices[n]
-                clip['channels'].append(dupe)
 
 def smooth(x):
     x=max(0,min(1,x))
@@ -206,11 +190,8 @@ def route(i,q,isu,aft):
 
 visible=[[1.]*3,[.00001]*3]
 pallet_meshes={}
-for aft in range(2 if tandem else 1):
-    prefix='Rear_' if aft else ''
-    command='REAR_' if aft else ''
-    floor=indices[level] if aft else level
-    handoff=node(prefix+'MovingLoads',floor)
+def attach_load():
+    handoff=node(prefix+'MovingLoads',level)
     keys('Tunner_'+prefix+'Handoff','(L:RR_C17_TUNNER_'+command+'HANDOFF, number) 100 *',handoff,'scale',visible)
     if airdrop:
         slots=(9.031784,7.503193,5.999405,4.514254,2.980763,1.480690,
@@ -237,7 +218,7 @@ for aft in range(2 if tandem else 1):
                     poses.append([(1 if side==0 else -1)*x,1.622,y])
                 idx=node(prefix+'A22_'+str(i+1),tilt,mesh=pallet_meshes[key],translation=poses[0])
                 slide('Tunner_'+prefix+'Transfer','(L:RR_C17_TUNNER_'+command+'TRANSFER, number) 100 *',idx,poses)
-        continue
+        return
     for isu in (False,True):
         group=node(prefix+('Rigid' if isu else 'Pallets'),handoff)
         keys('Tunner_Cargo','(L:RR_C17_TUNNER_ACTIVE_CARGO, number) 100 *',group,'scale',visible[::-1] if isu else visible)
@@ -253,18 +234,18 @@ for aft in range(2 if tandem else 1):
             count=411 if aft else 331
             slide('Tunner_'+prefix+'Transfer','(L:RR_C17_TUNNER_'+command+'TRANSFER, number) 100 *',idx,
                   [route(i,q,isu,aft) for q in np.linspace(0,1,count)])
+attach_load()
 d['buffers']=[dict(uri=stem+'.bin',byteLength=len(blob))]
 (out/(stem+'.bin')).write_bytes(blob)
 (out/(stem+'.gltf')).write_text(json.dumps(d,separators=(',',':')),encoding='utf8')
 def guid(s):
-    if tandem: s=('a22.' if airdrop else 'tandem.')+s
+    if mode!='single': s=base.lower()+'.'+s
     return '{'+str(uuid.uuid5(uuid.NAMESPACE_DNS,'rr88.cargo.'+s)).upper()+'}'
 xml=['<ModelInfo version="1.1" guid="'+guid('Tunner')+'">','  <LODS>',
      '    <LOD minSize="35" ModelFile="Tunner.gltf"/>',
      '    <LOD minSize="10" ModelFile="Tunner_LOD01.gltf"/>',
      '    <LOD minSize="0" ModelFile="Tunner_LOD02.gltf"/>','  </LODS>']
-if airdrop: xml=[line.replace('ModelFile="Tunner','ModelFile="A22') for line in xml]
-elif tandem: xml=[line.replace('ModelFile="Tunner','ModelFile="Tandem') for line in xml]
+xml=[line.replace('ModelFile="Tunner','ModelFile="'+base) for line in xml]
 for tag in codes:
     xml.append('  <Animation name="'+tag+'" guid="'+guid(tag)+'" type="Sim" typeParam="AutoPlay" length="100"/>')
 xml.append('  <Behaviors>\n    <Include ModelBehaviorFile="Asobo\\Generic.xml"/>')

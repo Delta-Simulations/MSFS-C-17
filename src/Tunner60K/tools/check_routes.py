@@ -1,4 +1,4 @@
-"""Check the exported Tunner and tandem glTFs without Blender, MSFS or extra packages.
+"""Check the exported single and paired Tunners without Blender, MSFS or extra packages.
 
 Run python tools/check_routes.py [path/to/PackageSources]. JSON goes to stdout.
 All distances are metres in MSFS axes (left, up, forward). The tests measure
@@ -34,13 +34,15 @@ def near(a, b, tol=2e-5):
     return len(a) == len(b) and all(abs(i-j) <= tol for i, j in zip(a, b))
 
 
-def verify_xml(folder, tandem, guids, a22=False):
+def verify_xml(folder, stem, guids):
     """Match every controller input to the exact XML animation that consumes it."""
-    title = 'RR88 Tunner 60K' + (' A22' if a22 else ' Tandem' if tandem else '')
+    a22 = stem.startswith('A22')
+    prefix = 'Rear_' if stem.endswith('Rear') else ''
+    ctrl = prefix.upper()
+    title = 'RR88 Tunner 60K' + ('' if stem == 'Tunner' else ' '+stem.replace('_', ' '))
     check('title='+title in (folder.parent/'sim.cfg').read_text(encoding='utf-8-sig').splitlines(), 'vehicle title')
     check('normal=Tunner.xml' in (folder/'model.cfg').read_text(encoding='utf-8-sig').splitlines(), 'model.cfg')
     xml = ET.parse(folder/'Tunner.xml').getroot()
-    stem = 'A22' if a22 else 'Tandem' if tandem else 'Tunner'
     files = [stem + suffix + '.gltf' for suffix in ('', '_LOD01', '_LOD02')]
     check([(v.get('ModelFile'), int(v.get('minSize'))) for v in xml.findall('LODS/LOD')]
           == list(zip(files, (35, 10, 0))), 'LOD list or thresholds')
@@ -48,21 +50,20 @@ def verify_xml(folder, tandem, guids, a22=False):
     def var(name):
         return f'(L:RR_C17_TUNNER_{name}, number)'
 
-    expected = {'Tunner_Elevate': var('DECK_M')+' 1.4 - 1.2 / 100 * 0 max 100 min',
-                'Tunner_Bridge': var('BRIDGE')+' 100 *', 'Tunner_Wheels': var('APPROACH')+' 100 *'}
+    expected = {'Tunner_Elevate': var(ctrl+'DECK_M')+' 1.4 - 1.2 / 100 * 0 max 100 min',
+                'Tunner_Bridge': var(ctrl+'BRIDGE')+' 100 *', 'Tunner_Wheels': var(ctrl+'APPROACH')+' 100 *'}
     if not a22:
         expected['Tunner_Cargo'] = var('ACTIVE_CARGO')+' 100 *'
-    for prefix in (('', 'Rear_') if tandem else ('',)):
-        for name in ('Handoff', 'Transfer'):
-            expected['Tunner_'+prefix+name] = var((prefix+name).upper())+' 100 *'
-        # A-22s stay visible on both decks until the whole group is confirmed.
-        # The front rows therefore need their own height corrections.
-        grade = 'A22_GRADE_' if a22 and not prefix else 'SLOPE_'
-        for i in range(1, 6 if a22 and prefix else 7):
-            expr = var(grade+str(i))+' 0.65 + 1.3 / 100 * 0 max 100 min'
-            if prefix and not a22:
-                expr = var('PASS')+' 2 == if{ '+expr+' } els{ 50 }'
-            expected[f'Tunner_{prefix}Grade_{i}'] = expr
+    for name in ('Handoff', 'Transfer'):
+        expected['Tunner_'+prefix+name] = var((prefix+name).upper())+' 100 *'
+    # A-22s stay visible on both decks until the whole group is confirmed.
+    # The front rows therefore need their own height corrections.
+    grade = 'A22_GRADE_' if a22 and not prefix else 'SLOPE_'
+    for i in range(1, 6 if a22 and prefix else 7):
+        expr = var(grade+str(i))+' 0.65 + 1.3 / 100 * 0 max 100 min'
+        if prefix and not a22:
+            expr = var('PASS')+' 2 == if{ '+expr+' } els{ 50 }'
+        expected[f'Tunner_{prefix}Grade_{i}'] = expr
 
     clips = xml.findall('Animation')
     components = xml.findall('Behaviors/Component')
@@ -156,7 +157,9 @@ class Model:
         check(near(a, start, 1e-6) and near(b, end, 1e-6), name)
 
 
-def wheel_checks(m, prefix, tandem):
+def wheel_checks(m, prefix, stem):
+    steps, straight, low, high = ((241, 190, 24.09, 24.2) if stem == 'Tunner' else
+                                  (243, 192, 24.85, 25.25) if prefix else (396, 290, 39.90, 40.1))
     for side in 'LR':
         for n in range(1, 6):
             wheel = f'WHEEL_{side}{n}'
@@ -167,48 +170,48 @@ def wheel_checks(m, prefix, tandem):
             m.child(wheel, pivot)
             _, y, z = m.vertex_bounds(wheel)
             check(abs(offset[1]+y[0]) < .005 and abs(y[1]-.525) < .005 and abs(z[1]-.525) < .01, wheel)
-            turns = m.track(pivot, 'Wheels', 241, 'rotation')
-            rolls = m.track(wheel, 'Wheels', 241, 'rotation')
+            turns = m.track(pivot, 'Wheels', steps, 'rotation')
+            rolls = m.track(wheel, 'Wheels', steps, 'rotation')
             check(all(abs(math.hypot(*r)-1) <= 1e-6 for r in turns+rolls), wheel)
             check(all(abs(x)+abs(z) < 1e-6 for x, _, z, _ in turns) and
                   all(abs(y)+abs(z) < 1e-6 for _, y, z, _ in rolls), 'wheel axes')
             yaw = [r[1] for r in turns]
-            check(max(map(abs, yaw[190:])) < 1e-6, pivot)
-            check(max(map(abs, yaw)) < 1e-6 if tandem else min(yaw) < -.01 and max(yaw) > .01, pivot)
+            check(max(map(abs, yaw[straight:])) < 1e-6, pivot)
+            check(min(yaw) < -.01 and max(yaw) > .01, pivot)
             travel = [2*.525*math.atan2(a[3]*b[0]-a[0]*b[3], a[3]*b[3]+a[0]*b[0])
                       for a, b in zip(rolls, rolls[1:])]
-            check(min(travel) > .07 and max(travel) < .13 and abs(sum(travel)-24) < (.001 if tandem else .25),
+            check(min(travel) > .07 and max(travel) < .13 and low < sum(travel) < high,
                   f'rolling distance {wheel}')
 
 
-def chassis(m, tandem):
+def chassis(m, stem):
+    prefix = 'Rear_' if stem.endswith('Rear') else ''
     m.child('RampService', None)
     overlaps = []
-    for prefix in (('', 'Rear_') if tandem else ('',)):
-        z = -SPACING if prefix else 0.
-        m.child(prefix+'VehicleOrigin', 'RampService', (0, 0, z))
-        for part in ('LIFT', 'CHASSIS'):
-            m.child(prefix+part, prefix+'VehicleOrigin')
-        elevator = prefix+'Elevator'
-        m.child(elevator, prefix+'VehicleOrigin', (0, -.22, 0))
-        m.endpoints(elevator, 'Elevate', (0, -.22, 0), (0, .98, 0))
-        m.child(prefix+'DECK', elevator)
-        m.child(prefix+'Conveyor', prefix+'DECK')
-        plate = prefix+'BridgePlate'
-        m.child(plate, prefix+'DECK', (0, 1.525, 6.72))
-        m.endpoints(plate, 'Bridge', (0, 1.525, 6.72), (0, 1.602, 7.49))
-        _, end = m.track(plate, 'Bridge', 2)
-        width, height, span = m.vertex_bounds(plate)
-        deck = m.vertex_bounds(prefix+'Conveyor')[2]
-        check(width[0] <= -1.34 and width[1] >= 1.34 and abs(end[1]+height[1]-1.622) < .006, plate)
-        check(end[2]+span[0] <= deck[1] and near(deck, (-7.5, 7.5), .01), 'deck joint')
-        lip = m.vertex_bounds('Conveyor')[2][0] if prefix else LIP
-        overlap = z+end[2]+span[1]-lip
-        check(.40 <= overlap <= .50, f'{plate} overlap {overlap}')
-        overlaps.append(round(overlap, 4))
-        wheel_checks(m, prefix, tandem)
-        m.child(prefix+'MovingLoads', elevator)
-        m.endpoints(prefix+'MovingLoads', prefix+'Handoff', VISIBLE, HIDDEN, 'scale')
+    z = -SPACING if prefix else 0.
+    m.child(prefix+'VehicleOrigin', 'RampService')
+    for part in ('LIFT', 'CHASSIS'):
+        m.child(prefix+part, prefix+'VehicleOrigin')
+    elevator = prefix+'Elevator'
+    m.child(elevator, prefix+'VehicleOrigin', (0, -.22, 0))
+    m.endpoints(elevator, 'Elevate', (0, -.22, 0), (0, .98, 0))
+    m.child(prefix+'DECK', elevator)
+    m.child(prefix+'Conveyor', prefix+'DECK')
+    plate = prefix+'BridgePlate'
+    m.child(plate, prefix+'DECK', (0, 1.525, 6.72))
+    m.endpoints(plate, 'Bridge', (0, 1.525, 6.72), (0, 1.602, 7.49))
+    _, end = m.track(plate, 'Bridge', 2)
+    width, height, span = m.vertex_bounds(plate)
+    deck = m.vertex_bounds(prefix+'Conveyor')[2]
+    check(width[0] <= -1.34 and width[1] >= 1.34 and abs(end[1]+height[1]-1.622) < .006, plate)
+    check(end[2]+span[0] <= deck[1] and near(deck, (-7.5, 7.5), .01), 'deck joint')
+    lip = -7.5 if prefix else LIP
+    overlap = z+end[2]+span[1]-lip
+    check(.40 <= overlap <= .50, f'{plate} overlap {overlap}')
+    overlaps.append(round(overlap, 4))
+    wheel_checks(m, prefix, stem)
+    m.child(prefix+'MovingLoads', elevator)
+    m.endpoints(prefix+'MovingLoads', prefix+'Handoff', VISIBLE, HIDDEN, 'scale')
     return overlaps
 
 
@@ -311,43 +314,47 @@ def clearance(moving, parked=(), parked_index=0):
 def validate(root):
     guids, results = set(), []
     vehicles = root/'SimObjects/GroundVehicles'
-    for suffix in ('', '_Tandem', '_A22'):
-        tandem, a22 = bool(suffix), suffix == '_A22'
-        folder = vehicles/('RR_Tunner60K'+suffix)/'model'
-        if a22 and not folder.parent.exists():
-            continue
-        files, clips = verify_xml(folder, tandem, guids, a22)
-        reference = None
-        for file in files:
-            m = Model(folder/file, clips)
-            overlaps = chassis(m, tandem)
-            report = {'model': file, 'wheels': 20 if tandem else 10, 'tracks': len(m.tracks),
-                      'bridge_overlap_m': overlaps, 'interval_pairs': 0}
-            for kind in (('A22',) if a22 else SLOTS):
-                front = deck_load(m, kind, False)
-                rear = deck_load(m, kind, True) if tandem else []
-                checks = [clearance(front, rear)]
-                if tandem:
-                    checks.append(clearance(rear, front, -1))
-                report[kind+'_minimum_clearance_m'] = round(min(c for c, _ in checks), 6)
-                report['interval_pairs'] += sum(n for _, n in checks)
-            for key in m.tracks.keys()-m.used:
-                node, _ = key
-                tag, _, poses = m.tracks[key]
-                check(m.parent.get(node) in ('LIFT', 'Rear_LIFT') and tag == 'Tunner_Elevate'
-                      and len(poses) == 61, f'unexpected animation {key}')
-            if tandem:
-                for (node, prop), values in m.tracks.items():
-                    if node.startswith('Rear_') and values[0] in ('Tunner_Wheels', 'Tunner_Elevate', 'Tunner_Bridge'):
-                        check(values == m.tracks[node[5:], prop], 'rear mechanism differs from front '+node)
-            if reference is None:
-                reference = (m.parent, m.tracks)
-            else:
-                check(reference == (m.parent, m.tracks), f'{file} animation or hierarchy differs from LOD0')
-            results.append(report)
+    for first, other in [('Tunner', None), ('Lead', 'Rear'), ('A22', 'A22_Rear')]:
+        group = {}
+        for stem in ([first, other] if other else [first]):
+            suffix = '' if stem == 'Tunner' else '_'+stem
+            folder = vehicles/('RR_Tunner60K'+suffix)/'model'
+            files, clips = verify_xml(folder, stem, guids)
+            group[stem] = []
+            for file in files:
+                m = Model(folder/file, clips)
+                overlaps = chassis(m, stem)
+                report = {'model': file, 'wheels': 10, 'tracks': len(m.tracks),
+                          'bridge_overlap_m': overlaps, 'interval_pairs': 0}
+                loads = {k: deck_load(m, k, stem == other)
+                         for k in (('A22',) if first == 'A22' else SLOTS)}
+                for key in m.tracks.keys()-m.used:
+                    node, _ = key
+                    tag, _, poses = m.tracks[key]
+                    check(m.parent.get(node) in ('LIFT', 'Rear_LIFT') and tag == 'Tunner_Elevate'
+                          and len(poses) == 61, f'unexpected animation {key}')
+                if group[stem]:
+                    base = group[stem][0][0]
+                    check((m.parent,m.tracks)==(base.parent,base.tracks), f'{file} differs from LOD0')
+                group[stem].append((m, loads, report))
+                results.append(report)
+        for idx, (m, loads, report) in enumerate(group[first]):
+            for kind, front in loads.items():
+                rear = group[other][idx][1][kind] if other else []
+                space, n = clearance(front, rear)
+                report[kind+'_minimum_clearance_m'] = round(space, 6)
+                report['interval_pairs'] += n
+                if other:
+                    back, _, rec = group[other][idx]
+                    for (node, prop), values in back.tracks.items():
+                        if values[0] in ('Tunner_Elevate', 'Tunner_Bridge'):
+                            check(values == m.tracks[node[5:],prop], 'mechanism mismatch '+node)
+                    space, n = clearance(rear, front, -1)
+                    rec[kind+'_minimum_clearance_m'] = round(space, 6)
+                    rec['interval_pairs'] += n
     return results
 
 
 if __name__ == '__main__':
-    source = Path(sys.argv[1]) if len(sys.argv) > 1 else Path(__file__).resolve().parents[1]/'PackageSources'
+    source = Path(sys.argv[1]) if len(sys.argv) > 1 else Path(__file__).resolve().parents[3]/'PackageSources'
     print(json.dumps(validate(source), indent=2))

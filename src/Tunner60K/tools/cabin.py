@@ -22,7 +22,7 @@ import struct
 import tempfile
 
 
-DEFAULT = Path(__file__).resolve().parents[1] / 'PackageSources/SimObjects/GroundVehicles/RR_Tunner60K/model'
+DEFAULT = Path(__file__).resolve().parents[3] / 'PackageSources/SimObjects/GroundVehicles/RR_Tunner60K/model'
 GROUPS = {
     'Cargo_Pallet_FWD': ('Cargo', (8.97883, 6.45867, 3.91420)),
     'Cargo_Pallet_AFT': ('Cargo', (1.33144, -1.25132, -3.85891)),
