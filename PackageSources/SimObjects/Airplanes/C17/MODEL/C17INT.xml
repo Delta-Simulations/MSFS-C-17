@@ -1126,22 +1126,24 @@
   <Component ID="HUDEMIS_P" Node="HUDEMIS">
     <UseTemplate Name="ASOBO_GT_Material_Emissive_Code">
       <EMISSIVE_CODE>
-      (A:CAMERA STATE, Enum) 2 ==
-      (A:GLASSCOCKPIT AUTOMATIC BRIGHTNESS, number) *
-      (L:C17_HUD_CNTRL) 0.5 * *
-      (L:C17_Cpit_Pacs,bool) *
-      (L:C17_HUD_BRIGHTNESS) *
+    (A:CAMERA STATE, Enum) 2 ==
+    (A:GLASSCOCKPIT AUTOMATIC BRIGHTNESS, number) *
+    (L:C17_HUD_CNTRL) *
+    0.5 *
+    (L:C17_Cpit_Pacs, bool) *
+    (L:C17_HUD_BRIGHTNESS) *
       </EMISSIVE_CODE>
     </UseTemplate>
   </Component>
   <Component ID="HUDEMIS_CP" Node="HUDEMIS.001">
     <UseTemplate Name="ASOBO_GT_Material_Emissive_Code">
       <EMISSIVE_CODE>
-      (A:CAMERA STATE, Enum) 2 ==
-      (A:GLASSCOCKPIT AUTOMATIC BRIGHTNESS, number) *
-      (L:C17_HUD_CNTRL) 0.5 * *
-      (L:C17_Cpit_Pacs,bool) *
-      (L:C17_HUD_BRIGHTNESS) *
+    (A:CAMERA STATE, Enum) 2 ==
+    (A:GLASSCOCKPIT AUTOMATIC BRIGHTNESS, number) *
+    (L:C17_HUD_CNTRL) *
+    0.5 *
+    (L:C17_Cpit_Pacs, bool) *
+    (L:C17_HUD_BRIGHTNESS) *
       </EMISSIVE_CODE>
     </UseTemplate>
   </Component>

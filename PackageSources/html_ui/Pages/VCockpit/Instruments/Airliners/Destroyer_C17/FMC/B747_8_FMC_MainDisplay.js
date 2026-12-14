@@ -98,18 +98,37 @@ class B747_8_FMC_MainDisplay extends Boeing_FMC {
         this.deactivateVNAV();
         Coherent.call("GENERAL_ENG_THROTTLE_MANAGED_MODE_SET", ThrottleMode.HOLD);
     }
-    onUpdate(_deltaTime) {
-        super.onUpdate(_deltaTime);
-        if (this._lastActiveWP != this.currFlightPlanManager.getActiveWaypointIndex() || this._wasApproachActive != this.currFlightPlanManager.isActiveApproach()) {
-            this._lastActiveWP = this.currFlightPlanManager.getActiveWaypointIndex();
-            this._wasApproachActive = this.currFlightPlanManager.isActiveApproach();
-            if (this.refreshPageCallback) {
-                this.refreshPageCallback();
-            }
+ onUpdate(_deltaTime) {
+    super.onUpdate(_deltaTime);
+
+    if (this._lastActiveWP != this.currFlightPlanManager.getActiveWaypointIndex() || this._wasApproachActive != this.currFlightPlanManager.isActiveApproach()) {
+        this._lastActiveWP = this.currFlightPlanManager.getActiveWaypointIndex();
+        this._wasApproachActive = this.currFlightPlanManager.isActiveApproach();
+
+        if (this.refreshPageCallback) {
+            this.refreshPageCallback();
         }
-        this.updateAutopilot();
-        this.updateTakeOffFlap();
     }
+
+    this.updateAutopilot();
+    this.updateTakeOffFlap();
+} // THIS WAS MISSING
+
+updateRadioNavState() {
+    if (this.isPrimary) {
+        let radioNavOn = this.isRadioNavActive();
+
+        if (radioNavOn != this._radioNavOn) {
+            this._radioNavOn = radioNavOn;
+
+            if (!radioNavOn)
+                this.initRadioNav(false);
+
+            if (this.refreshPageCallback)
+                this.refreshPageCallback();
+        }
+    }
+}
     onInputAircraftSpecific(input) {
         console.log("B747_8_FMC_MainDisplay.onInputAircraftSpecific input = '" + input + "'");
         if (input === "LEGS") {
