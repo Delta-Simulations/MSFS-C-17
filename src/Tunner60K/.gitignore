@@ -1,0 +1,9 @@
+__pycache__/
+/art/*.blend*
+/art/*.png
+/PackageSources/modules/
+/PackageSources/SimObjects/GroundVehicles/RR_Tunner60K/model/
+/output/*.obj
+/output/validation.json
+/Packages/
+/_Build/

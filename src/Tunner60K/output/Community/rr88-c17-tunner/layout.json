@@ -1,0 +1,54 @@
+{
+  "content": [
+    {
+      "path": "modules/rr88_tunner.wasm",
+      "size": 40458,
+      "date": 134416813337930942
+    },
+    {
+      "path": "SimObjects/GroundVehicles/RR_Tunner60K/model/model.CFG",
+      "size": 29,
+      "date": 134416788290000000
+    },
+    {
+      "path": "SimObjects/GroundVehicles/RR_Tunner60K/model/Tunner.bin",
+      "size": 10229240,
+      "date": 134416788290262164
+    },
+    {
+      "path": "SimObjects/GroundVehicles/RR_Tunner60K/model/Tunner.gltf",
+      "size": 226920,
+      "date": 134416813702987685
+    },
+    {
+      "path": "SimObjects/GroundVehicles/RR_Tunner60K/model/Tunner.xml",
+      "size": 5234,
+      "date": 134416788290000003
+    },
+    {
+      "path": "SimObjects/GroundVehicles/RR_Tunner60K/model/Tunner_LOD01.bin",
+      "size": 1862168,
+      "date": 134416788300262164
+    },
+    {
+      "path": "SimObjects/GroundVehicles/RR_Tunner60K/model/Tunner_LOD01.gltf",
+      "size": 192574,
+      "date": 134416813703143909
+    },
+    {
+      "path": "SimObjects/GroundVehicles/RR_Tunner60K/model/Tunner_LOD02.bin",
+      "size": 468356,
+      "date": 134416788310262164
+    },
+    {
+      "path": "SimObjects/GroundVehicles/RR_Tunner60K/model/Tunner_LOD02.gltf",
+      "size": 160950,
+      "date": 134416813703305401
+    },
+    {
+      "path": "SimObjects/GroundVehicles/RR_Tunner60K/sim.cfg",
+      "size": 302,
+      "date": 134416788290000000
+    }
+  ]
+}

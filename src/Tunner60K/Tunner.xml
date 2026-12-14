@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project Version="2" Name="C17 Tunner 60K" FolderName="Tunner">
+  <OutputDirectory>Packages</OutputDirectory>
+  <TemporaryOutputDirectory>_Build</TemporaryOutputDirectory>
+  <Packages><Package>PackageDefinitions\rr88-c17-tunner.xml</Package></Packages>
+</Project>

@@ -1,0 +1,4 @@
+# Keep the SDK output byte-for-byte in sync with layout.json.
+output/Community/** -text -whitespace linguist-generated
+*.bin binary
+*.wasm binary

@@ -15,6 +15,7 @@ import { EfbPower } from '../Common/circuit';
 import { Settings } from './Components/settings/settings';
 import { MANUAL } from './Components/PDF/PDF';
 import { Cargo } from './Components/Cargo/Cargo';
+import { Tunner } from './Tunner';
 const C17EFB = () => {
 	return (
 		<MemoryRouter>
@@ -26,6 +27,7 @@ const C17EFB = () => {
 						<Route path="/" element={<Aircraft />} />
 						<Route path="/Browser" element={<Browser />} />
 						<Route path="/Cargo" element={<Cargo />} />
+						<Route path="/Tunner" element={<Tunner />} />
 						<Route path="/PDF" element={<MANUAL />} />
 						<Route path="/Settings" element={<Settings />} />
 					</Routes>
