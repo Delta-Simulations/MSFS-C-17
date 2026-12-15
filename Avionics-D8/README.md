@@ -9,6 +9,10 @@ Download the Avionics-D8 folder, including its overlay subfolder. Use Node.js 24
     node install.cjs "D:\Community\deltasimulations-c17" --check
     node install.cjs "D:\Community\deltasimulations-c17"
 
+To verify an existing installation without changing it, run the command below. It compares all 44 overlay files byte for byte and checks each layout entry and file size. The earlier --check command tests package compatibility only.
+
+    node install.cjs "D:\Community\deltasimulations-c17" --verify
+
 Keep the backup printed by the installer. To restore with the sim closed, remove only files listed in the backup's added.json, then copy the backed-up SimObjects, html_ui and layout.json entries back to the aircraft folder. Alternatively reinstall the original aircraft.
 
 ## Test
@@ -32,8 +36,8 @@ ND MAP and CHART use native simulator elevation colors referenced to mean sea le
 
 ### D8 display and guidance checks
 
-- PROVEN IN SIM for the live session only. The expanded ENG drawing moved up 60 display units. The same 1024 × 1024 terrain texture stayed visible across CHART and MAP while the map center moved. The live FMS corrected a feedback loop by using east and north world velocity for speed and track. AP and NAV stayed engaged as the aircraft rolled out and began intercepting the KMIA to PBI leg. The live debugger supplied those inputs to the existing FMS. The packaged revision reads them directly in guidance.js.
-- OFFLINE ONLY for the packaged build. The pedestal lighting revision gives 14 lettering meshes a separate emissive material. Check lettering with the pedestal dimmer and the floods off, then dim to zero and check that it extinguishes. The separate cockpit illumination selector in NVG forces flood lights off. NORM allows individual adjustment.
+- PROVEN IN SIM for the live session only. The expanded ENG drawing moved up 60 display units. The same 1024 × 1024 terrain texture stayed visible across CHART and MAP while the map center moved. The live FMS corrected a feedback loop by using east and north world velocity for speed and track. AP and NAV stayed engaged on the KMIA to PBI leg. Cross-track error fell from 19.15 NM to 0.018 NM. SimConnect then reported a 19.6 degree magnetic track and an 18.9 degree desired track, 38 NM from PBI. The live debugger supplied those inputs to the existing FMS. The packaged revision reads them directly in guidance.js.
+- OFFLINE ONLY for the packaged build. The pedestal lighting revision gives 14 lettering meshes a separate emissive material. With cockpit power on, turn the dome and flood lights off. Set PEDESTAL PNL BACKLIGHT to 100 percent. Check that the letters on the keys are readable while the key bodies remain dark, then dim to zero and check that the lettering goes dark. The separate cockpit illumination selector in NVG forces flood lights off. NORM allows individual adjustment.
 - OFFLINE ONLY for automatic sequencing through three leg changes. The short KMIA to PBI to KMCO route cannot establish this. Use a longer route for the full test.
 
 Run the isolated motion and map checks with Node 24 from this folder.

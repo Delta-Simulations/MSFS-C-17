@@ -11,6 +11,20 @@ assert.equal(fs.statSync(dest('SimObjects/Airplanes/C17/model/C17int.bin')).size
 const layout=JSON.parse(fs.readFileSync(dest('layout.json'),'utf8'),(k,v,c)=>k==='date'?JSON.rawJSON(c.source):v);
 const files=fs.readdirSync(src,{recursive:true,withFileTypes:true}).filter(f=>f.isFile()).map(f=>path.relative(src,path.join(f.parentPath,f.name)).replaceAll('\\','/'));
 assert.equal(files.length,44);
+const mode=process.argv[3];
+assert(process.argv.length<=4&&[undefined,'--check','--verify'].includes(mode),'Expected --check, --verify or no flag to install');
+if(mode==='--verify'){
+ const mismatches=[];
+ for(const p of files){
+  const expected=fs.readFileSync(path.join(src,p));
+  const rows=layout.content.filter(x=>x.path.toLowerCase()===p.toLowerCase());
+  if(rows.length!==1||rows[0].size!==expected.length)mismatches.push('Layout entry mismatch for '+p);
+  if(!fs.existsSync(dest(p))||!fs.readFileSync(dest(p)).equals(expected))mismatches.push('File mismatch for '+p);
+ }
+ if(mismatches.length){console.error(mismatches.join('\n'));process.exitCode=1}
+ else console.log('OFFLINE ONLY - all 44 installed files match the overlay and have unique layout entries with matching sizes.');
+ return;
+}
 const jobs=files.map(p=>{
  const rows=layout.content.filter(x=>x.path.toLowerCase()===p.toLowerCase());
  assert(rows.length<=1);
