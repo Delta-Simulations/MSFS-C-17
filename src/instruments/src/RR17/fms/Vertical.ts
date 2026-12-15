@@ -1,4 +1,6 @@
+import { approachDescent } from './Descent';
 interface VerticalSample {
+  path?: { runway: boolean; xtk: number; agl: number };
   now: number;
   serial: number;
   leg: number;
@@ -12,6 +14,7 @@ interface VerticalSample {
   suspended: boolean;
 }
 interface ArmedConstraint {
+  floor?: number;
   target: number;
   serial: number;
   leg: number;
@@ -39,6 +42,20 @@ export function d6Vertical(read, write, send) {
     armed = null;
     status(n || 0);
   }
+  function descent(x: VerticalSample) {
+    return approachDescent({
+      altitude: x.alt,
+      agl: x.path!.agl,
+      xtk: x.path!.xtk,
+      speed: x.gs,
+      distance: x.dist,
+      selected: selected(),
+      target: x.target,
+      runway: x.path!.runway,
+      ap: ap('MASTER'),
+      nav: ap('NAV1 LOCK') && yes('GPS DRIVES NAV1'),
+    });
+  }
   function check(x) {
     if (!x || !x.good || !x.owns || x.suspended || !yes('GPS DRIVES NAV1') || !ap('NAV1 LOCK'))
       return 'CHECK GPS NAV';
@@ -46,6 +63,11 @@ export function d6Vertical(read, write, send) {
       return 'CHECK AP AIRBORNE';
     if (ap('APPROACH HOLD') || ap('GLIDESLOPE ARM') || ap('GLIDESLOPE ACTIVE') || ap('FLIGHT LEVEL CHANGE'))
       return 'CHECK AP MODE';
+    if (x.path) {
+      if (!Number.isFinite(selected()) || selected() >= x.alt - 50) return 'SET LOWER ALT';
+      if (descent(x).status !== 'TRACK') return 'CHECK GUIDANCE';
+      return '';
+    }
     if (!x.target || ![x.alt, x.vs, x.dist, x.target].every(Number.isFinite)) return 'NO AT CONSTRAINT';
     if (!Number.isFinite(selected()) || Math.abs(selected() - x.target) > 50) return 'SET ALT SEL';
     return '';
@@ -66,10 +88,17 @@ export function d6Vertical(read, write, send) {
       err = check(x);
     if (!x || err) throw Error(err);
     if (armed) throw Error('ALREADY ACTIVE');
-    if (now - x.now > 1200 || now < x.now || x.dist < 0.5 || Math.abs(x.alt - x.target) < 100 || !x.vs)
+    if (
+      now - x.now > 1200 ||
+      now < x.now ||
+      x.dist < 0.5 ||
+      (!x.path && (Math.abs(x.alt - x.target) < 100 || !x.vs))
+    )
       throw Error('CHECK PATH');
+    if (x.path && x.alt < x.target - 50) throw Error('BELOW PATH');
     if (Math.abs(x.vs) > 3000) throw Error('PATH TOO STEEP');
     armed = {
+      floor: x.path ? selected() : undefined,
       target: x.target,
       serial: x.serial,
       leg: x.leg,
@@ -101,6 +130,41 @@ export function d6Vertical(read, write, send) {
       ap('GLIDESLOPE ARM')
     )
       return stop(4);
+    if (a.floor !== undefined) {
+      if (
+        a.serial !== x.serial ||
+        !Number.isFinite(selected()) ||
+        Math.abs(a.floor - selected()) > 1 ||
+        ap('FLIGHT LEVEL CHANGE') ||
+        !ap('NAV1 LOCK') ||
+        !yes('GPS DRIVES NAV1')
+      )
+        return stop(4);
+      if (!ap('VERTICAL HOLD')) {
+        if (ap('ALTITUDE LOCK') && Math.abs(x.alt - a.floor) < 100) return stop(3);
+        if (a.rate !== null || t - a.start > 2200) stop(5);
+        return;
+      }
+      if (
+        a.rate !== null &&
+        t - a.sent > 900 &&
+        (!Number.isFinite(setpoint()) || Math.abs(setpoint() - a.rate) > 60)
+      )
+        return stop(4);
+      const cue = x.path && x.good && x.owns && !x.suspended ? descent(x) : undefined;
+      if (!cue || cue.status !== 'TRACK') {
+        if (cue && cue.status === 'PILOT') return stop(4);
+        if (!ap('ALTITUDE LOCK')) command('AP_VS_VAR_SET_ENGLISH', 0);
+        return stop(cue && cue.status === 'HANDOFF' ? 7 : 8);
+      }
+      if (a.rate === null || (t - a.sent >= 1000 && cue.rate !== a.rate)) {
+        command('AP_VS_VAR_SET_ENGLISH', cue.rate);
+        a.rate = cue.rate;
+        a.sent = t;
+      }
+      if (reason === 1 && t - a.sent >= 250 && Math.abs(setpoint() - cue.rate) <= 60) status(2);
+      return;
+    }
     const remaining = (a.target - x.alt) * a.direction;
     if (ap('ALTITUDE LOCK') && !ap('VERTICAL HOLD') && Math.abs(remaining) < 100) return stop(3);
     if (check(x) || a.serial !== x.serial || x.target !== a.target || x.leg !== a.leg) return stop(4);

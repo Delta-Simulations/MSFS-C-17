@@ -1,3 +1,4 @@
+import { rnavConstraint } from './Descent';
 import { d6Vertical } from './Vertical';
 import { rrGroundMotion } from './Motion';
 import { write, geometry, publish } from './Path';
@@ -109,6 +110,13 @@ export function d6Start(h, s, repo) {
         if (total > 0.2 && gs > 30) vs = Math.round(((target - alt) * gs) / total / 60);
       }
     }
+    const path = good && rnavConstraint(p, i, h.airports, s);
+    if (path) {
+      leg = path.leg;
+      target = path.target;
+      dist = dis + path.extra;
+      vs = dist > 0.2 ? Math.round(((target - alt) * gs) / dist / 60) : 0;
+    }
     if (good) {
       pub('lnavdata_dtk_mag', mag(d.dtk - v));
       pub('lnavdata_xtk', d.xtk);
@@ -143,6 +151,7 @@ export function d6Start(h, s, repo) {
       owns,
       good,
       suspended: d.is_suspended,
+      path: path ? { runway: !!path.runway, xtk: d.xtk, agl: read('RADIO HEIGHT', 'feet') } : undefined,
     });
     if (now - last >= 250 || now < last) {
       last = now;

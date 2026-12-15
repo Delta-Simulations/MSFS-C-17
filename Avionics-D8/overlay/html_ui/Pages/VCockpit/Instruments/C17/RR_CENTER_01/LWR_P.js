@@ -3286,7 +3286,17 @@
                             'ALT SEL',
                         ],
                         [
-                            ['OFF', 'ARMING', 'ACTIVE', 'ALT HOLD', 'CHECK AP', 'NO CAPTURE', 'CAPTURING'][state] || '---',
+                            [
+                                'OFF',
+                                'ARMING',
+                                'ACTIVE',
+                                'ALT HOLD',
+                                'CHECK AP',
+                                'NO CAPTURE',
+                                'CAPTURING',
+                                'HANDOFF',
+                                'CHECK PATH',
+                            ][state] || '---',
                             number('AUTOPILOT VERTICAL HOLD VAR', 'feet per minute'),
                             'AUTO VS',
                             'SEL FPM',

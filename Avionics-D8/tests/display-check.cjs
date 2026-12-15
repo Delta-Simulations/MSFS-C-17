@@ -1,24 +1,23 @@
 const assert = require('node:assert/strict');
-const { rrLiveTerrain: isTexture } = require('./load-ts.cjs')('mfd/Layers');
-const live = [false, true, true, 13, 13, 'JS_BINGMAP_RR17_NATIVE_2_6_13', 1024, 1024, false];
+const { rrLiveTexture: isTexture } = require('./load-ts.cjs')('mfd/Layers');
+const live = [true, true, 13, 13, 'JS_BINGMAP_RR17_NATIVE_2_6_13', 1024, 1024, false];
 assert.equal(isTexture(...live), true);
 for (const [k, value] of [
-  [0, true],
+  [0, false],
   [1, false],
-  [2, false],
+  [2, 14],
   [3, 14],
-  [4, 14],
-  [5, 'JS_BINGMAP_RR17_NATIVE_2_6_15'],
-  [5, 'image.png'],
-  [5, ''],
+  [4, 'JS_BINGMAP_RR17_NATIVE_2_6_15'],
+  [4, 'image.png'],
+  [4, ''],
+  [5, 0],
   [6, 0],
-  [7, 0],
-  [8, true],
+  [7, true],
 ]) {
   const a = live.slice();
   a[k] = value;
   assert.equal(isTexture(...a), false, 'reject ' + k + ' ' + value);
 }
 console.log(
-  'OFFLINE ONLY: terrain texture identity, binding, dimensions, sleep, error and radar exclusions'
+  'OFFLINE ONLY: terrain texture identity, binding, dimensions, sleep, error and native WX resources'
 );

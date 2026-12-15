@@ -1,10 +1,9 @@
 import type { Side, SimRead } from '../shared/Types';
 import { rrProject } from './Projection';
 import { rr17Include } from '../shared/LoadScript';
-// MSFS may bind a persistent Coherent texture once. MapUpdated supplies its
+// MSFS may bind a persistent terrain or WX texture once. MapUpdated supplies its
 // handle, not a heartbeat. Ordinary bitmap sources still need fresh frames.
-export function rrLiveTerrain(
-  radar: boolean,
+export function rrLiveTexture(
   bound: boolean,
   awake: boolean,
   uid: number,
@@ -15,7 +14,6 @@ export function rrLiveTerrain(
   failed: boolean
 ) {
   return (
-    !radar &&
     bound &&
     awake &&
     !failed &&
@@ -26,7 +24,7 @@ export function rrLiveTerrain(
     !!height &&
     height > 0 &&
     typeof src === 'string' &&
-    src.indexOf('JS_BINGMAP_') === 0 &&
+    /^JS_BINGMAP_RR17_NATIVE_[1-4]_[0-9]+_[0-9]+$/.test(src) &&
     src.endsWith('_' + uid)
   );
 }
@@ -51,6 +49,7 @@ export function rrLayers(canvas, device: number) {
     frameAt: number;
     frames: number;
     uid?: number | null;
+    wxMode?: number;
     visible?: boolean;
     texture?: boolean;
     attempt?: number;
@@ -300,6 +299,7 @@ export function rrLayers(canvas, device: number) {
           mode: radar ? EWeatherRadar.HORIZONTAL : EWeatherRadar.OFF,
           arcRadians: Math.PI / 2,
         });
+        state.wxMode = weather.get().mode;
         Object.assign(root.style, {
           left: 92 + (400 - half) * 1.045 + 'px',
           top: 73 + (y - half) * 1.067 + 'px',
@@ -325,8 +325,7 @@ export function rrLayers(canvas, device: number) {
       const src = img && img.getAttribute('src');
       const ready =
         img && src && !failedImage && (imageReady || img.naturalWidth > 0 || /^coui:\/\//i.test(src));
-      state.texture = rrLiveTerrain(
-        radar,
+      state.texture = rrLiveTexture(
         component.isBound(),
         component.isAwake(),
         component.uid,

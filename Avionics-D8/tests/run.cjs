@@ -15,6 +15,7 @@ run('entry-check');
 run('simbrief-check');
 run('display-check');
 run('motion-check');
+run('descent-check');
 run('offline');
 run('offline', { D6: '1' });
 run('offline', { D6: '1', BLANK: 'blank' });

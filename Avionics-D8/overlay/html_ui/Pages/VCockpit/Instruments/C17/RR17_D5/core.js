@@ -312,6 +312,65 @@
         owner.published = true;
     }
 
+    function approachDescent(x) {
+        if (!x.ap || !x.nav)
+            return { status: 'PILOT', rate: 0 };
+        if (![x.altitude, x.selected, x.agl, x.xtk, x.distance, x.target, x.speed].every(Number.isFinite) ||
+            x.speed < 60 ||
+            x.distance < 0 ||
+            Math.abs(x.xtk) > 0.8)
+            return { status: 'CHECK GUIDANCE', rate: 0 };
+        if (x.agl <= 1000 || x.altitude <= x.selected + 50)
+            return { status: 'HANDOFF', rate: 0 };
+        // Guide toward the runway elevation on final. The selected altitude is a stop, not a runway waypoint.
+        const delta = x.altitude - (x.runway ? x.target : Math.max(x.selected, x.target));
+        const rate = -100 * Math.round((Math.max(0, delta) * x.speed) / (6000 * Math.max(0.25, x.distance)));
+        return { status: 'TRACK', rate: Math.max(-1800, rate) || 0 };
+    }
+    // Published altitude windows apply at the fix. Leave a small margin at a lower bound.
+    // Never infer a path past a manual vector, hold, discontinuity or missed approach.
+    function rnavConstraint(p, i, airports, s) {
+        const details = p.procedureDetails, dest = airports && airports[1];
+        const app = dest && details && dest.approaches[details.approachIndex];
+        if (!app ||
+            app.approachType !== 10 ||
+            p.getSegment(p.getSegmentIndex(i)).segmentType !== s.FlightPlanSegmentType.Approach)
+            return;
+        const v = s.AltitudeRestrictionType;
+        let extra = 0;
+        for (let j = i; j < p.length; j++) {
+            const l = p.getLeg(j), a = l.leg;
+            if ((l.flags & s.LegDefinitionFlags.MissedApproach) !== 0 ||
+                [
+                    s.LegType.Discontinuity,
+                    s.LegType.ThruDiscontinuity,
+                    s.LegType.HM,
+                    s.LegType.HA,
+                    s.LegType.HF,
+                    s.LegType.VM,
+                    s.LegType.FM,
+                ].includes(a.type))
+                return;
+            if (j > i) {
+                if (!l.calculated || !Number.isFinite(l.calculated.distanceWithTransitions))
+                    return;
+                extra += l.calculated.distanceWithTransitions / 1852;
+            }
+            const runway = a.fixIcaoStruct && a.fixIcaoStruct.type === 'R';
+            const z = l.verticalData && l.verticalData.altDesc ? l.verticalData : a;
+            if (!runway && z.altDesc === v.Unused)
+                continue;
+            if (!runway && z.altDesc !== v.At && z.altDesc !== v.AtOrAbove)
+                return;
+            let target = Math.round(z.altitude1 / 0.3048);
+            if (!Number.isFinite(target) || (!runway && target <= 0))
+                return;
+            if (!runway && z.altDesc === v.AtOrAbove)
+                target += 120;
+            return { target, runway, leg: j, extra };
+        }
+    }
+
     // Simulator-only vertical speed coupling to the next exact altitude constraint.
     // The pilot owns AP master, lateral mode and the altitude selector.
     function d6Vertical(read, write, send) {
@@ -327,6 +386,20 @@
             armed = null;
             status(n || 0);
         }
+        function descent(x) {
+            return approachDescent({
+                altitude: x.alt,
+                agl: x.path.agl,
+                xtk: x.path.xtk,
+                speed: x.gs,
+                distance: x.dist,
+                selected: selected(),
+                target: x.target,
+                runway: x.path.runway,
+                ap: ap('MASTER'),
+                nav: ap('NAV1 LOCK') && yes('GPS DRIVES NAV1'),
+            });
+        }
         function check(x) {
             if (!x || !x.good || !x.owns || x.suspended || !yes('GPS DRIVES NAV1') || !ap('NAV1 LOCK'))
                 return 'CHECK GPS NAV';
@@ -334,6 +407,13 @@
                 return 'CHECK AP AIRBORNE';
             if (ap('APPROACH HOLD') || ap('GLIDESLOPE ARM') || ap('GLIDESLOPE ACTIVE') || ap('FLIGHT LEVEL CHANGE'))
                 return 'CHECK AP MODE';
+            if (x.path) {
+                if (!Number.isFinite(selected()) || selected() >= x.alt - 50)
+                    return 'SET LOWER ALT';
+                if (descent(x).status !== 'TRACK')
+                    return 'CHECK GUIDANCE';
+                return '';
+            }
             if (!x.target || ![x.alt, x.vs, x.dist, x.target].every(Number.isFinite))
                 return 'NO AT CONSTRAINT';
             if (!Number.isFinite(selected()) || Math.abs(selected() - x.target) > 50)
@@ -359,11 +439,17 @@
                 throw Error(err);
             if (armed)
                 throw Error('ALREADY ACTIVE');
-            if (now - x.now > 1200 || now < x.now || x.dist < 0.5 || Math.abs(x.alt - x.target) < 100 || !x.vs)
+            if (now - x.now > 1200 ||
+                now < x.now ||
+                x.dist < 0.5 ||
+                (!x.path && (Math.abs(x.alt - x.target) < 100 || !x.vs)))
                 throw Error('CHECK PATH');
+            if (x.path && x.alt < x.target - 50)
+                throw Error('BELOW PATH');
             if (Math.abs(x.vs) > 3000)
                 throw Error('PATH TOO STEEP');
             armed = {
+                floor: x.path ? selected() : undefined,
                 target: x.target,
                 serial: x.serial,
                 leg: x.leg,
@@ -397,6 +483,42 @@
                 ap('GLIDESLOPE ACTIVE') ||
                 ap('GLIDESLOPE ARM'))
                 return stop(4);
+            if (a.floor !== undefined) {
+                if (a.serial !== x.serial ||
+                    !Number.isFinite(selected()) ||
+                    Math.abs(a.floor - selected()) > 1 ||
+                    ap('FLIGHT LEVEL CHANGE') ||
+                    !ap('NAV1 LOCK') ||
+                    !yes('GPS DRIVES NAV1'))
+                    return stop(4);
+                if (!ap('VERTICAL HOLD')) {
+                    if (ap('ALTITUDE LOCK') && Math.abs(x.alt - a.floor) < 100)
+                        return stop(3);
+                    if (a.rate !== null || t - a.start > 2200)
+                        stop(5);
+                    return;
+                }
+                if (a.rate !== null &&
+                    t - a.sent > 900 &&
+                    (!Number.isFinite(setpoint()) || Math.abs(setpoint() - a.rate) > 60))
+                    return stop(4);
+                const cue = x.path && x.good && x.owns && !x.suspended ? descent(x) : undefined;
+                if (!cue || cue.status !== 'TRACK') {
+                    if (cue && cue.status === 'PILOT')
+                        return stop(4);
+                    if (!ap('ALTITUDE LOCK'))
+                        command('AP_VS_VAR_SET_ENGLISH', 0);
+                    return stop(cue && cue.status === 'HANDOFF' ? 7 : 8);
+                }
+                if (a.rate === null || (t - a.sent >= 1000 && cue.rate !== a.rate)) {
+                    command('AP_VS_VAR_SET_ENGLISH', cue.rate);
+                    a.rate = cue.rate;
+                    a.sent = t;
+                }
+                if (reason === 1 && t - a.sent >= 250 && Math.abs(setpoint() - cue.rate) <= 60)
+                    status(2);
+                return;
+            }
             const remaining = (a.target - x.alt) * a.direction;
             if (ap('ALTITUDE LOCK') && !ap('VERTICAL HOLD') && Math.abs(remaining) < 100)
                 return stop(3);
@@ -521,6 +643,13 @@
                         vs = Math.round(((target - alt) * gs) / total / 60);
                 }
             }
+            const path = good && rnavConstraint(p, i, h.airports, s);
+            if (path) {
+                leg = path.leg;
+                target = path.target;
+                dist = dis + path.extra;
+                vs = dist > 0.2 ? Math.round(((target - alt) * gs) / dist / 60) : 0;
+            }
             if (good) {
                 pub('lnavdata_dtk_mag', mag(d.dtk - v));
                 pub('lnavdata_xtk', d.xtk);
@@ -556,6 +685,7 @@
                 owns,
                 good,
                 suspended: d.is_suspended,
+                path: path ? { runway: !!path.runway, xtk: d.xtk, agl: read('RADIO HEIGHT', 'feet') } : undefined,
             });
             if (now - last >= 250 || now < last) {
                 last = now;

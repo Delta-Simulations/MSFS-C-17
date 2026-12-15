@@ -384,11 +384,10 @@
         return task;
     }
 
-    // MSFS may bind a persistent Coherent texture once. MapUpdated supplies its
+    // MSFS may bind a persistent terrain or WX texture once. MapUpdated supplies its
     // handle, not a heartbeat. Ordinary bitmap sources still need fresh frames.
-    function rrLiveTerrain(radar, bound, awake, uid, sourceUid, src, width, height, failed) {
-        return (!radar &&
-            bound &&
+    function rrLiveTexture(bound, awake, uid, sourceUid, src, width, height, failed) {
+        return (bound &&
             awake &&
             !failed &&
             uid === sourceUid &&
@@ -398,7 +397,7 @@
             !!height &&
             height > 0 &&
             typeof src === 'string' &&
-            src.indexOf('JS_BINGMAP_') === 0 &&
+            /^JS_BINGMAP_RR17_NATIVE_[1-4]_[0-9]+_[0-9]+$/.test(src) &&
             src.endsWith('_' + uid));
     }
     // Native terrain and weather are behind both alternating Coherent canvases.
@@ -632,6 +631,7 @@
                         mode: radar ? EWeatherRadar.HORIZONTAL : EWeatherRadar.OFF,
                         arcRadians: Math.PI / 2,
                     });
+                    state.wxMode = weather.get().mode;
                     Object.assign(root.style, {
                         left: 92 + (400 - half) * 1.045 + 'px',
                         top: 73 + (y - half) * 1.067 + 'px',
@@ -656,7 +656,7 @@
                 state.age = now - (state.frameAt || requested);
                 const src = img && img.getAttribute('src');
                 const ready = img && src && !failedImage && (imageReady || img.naturalWidth > 0 || /^coui:\/\//i.test(src));
-                state.texture = rrLiveTerrain(radar, component.isBound(), component.isAwake(), component.uid, state.uid, src, img && img.naturalWidth, img && img.naturalHeight, failedImage);
+                state.texture = rrLiveTexture(component.isBound(), component.isAwake(), component.uid, state.uid, src, img && img.naturalWidth, img && img.naturalHeight, failedImage);
                 state.visible =
                     state.texture ||
                         !!(component.isBound() && component.isAwake() && state.frameAt && state.age < 6500 && ready);
