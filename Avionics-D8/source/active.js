@@ -19,6 +19,8 @@
   if(h.airports){
    const d=p.procedureDetails,A=h.airports[0],B=h.airports[1];
    const dep=A.departures[d.departureIndex],arr=B.arrivals[d.arrivalIndex],app=B.approaches[d.approachIndex];
+   data.dep=p.originRunway?p.originRunway.designation:data.dep;
+   data.arr=p.destinationRunway?p.destinationRunway.designation:data.arr;
    data.sid=dep?dep.name:'';data.star=arr?arr.name:'';data.app=app?app.name:'';
    const t=dep&&dep.enRouteTransitions[d.departureTransitionIndex],u=arr&&arr.enRouteTransitions[d.arrivalTransitionIndex];data.exit=t?t.name:'';data.entry=u?u.name:'';
   }

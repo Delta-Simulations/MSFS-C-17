@@ -357,7 +357,17 @@ function rrSamples(points){
  }
  return result;
 }
+function rrNext(read){
+ const val=k=>read('L:RR17_D1_5_'+k,'number');
+ const age=Date.now()-(val('BEATHI')*1000000+val('BEAT'));
+ if(!Number.isFinite(age)||age>6000||age< -5000||val('STATE')!==2||val('TRACK')!==1||val('SUSP'))return '';
+ let code=val('NEXT'),name='';
+ if(!Number.isSafeInteger(code)||code<=0||code>=Math.pow(37,7))return '';
+ while(code){const n=code%37;if(!n)return '';name=(n-1).toString(36).toUpperCase()+name;code=Math.floor(code/37)}
+ return name
+}
 function rrNav(g,mode,read,side,route,near,nativeMap){
+ const fmsNext=rrNext(read);
  const white='#f3f6ff',grey='#929eab',green='#51ff76',cyan='#26e9ff',mag='#ff51fa',warn='#ffd654';
  const R=Math.PI/180,map=mode===2,unit=side==='P'?2:3;
  const hdg=read('PLANE HEADING DEGREES MAGNETIC','degrees'),trueH=read('PLANE HEADING DEGREES TRUE','degrees');
@@ -498,6 +508,10 @@ function rrNav(g,mode,read,side,route,near,nativeMap){
   if(shown){
    const note=route.status||(active>=0?'':route.state===2?'CHECK GPS':route.state===3?'PREVIEW / GAPS':'PROVISIONAL');
    if(note)tx(note,400,652,route.status||route.state===2?warn:mag,23);
+   else if(route.source===5&&fmsNext){
+    const dist=read('L:RR17_D1_5_NEXTDIST','number');
+    tx('NEXT '+fmsNext+(Number.isFinite(dist)?'  '+dist.toFixed(1)+' NM':''),400,652,mag,21)
+   }
    if(route.points.length)tx(route.points[0].id+' / '+route.points[route.points.length-1].id,400,698,mag,21)
   }else tx('FLT PLN OFF',400,693,grey,20);
  }else if(good&&Number.isFinite(obs)){
@@ -514,7 +528,7 @@ function rrNav(g,mode,read,side,route,near,nativeMap){
  tx('GS '+(Number.isFinite(gs)?Math.round(gs):'---'),38,702,green,26,'left');
  tx('DA '+(gs>2&&Number.isFinite(track)?Math.round(diff(track-hdg)):'---'),38,666,white,23,'left');
  tx(gps?'GPS':'VOR '+rx,757,658,gps?mag:green,23,'right');
- tx(good?(gps?read('GPS WP NEXT ID','string'):read('NAV IDENT:'+rx,'string'))||'---':'---',757,691,green,25,'right');
+ tx(good?(gps?read('GPS WP NEXT ID','string')||(read('L:RR17_D1_5_GUIDE','number')===1?fmsNext:''):read('NAV IDENT:'+rx,'string'))||'---':'---',757,691,green,25,'right');
  tx('C '+(good?fmt(obs):'---'),757,724,white,22,'right')
 }
 // Independent MFD instruments. All data reads are through the sim, never the EFB DOM.
@@ -651,6 +665,7 @@ class RR17MFD extends BaseInstrument {
    if(!back){back=canvas.cloneNode(false);back.setAttribute('data-rr-buffer','1');canvas.parentNode.appendChild(back)}
    back.style.visibility='hidden'
   }
+  if(this.layers)this.layers.destroy();
   this.rrFaces=[canvas,back];this.canvas=canvas;this.g=canvas.getContext('2d');this.rrFrame=0;this.mode=-1;
   this.layers=rrLayers(canvas);this.mem={};this.timers={};this.near=rrNearby();this.route={points:[]};this.routeAt=0;
  }
@@ -706,7 +721,11 @@ class RR17MFD extends BaseInstrument {
      this.routeAt=now+350;this.route=rrReadRoute(read,this.mem,now)
     }
     rrNav(g,mode,read,side,this.route,mode===2?this.near(read,side,now):[],this.layers.visible);
-    if((mode===2||mode===7)&&!this.layers.visible){g.fillStyle='#ffd056';g.font='bold 18px monospace';g.textAlign='left';g.fillText(this.layers.status==='STALE'?'TERR STALE':'TERR WAIT',25,mode===7?735:620)}
+    if(mode===2||mode===7){
+     const st=this.layers.status;
+     g.fillStyle=this.layers.visible?'#9be1bd':'#ffd056';g.font='bold 18px monospace';g.textAlign='left';
+     g.fillText(this.layers.visible?'TERR MSL':'TERR '+(st==='LOADING'||st==='BINDING'?'WAIT':st||'WAIT'),25,mode===7?735:620)
+    }
    }else if(mode>=3&&mode<=6){
     if(this.mode!==mode)this.timers={};
     this.timers.seconds=read('ABSOLUTE TIME','seconds');

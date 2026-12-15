@@ -103,9 +103,11 @@ function rrMap(el,host,track){
  const cachePlan={},getVar=(name,unit)=>host.SimVar.GetSimVarValue(name,unit);
 
  const doc=el.ownerDocument;
- el.innerHTML='<style>#rr-map{position:absolute;top:0;left:0;width:100%;height:calc(100% - 57px);background:#19212a;color:white;font:18px Arial;overflow:hidden}#rr-map canvas{display:block;width:100%;height:calc(100% - 122px)}#rr-map header,#rr-map footer{display:flex;align-items:center;justify-content:space-between;padding:0 16px;height:61px;background:#242e38}#rr-map button{background:#354553;border:1px solid #71818d;border-radius:4px;color:white;font:bold 17px Arial;min-width:50px;padding:11px 12px;cursor:pointer}#rr-map button.sel{background:#fcba46;color:#141d25}#rr-map button:disabled{opacity:.5}#rr-map small{font-size:15px}</style>'+
- '<header><b>Moving map</b><button>World</button><button>Streets</button><button>Dark</button><button>−</button><span></span><button>+</button><button>Trail</button><button>Clear trail</button></header><canvas width="1040" height="630"></canvas><footer><div></div><small></small></footer>';
- const buttons=el.querySelectorAll('button'),canvas=el.querySelector('canvas'),ctx=canvas.getContext('2d'),status=el.querySelector('footer div'),credit=el.querySelector('small');
+ el.innerHTML='<style>#rr-map{position:absolute;top:0;left:0;width:100%;height:calc(100% - 57px);background:#19212a;color:white;font:18px Arial;overflow:hidden}#rr-map .rr-map-view{position:relative;width:100%;height:calc(100% - 122px);overflow:hidden}#rr-map canvas{position:absolute;top:0;left:0;display:block;width:100%;height:100%}#rr-map header,#rr-map footer{display:flex;align-items:center;justify-content:space-between;padding:0 16px;height:61px;background:#242e38}#rr-map button{background:#354553;border:1px solid #71818d;border-radius:4px;color:white;font:bold 17px Arial;min-width:50px;padding:11px 12px;cursor:pointer}#rr-map button.sel{background:#fcba46;color:#141d25}#rr-map button:disabled{opacity:.5}#rr-map small{font-size:15px}</style>'+
+ '<header><b>Moving map</b><button>World</button><button>Streets</button><button>Dark</button><button>−</button><span></span><button>+</button><button>Trail</button><button>Clear trail</button></header><div class="rr-map-view"><canvas width="1040" height="630"></canvas><canvas width="1040" height="630" style="visibility:hidden"></canvas></div><footer><div></div><small></small></footer>';
+ const buttons=el.querySelectorAll('button'),canvas=el.querySelector('canvas'),status=el.querySelector('footer div'),credit=el.querySelector('small');
+ const faces=el.querySelectorAll('canvas'),surfaces=[faces[0].getContext('2d'),faces[1].getContext('2d')];
+ let front=0,ctx=surfaces[0];
  let zoom=9,style=0,history=true,alive=true,cache=new Map(),notice='';
  // Only a provider-issued, publishable map key may be configured by the local package owner.
  const key=String(host.RR17GeoapifyPublicKey||'').trim();
@@ -117,6 +119,14 @@ function rrMap(el,host,track){
  }
  function draw(){
   if(!alive)return;
+  // Sample position even if the host misses the instrument update event.
+  const back=1-front;ctx=surfaces[back];
+  try{
+   track.tick();paintMap();
+   faces[back].style.visibility='visible';faces[front].style.visibility='hidden';front=back
+  }catch(e){status.textContent='Map refresh failed. Retrying';if(!host.rrMapError)console.warn('C17 map',String(e));host.rrMapError=String(e)}
+ }
+ function paintMap(){
   const {trail,fix,leg,reason}=track.state();
   ctx.fillStyle='#101d29';ctx.fillRect(0,0,width,height);
   ctx.font='bold 19px Arial';ctx.fillStyle='white';credit.textContent=notice||'Natural Earth  •  North up';
@@ -180,10 +190,10 @@ function rrMap(el,host,track){
   if(i<=2){cache.clear();style=i;if(style&&!key){style=0;notice='Streets and Dark require a Geoapify public key'}}
   if(i===3||i===4){zoom=Math.max(3,Math.min(16,zoom+(i===3?-1:1)));cache.clear()}
   if(i===5)history=!history;
-  if(i===6){track.reset();track.tick()}
+  if(i===6)track.reset()
   draw();
  });
- track.tick();draw();const timer=host.setInterval(draw,500);
+ draw();const timer=host.setInterval(draw,500);
  return ()=>{alive=false;host.clearInterval(timer);cache.clear();el.textContent=''};
 }
 

@@ -205,10 +205,16 @@ function rrPfd(g,read,bg,side){
 // Native terrain and weather are behind both alternating Coherent canvases.
 function rrLayers(canvas){
  let root,component,weather,wxColors,gain=-1,colors,loading=false,dead=false,retry=0,last=0,page=-1,oldRange=0;
- const state={status:'WAIT',traffic:null,at:0,frameAt:0,frames:0};let requested=0;
+ const state={status:'WAIT',traffic:null,at:0,frameAt:0,frames:0};let requested=0,attempt=0,imageReady=false,failedImage=false,started=0;
  let listener,busy=false,query=0;
+ function dispose(){
+  const old=component;component=null;
+  if(old)try{old.destroy()}catch(_){}
+  if(root)root.remove();
+  root=null;page=-1;oldRange=0;last=0;state.frameAt=0;state.visible=false;imageReady=false;failedImage=false
+ }
  async function create(){
-  loading=true;
+  loading=true;started=Date.now();attempt++;state.attempt=attempt;state.status='LOADING';
   try{
    if(typeof EWeatherRadar==='undefined'||typeof EBingMode==='undefined'||typeof EBingReference==='undefined'||typeof BingMapsFlags==='undefined'){
     await rr17Include(window,'/JS/NetBingMap.js')
@@ -222,24 +228,37 @@ function rrLayers(canvas){
    root=document.createElement('div');root.style.cssText='position:absolute;display:none;overflow:hidden;pointer-events:none;transform-origin:50% 50%';
    canvas.parentNode.insertBefore(root,canvas);
    const bands=['103f79','206048','327347','548547','86904c','af934e','ae7842','98623e','865039','774b3d','765c50','846e60','908074','a7998d','c1b7b0','d6d2ce','fbfbff'];
-   state.terrain=[B.hexaToRGBColor('#093a75')].concat(bands.slice(1).map(c=>B.hexaToRGBColor('#'+c)));
+   // 100 ft bands near sea level and smoother shading up to 20,000 ft MSL.
+   const stops=[0,100,300,600,1000,1600,2400,3500,5000,6500,8500,10500,12500,15000,17500,20000];
+   state.terrain=[B.hexaToRGBColor('#093a75')];
+   for(let ft=0;ft<=20000;ft+=100){
+    let i=1;while(stops[i]<ft)i++;
+    const mix=(ft-stops[i-1])/(stops[i]-stops[i-1]);
+    const rgb=[0,2,4].map(j=>Math.round((1-mix)*parseInt(bands[i].slice(j,j+2),16)+mix*parseInt(bands[i+1].slice(j,j+2),16)));
+    state.terrain.push(B.rgbColor(rgb[0],rgb[1],rgb[2]))
+   }
    colors=sdk.ArraySubject.create(state.terrain);
    weather=sdk.Subject.create({mode:EWeatherRadar.OFF,arcRadians:Math.PI/2});
    wxColors=sdk.ArraySubject.create(Array.from(B.DEFAULT_WEATHER_COLORS));
-   const node=F.buildComponent(B,{id:'RR17_NATIVE_'+device,mode:EBingMode.PLANE,earthColors:colors,
-    earthColorsElevationRange:sdk.Vec2Subject.create(sdk.Vec2Math.create(0,15000)),wxrMode:weather,wxrColors:wxColors,
+   const node=F.buildComponent(B,{id:'RR17_NATIVE_'+device+'_'+attempt,mode:EBingMode.PLANE,reference:sdk.Subject.create(EBingReference.SEA),earthColors:colors,
+    earthColorsElevationRange:sdk.Vec2Subject.create(sdk.Vec2Math.create(0,20000)),wxrMode:weather,wxrColors:wxColors,
     resolution:sdk.Vec2Subject.create(sdk.Vec2Math.create(1024,1024))});
    component=node.instance;
    // A bound image URL can survive page changes. Count simulator frames by UID.
-   const onFrame=component.onMapUpdate;
+   const owner=component,onFrame=component.onMapUpdate;
    component.onMapUpdate=(uid,src)=>{
+    if(owner!==component||dead)return;
     onFrame(uid,src);
     if(!dead&&component&&component.uid===uid&&src&&component.isAwake()){
-     state.frames++;state.frameAt=Date.now()
+     state.frames++;state.frameAt=Date.now();state.uid=uid
     }
    };
-   F.render(node,root);component.sleep();state.status='BINDING'
-  }catch(e){state.status=String(e);retry=Date.now()+30000;if(root)root.remove();root=null;component=null}
+   F.render(node,root);
+   const image=root.querySelector('img');
+   image.onload=()=>{if(owner===component){imageReady=true;failedImage=false}};
+   image.onerror=()=>{if(owner===component){imageReady=false;failedImage=true}};
+   component.sleep();state.status='BINDING'
+  }catch(e){state.error=String(e);state.status='ERROR';retry=Date.now()+10000;dispose()}
   finally{loading=false}
  }
  function hide(){if(root)root.style.display='none';if(component&&component.isAwake())component.sleep();page=-1}
@@ -264,6 +283,11 @@ function rrLayers(canvas){
    const lat=read('PLANE LATITUDE','degrees'),lon=read('PLANE LONGITUDE','degrees'),h=read('PLANE HEADING DEGREES TRUE','degrees');
    if(typeof RegisterViewListener!=='function'||![lat,lon,h].every(Number.isFinite)||Math.abs(lat)>85){hide();return}
    if(!component){if(!loading&&now>=retry)create();return}
+   // In legacy panels the SDK's gamestate attribute may not arrive after a late gauge load.
+   if(!component.isBound()&&!component.mapListener&&now-started>3000&&typeof component.registerListener==='function'){
+    if(component.gameStateSub)component.gameStateSub.destroy();
+    component.registerListener()
+   }
    const range=[5,10,20,40,80,160,320][read('L:RR17_'+side+'_RANGE','enum')]||20;
    const radar=mode===10,chart=mode===7,scale=chart?310:radar?590:476,half=chart?520:radar?590:630,y=chart?390:radar?676:565;
    const selected=read('L:RR17_'+side+'_WX_GAIN','number')||0;
@@ -274,7 +298,7 @@ function rrLayers(canvas){
    }
    if(page!==mode||oldRange!==range){requested=now;state.frameAt=0}
    if(page!==mode){
-    component.wake();
+    component.wake();state.frameAt=0;
     colors.set(radar?state.terrain.map(()=>0):state.terrain);
     weather.set({mode:radar?EWeatherRadar.HORIZONTAL:EWeatherRadar.OFF,arcRadians:Math.PI/2});
     Object.assign(root.style,{left:(92+(400-half)*1.045)+'px',top:(73+(y-half)*1.067)+'px',width:2*half*1.045+'px',height:2*half*1.067+'px',display:'block'});
@@ -285,11 +309,18 @@ function rrLayers(canvas){
    page=mode;root.style.transform=mode===2?'scale(1.045,1.067) rotate('+(-h)+'deg) scale('+1/1.045+','+1/1.067+')':'rotate(0deg)';
    const img=root.querySelector('img');
    state.age=now-(state.frameAt||requested);
-   state.visible=!!(state.frameAt&&state.age<6500&&img&&img.naturalWidth>0&&img.getAttribute('src'));
-   state.status=state.visible?'IMAGE':state.age>=6500?'STALE':'WAIT'
-  }catch(e){state.status=String(e);if(root)root.style.display='none'}
+   const src=img&&img.getAttribute('src');
+   const ready=img&&src&&!failedImage&&(imageReady||img.naturalWidth>0||/^coui:\/\//i.test(src));
+   state.visible=!!(component.isBound()&&state.frameAt&&state.age<6500&&ready);
+   state.status=state.visible?'IMAGE':state.age>=6500?'STALE':!component.isBound()?'BINDING':failedImage?'IMAGE ERROR':'WAIT';
+   if(state.visible){state.error='';state.lastOk=now}
+   if(!state.visible&&now-(state.lastOk||started)>12000&&now-requested>12000){
+    state.error=component.isBound()?'No fresh simulator image':'No native map binding';
+    state.status='RETRY';state.lastOk=0;dispose();retry=now+Math.min(30000,1000*attempt)
+   }
+  }catch(e){state.error=String(e);state.status='ERROR';dispose();retry=now+10000}
  };
- state.destroy=()=>{dead=true;if(component)component.destroy();if(root)root.remove()};
+ state.destroy=()=>{dead=true;dispose()};
  return state
 }
 function rrPpi(g,mode,read,side,layer){
@@ -689,7 +720,17 @@ function rrSamples(points){
  }
  return result;
 }
+function rrNext(read){
+ const val=k=>read('L:RR17_D1_5_'+k,'number');
+ const age=Date.now()-(val('BEATHI')*1000000+val('BEAT'));
+ if(!Number.isFinite(age)||age>6000||age< -5000||val('STATE')!==2||val('TRACK')!==1||val('SUSP'))return '';
+ let code=val('NEXT'),name='';
+ if(!Number.isSafeInteger(code)||code<=0||code>=Math.pow(37,7))return '';
+ while(code){const n=code%37;if(!n)return '';name=(n-1).toString(36).toUpperCase()+name;code=Math.floor(code/37)}
+ return name
+}
 function rrNav(g,mode,read,side,route,near,nativeMap){
+ const fmsNext=rrNext(read);
  const white='#f3f6ff',grey='#929eab',green='#51ff76',cyan='#26e9ff',mag='#ff51fa',warn='#ffd654';
  const R=Math.PI/180,map=mode===2,unit=side==='P'?2:3;
  const hdg=read('PLANE HEADING DEGREES MAGNETIC','degrees'),trueH=read('PLANE HEADING DEGREES TRUE','degrees');
@@ -830,6 +871,10 @@ function rrNav(g,mode,read,side,route,near,nativeMap){
   if(shown){
    const note=route.status||(active>=0?'':route.state===2?'CHECK GPS':route.state===3?'PREVIEW / GAPS':'PROVISIONAL');
    if(note)tx(note,400,652,route.status||route.state===2?warn:mag,23);
+   else if(route.source===5&&fmsNext){
+    const dist=read('L:RR17_D1_5_NEXTDIST','number');
+    tx('NEXT '+fmsNext+(Number.isFinite(dist)?'  '+dist.toFixed(1)+' NM':''),400,652,mag,21)
+   }
    if(route.points.length)tx(route.points[0].id+' / '+route.points[route.points.length-1].id,400,698,mag,21)
   }else tx('FLT PLN OFF',400,693,grey,20);
  }else if(good&&Number.isFinite(obs)){
@@ -846,7 +891,7 @@ function rrNav(g,mode,read,side,route,near,nativeMap){
  tx('GS '+(Number.isFinite(gs)?Math.round(gs):'---'),38,702,green,26,'left');
  tx('DA '+(gs>2&&Number.isFinite(track)?Math.round(diff(track-hdg)):'---'),38,666,white,23,'left');
  tx(gps?'GPS':'VOR '+rx,757,658,gps?mag:green,23,'right');
- tx(good?(gps?read('GPS WP NEXT ID','string'):read('NAV IDENT:'+rx,'string'))||'---':'---',757,691,green,25,'right');
+ tx(good?(gps?read('GPS WP NEXT ID','string')||(read('L:RR17_D1_5_GUIDE','number')===1?fmsNext:''):read('NAV IDENT:'+rx,'string'))||'---':'---',757,691,green,25,'right');
  tx('C '+(good?fmt(obs):'---'),757,724,white,22,'right')
 }
 // Independent MFD instruments. All data reads are through the sim, never the EFB DOM.
@@ -983,6 +1028,7 @@ class RR17MFD extends BaseInstrument {
    if(!back){back=canvas.cloneNode(false);back.setAttribute('data-rr-buffer','1');canvas.parentNode.appendChild(back)}
    back.style.visibility='hidden'
   }
+  if(this.layers)this.layers.destroy();
   this.rrFaces=[canvas,back];this.canvas=canvas;this.g=canvas.getContext('2d');this.rrFrame=0;this.mode=-1;
   this.layers=rrLayers(canvas);this.mem={};this.timers={};this.near=rrNearby();this.route={points:[]};this.routeAt=0;
  }
@@ -1038,7 +1084,11 @@ class RR17MFD extends BaseInstrument {
      this.routeAt=now+350;this.route=rrReadRoute(read,this.mem,now)
     }
     rrNav(g,mode,read,side,this.route,mode===2?this.near(read,side,now):[],this.layers.visible);
-    if((mode===2||mode===7)&&!this.layers.visible){g.fillStyle='#ffd056';g.font='bold 18px monospace';g.textAlign='left';g.fillText(this.layers.status==='STALE'?'TERR STALE':'TERR WAIT',25,mode===7?735:620)}
+    if(mode===2||mode===7){
+     const st=this.layers.status;
+     g.fillStyle=this.layers.visible?'#9be1bd':'#ffd056';g.font='bold 18px monospace';g.textAlign='left';
+     g.fillText(this.layers.visible?'TERR MSL':'TERR '+(st==='LOADING'||st==='BINDING'?'WAIT':st||'WAIT'),25,mode===7?735:620)
+    }
    }else if(mode>=3&&mode<=6){
     if(this.mode!==mode)this.timers={};
     this.timers.seconds=read('ABSOLUTE TIME','seconds');

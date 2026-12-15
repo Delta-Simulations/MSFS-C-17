@@ -1,0 +1,50 @@
+const response=new s.SubEvent();
+manager.avionicsRouteRequestResponse=response;
+manager.replyToAvionicsRouteRequest=async(i,r)=>{answers.push([i,r]);response.notify(manager,{requestId:i,route:r})};
+manager.sendRouteToAvionics=async r=>{assert(env.rr5Match(route,r));sync.set(r)};
+manager.requestAvionicsRoute=async()=>{requests.notify(manager,17);return 17};
+s.FacilityLoader.prototype.searchByIdentWithIcaoStructs=async(t,id)=>[data[id].icaoStruct];
+const ids=['KMIA','CSALT','DEALZ','LIIVV','PADUS','QUIZR','SURFR','HIJON','PARRX','HAANZ','WONMR','KMCO'];
+const packet={schema:2,time:Date.now(),proc:{sid:'FOLZZ3',star:'ALYNA4',fixes:['PADUS','QUIZR','SURFR'],dep:route.departureRunway.number,arr:route.destinationRunway.number},points:ids.map(id=>[id,data[id].lat,data[id].lon,['QUIZR','SURFR'].includes(id)?1:0])};
+env.GetStoredData=()=>JSON.stringify(packet);
+Object.assign(vars,{'CIRCUIT ON:70':1,'L:C17_Cpit_Pacs':1,'L:C17_DU_LWR_P_BRT':67,'SIM ON GROUND':1});
+env.BaseInstrument.prototype.querySelector=()=>({style:{}});
+run(stage+'RR_CENTER_01/LWR_P.js');
+const cdu=new Gauge();cdu.connectedCallback();
+for(const key of ['IDX','NEXTPAGE','L4'])await cdu.press(key);
+assert.equal(cdu.page,'TABLET',cdu.msg);
+const rows=[];
+for(let i=0;i<6&&cdu.page==='TABLET';i++){
+ rows.push(...cdu.model().rows.slice(1,5));await cdu.press('R6')
+}
+console.log(rows.map(r=>r.join('/')).join(' '));
+assert(!rows.flat().includes('GAP'));assert.equal(cdu.page,'PROC',cdu.msg);
+await cdu.press('EXEC');console.log('CDU',cdu.msg);assert.equal(cdu.msg,'AVIONICS MATCH');
+await new Promise(ok=>setTimeout(ok,650));cdu.paint();
+assert.equal(cdu.model().title,'ACT FLT PLN');assert.equal(cdu.model().rows[3][0],'FOLZZ3');
+await cdu.press('L3');assert.equal(cdu.model().title,'ACT LEGS');
+const names=[];for(let i=0;i<cdu.pages();i++){names.push(...cdu.model().rows.slice(0,5).map(r=>r[0]));await cdu.press('NEXTPAGE')}
+assert(names.includes('QUIZR')&&names.includes('CSALT')&&names.includes('WONMR'));
+await cdu.press('L6');await cdu.press('R5');assert.equal(cdu.page,'FPL');assert.equal(cdu.plan.legs.length,0);
+await cdu.press('R4');assert.equal(cdu.page,'AFPL');
+if(process.env.D6){
+ const worker=setInterval(()=>h.d6.poll(),40);
+ try{
+  await cdu.press('AD');await cdu.press('L1');assert.equal(cdu.model().title,'SELECT SID',cdu.msg);
+  await cdu.press('L1');assert.equal(cdu.model().title,'TRANSITION');await cdu.press('L6');
+  for(const [key,title] of [['VNAV','VNAV ADVISORY'],['AD','DEP / ARR'],['FPL','ACT FLT PLN'],['L5','FMS GUIDANCE'],['HOLD','HOLD 090R']]){
+   await cdu.press(key);assert.equal(cdu.model().title,title)
+  }
+  for(const key of ['0','9','0','R','NEXTPAGE','L1'])await cdu.press(key);
+  assert(h.pending,cdu.msg);await new Promise(r=>setTimeout(r,650));cdu.syncFms();assert(cdu.shared.mod);
+  await cdu.press('R6');assert(!h.pending,cdu.msg);await new Promise(r=>setTimeout(r,650));cdu.syncFms();assert(!cdu.shared.mod);
+  console.log('PASS HOLD via CDU mailbox, shared MOD and CANCEL')
+ }finally{clearInterval(worker)}
+}
+console.log('PASS active pages, paging, separate local draft');
+assert(!env.rr5Match(route,{...route,departure:'OTHER'}));
+assert(!env.rr5Match(route,{...route,enroute:route.enroute.slice().reverse()}));
+assert(!env.rr5Match(route,{...route,arrivalTransition:'BAD'}));
+assert(!h.path.slice(0,-1).some(p=>p.type>=10));
+assert.equal(h.path.at(-1).name,'KMCO');assert(h.path.at(-1).type>=10,'no fabricated line from STAR to airport');
+assert.deepEqual(Array.from(h.path,p=>p.name).filter(id=>ids.includes(id)),ids);

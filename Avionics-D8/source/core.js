@@ -45,6 +45,9 @@ function geometry(s,plan,origin,dest){
    else if(!vectors.length)add(c.endLat,c.endLon,ident,2)
   }else if(!vectors.length)gap=true
  }
+ // A terminal marker must never connect a missed approach or vectors back to the field.
+ const end=rows[rows.length-1];
+ if(end&&Math.abs(end.lat-dest.lat)+Math.abs(end.lon-dest.lon)>.00001)gap=true;
  add(dest.lat,dest.lon,dest.icaoStruct.ident,1);
  if(rows.length<2)throw Error('NO CALCULATED PATH');
  if(rows.length>512)throw Error('PATH TOO LONG');
@@ -54,7 +57,7 @@ async function publish(rows,owner){
  const pack=x=>Array.from(x).reduce((v,c)=>37*v+parseInt(c,36)+1,0);
  const now=Math.max(Date.now(),(owner.lastSerial||0)+1);owner.lastSerial=now;
  await split('COMMIT',0);
- await write('N',0);await write('STATE',0);
+ await write('N',0);await write('STATE',0);await write('NEXT',0);await write('TRACK',0);
  await split('SERIAL',now);
  for(let i=0;i<rows.length;i+=16){
   const batch=[];

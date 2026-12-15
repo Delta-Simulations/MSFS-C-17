@@ -21,3 +21,33 @@ Keep the backup printed by the installer. To restore with the sim closed, remove
 The source directory feeds build.cjs. Run node build.cjs to regenerate the CDU, map, routes, MFD and FMS scripts. Remaining templates, model files and runtime dependencies are in overlay. The package includes the tablet, HUD and cockpit changes. Lighting knob positions are session settings.
 
 Offline tests include mixed facility lookup and preserving the active plan during draft edits. D8 has not been flight-tested. Weather radar, terrain, HUD and autopilot sequencing remain subject to in-simulator verification. No navigation database or account information is bundled. Map data derives from Natural Earth (public domain). See LICENSES.txt and the upstream license.
+
+## D8 navigation and terrain revision
+
+From FLT PLN DRAFT, enter FROM and TO. Select DEP/ARR at L4. L1 lists departures, R1 lists arrivals and R2 lists approaches. Choose the runway and transition when prompted. Use DEL on a selection to clear it. A field with no corresponding published procedures shows a message. Return to FLT PLN, enter enroute fixes on LEGS, then use REVIEW and NEXT PAGE before EXEC. If an active plan already exists, open DRAFT first to build a new route. Keep GPS LOAD for legacy direct plans.
+
+The FMS sends the active waypoint and remaining distance to the displays. FOLLOW rejects a conflicting simulator identifier. If the identifier is empty, it requires an active GPS override, matching leg coordinates, desired track, distance and the current plan revision. The airborne, AP master and approach checks still apply. An approach selection loads lateral procedure data. It does not tune ILS or guarantee localizer or glideslope capture. Vertical guidance remains limited.
+
+ND MAP and CHART use native simulator elevation colors referenced to mean sea level. TERR MSL labels the elevation layer, not obstacle clearance or a terrain warning system. A stalled map requests a fresh binding. The tablet samples position on its own 500 ms redraw and alternates canvas surfaces. Neither change requires an external terrain key.
+
+Run the SDK-based synthetic route test with Node 24 from this folder.
+
+    node tests/offline.cjs
+
+For the guidance and identifier checks use a fresh PowerShell window.
+
+    $env:D6 = "1"
+    node tests/offline.cjs
+    $env:BLANK = "blank"
+    node tests/offline.cjs
+    $env:BLANK = "bad"
+    node tests/offline.cjs
+
+The test airports and procedures use synthetic fixtures. The live simulator supplies the actual AIRAC data. Confirm capture, sequencing, route geometry, native elevation imagery and moving-map refresh in MSFS.
+
+### Microsoft references
+- [WTLine route loader](https://github.com/microsoft/msfs-avionics-mirror/blob/main/src/wtlinesdk/fms/WTLineFlightPlanRouteLoader.ts)
+- [WTLine route serialization](https://github.com/microsoft/msfs-avionics-mirror/blob/main/src/wtlinesdk/fms/WTLineFlightPlanRouteUtils.ts)
+- [GPS synchronizer](https://github.com/microsoft/msfs-avionics-mirror/blob/main/src/sdk/autopilot/GpsSynchronizer.ts)
+- [Native Bing component](https://github.com/microsoft/msfs-avionics-mirror/blob/v1/src/sdk/components/bing/BingComponent.tsx)
+- [Map projection and rotation](https://github.com/microsoft/msfs-avionics-mirror/blob/v1/src/sdk/components/map/layers/MapBingLayer.tsx)

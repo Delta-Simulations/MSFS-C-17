@@ -55,7 +55,9 @@ function d6Start(h,s,repo){
   vertical.tick({now,serial:h.lastSerial,leg,target,alt,dist,vs,gs,owns,good,suspended:d.is_suspended});
   if(now-last>=250||now<last){
    last=now;
-   const data={LEG:i+1,TRACK:+good,SUSP:+!!d.is_suspended,GUIDE:+owns,ALT:target,VS:vs,DIST:dist,SPD:spd,XTK:good?d.xtk:0};
+   const label=good?String(l.name||l.leg.fixIcaoStruct.ident||'').toUpperCase().replace(/[^A-Z0-9]/g,'').slice(0,6):'';
+   const next=Array.from(label).reduce((v,ch)=>37*v+parseInt(ch,36)+1,0);
+   const data={NEXT:next,NEXTDIST:dis,LEG:i+1,TRACK:+good,SUSP:+!!d.is_suspended,GUIDE:+owns,ALT:target,VS:vs,DIST:dist,SPD:spd,XTK:good?d.xtk:0};
    for(const k of Object.keys(data))write(k,data[k])
   }
   h.d6Good=good
@@ -92,7 +94,16 @@ function d6Start(h,s,repo){
     const l=p.tryGetLeg(p.activeLateralLeg),c=l&&l.calculated;
     if(!c||!l.name||!owns||!yes('GPS OVERRIDDEN')||!yes('GPS IS ACTIVE WAY POINT')||!yes('GPS IS ACTIVE FLIGHT PLAN'))return false;
     const id=String(read('GPS WP NEXT ID','string')||'').trim().toUpperCase();
-    return id===String(l.name).toUpperCase()&&Math.abs(read('GPS WP NEXT LAT','degrees')-c.endLat)<.002&&Math.abs(read('GPS WP NEXT LON','degrees')-c.endLon)<.002
+    const lat=read('GPS WP NEXT LAT','degrees'),lon=read('GPS WP NEXT LON','degrees');
+    if(![lat,lon,c.endLat,c.endLon].every(Number.isFinite)||Math.abs(lat-c.endLat)>=.002||Math.abs(lon-c.endLon)>=.002)return false;
+    if(id)return id===String(l.name).trim().toUpperCase();
+    // Some simulator sessions report an empty identifier while the numeric guidance is valid.
+    const bearing=read('GPS WP DESIRED TRACK','radians')*180/Math.PI;
+    const distance=read('GPS WP DISTANCE','meters')/1852;
+    const expected=mag(d.dtk-read('MAGVAR','degrees'));
+    return revision===h.lastSerial&&wp===String(p.activeLateralLeg)&&d.is_tracking&&
+     [expected,bearing,distance,d.leg_distance_remaining].every(Number.isFinite)&&
+     Math.abs((bearing-expected+540)%360-180)<1&&distance>0&&Math.abs(distance-d.leg_distance_remaining)<.1
    };
    guard();
    if(armed()&&(!gpsSource()||!owns))throw Error('DISENGAGE NAV');
@@ -178,7 +189,7 @@ function d6Start(h,s,repo){
     if(get('SERHI')*1e6+get('SER')!==h.lastSerial||get('REV')!==(h.revision||0))throw Error('STALE');
     let arg='';for(let j=0;j<18;j++){const n=get('C'+j);if(!n)break;arg+=String.fromCharCode(n)}
     await action(get('OP'),get('IDX'),arg)
-   }catch(e){h.lastError=String(e.stack||e);result=2;const msg=String(e.message).toUpperCase().slice(0,17);await Promise.all(Array.from({length:18},(_,j)=>SimVar.SetSimVarValue(key(i,'E'+j),'number',msg.charCodeAt(j)||0)))}
+   }catch(e){h.lastError=String(e.message||e)+' '+String(e.stack||'');result=2;const msg=String(e.message).toUpperCase().slice(0,17);await Promise.all(Array.from({length:18},(_,j)=>SimVar.SetSimVarValue(key(i,'E'+j),'number',msg.charCodeAt(j)||0)))}
    finally{lock=false;h.editing=false;h.editingPlan=false}
    await SimVar.SetSimVarValue(key(i,'RESULT'),'number',result);await SimVar.SetSimVarValue(key(i,'ACK'),'number',id);break
   }

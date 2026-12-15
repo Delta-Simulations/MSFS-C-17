@@ -18,9 +18,13 @@ async function rr5Libraries(){
  if(!window.wtlinesdk)await include(base+'RR17_D5/wtlinesdk-iife.js');
  if(!window.wtlinesdk)throw Error('WTLINE OFFLINE');
 }
+function rrAppKey(r){
+ const a=r.approach||{},w=a.runway||{};
+ return a.type?[a.type,a.suffix||'',Number(w.number)||0,w.designator||'',r.approachTransition||''].join('|'):'' 
+}
 function rrProof(r){
  const airport=q=>q&&q.ident||'',runway=q=>q&&q.number?String(Number(q.number))+(q.designator||''):'';
- return JSON.stringify([airport(r.departureAirport),airport(r.destinationAirport),runway(r.departureRunway),runway(r.destinationRunway),r.departure||'',r.departureTransition||'',r.arrival||'',r.arrivalTransition||'',r.enroute.map(e=>{const f=e.fixIcao||{};return [f.type,f.region||'',f.airport||'',f.ident,e.via||'']})])
+ return JSON.stringify([airport(r.departureAirport),airport(r.destinationAirport),runway(r.departureRunway),runway(r.destinationRunway),r.departure||'',r.departureTransition||'',r.arrival||'',r.arrivalTransition||'',rrAppKey(r),r.enroute.map(e=>{const f=e.fixIcao||{};return [f.type,f.region||'',f.airport||'',f.ident,e.via||'']})])
 }
 function rr5Match(a,b){
  const text=v=>String(v||'').trim().toUpperCase();
@@ -30,6 +34,7 @@ function rr5Match(a,b){
  for(const field of ['departureAirport','destinationAirport'])if(!id(a[field])||id(a[field])!==id(b[field]))return false;
  for(const field of ['departureRunway','destinationRunway'])if(rw(a[field])!==rw(b[field]))return false;
  for(const field of ['departure','arrival','departureTransition','arrivalTransition'])if(text(a[field])!==text(b[field]))return false;
+ if(rrAppKey(a)!==rrAppKey(b))return false;
  const ids=r=>r.enroute.map(e=>id(e&&e.fixIcao));
  const left=ids(a),right=ids(b);
  if(left.some(x=>!x)||right.some(x=>!x))return false;
@@ -37,7 +42,12 @@ function rr5Match(a,b){
  // Some serializers repeat a boundary already specified by the named transition.
  if(right.length>left.length&&right[0]===text(a.departureTransition)&&left[0]!==right[0])right.shift();
  if(right.length>left.length&&right[right.length-1]===text(a.arrivalTransition)&&left[left.length-1]!==right[right.length-1])right.pop();
- return left.length===right.length&&left.every((x,i)=>x===right[i]);
+ if(left.length!==right.length||!left.every((x,i)=>x===right[i]))return false;
+ const offset=b.enroute.length>left.length&&id(b.enroute[0].fixIcao)===text(a.departureTransition)&&left[0]!==id(b.enroute[0].fixIcao)?1:0;
+ return left.every((_,i)=>{
+  const u=a.enroute[i].fixIcao,v=b.enroute[i+offset].fixIcao;
+  return u.type===v.type&&(u.type==='A'||text(u.region)===text(v.region)&&text(u.airport)===text(v.airport))
+ });
 }
 (function(){
 'use strict';
@@ -86,6 +96,9 @@ function geometry(s,plan,origin,dest){
    else if(!vectors.length)add(c.endLat,c.endLon,ident,2)
   }else if(!vectors.length)gap=true
  }
+ // A terminal marker must never connect a missed approach or vectors back to the field.
+ const end=rows[rows.length-1];
+ if(end&&Math.abs(end.lat-dest.lat)+Math.abs(end.lon-dest.lon)>.00001)gap=true;
  add(dest.lat,dest.lon,dest.icaoStruct.ident,1);
  if(rows.length<2)throw Error('NO CALCULATED PATH');
  if(rows.length>512)throw Error('PATH TOO LONG');
@@ -95,7 +108,7 @@ async function publish(rows,owner){
  const pack=x=>Array.from(x).reduce((v,c)=>37*v+parseInt(c,36)+1,0);
  const now=Math.max(Date.now(),(owner.lastSerial||0)+1);owner.lastSerial=now;
  await split('COMMIT',0);
- await write('N',0);await write('STATE',0);
+ await write('N',0);await write('STATE',0);await write('NEXT',0);await write('TRACK',0);
  await split('SERIAL',now);
  for(let i=0;i<rows.length;i+=16){
   const batch=[];
@@ -224,7 +237,9 @@ function d6Start(h,s,repo){
   vertical.tick({now,serial:h.lastSerial,leg,target,alt,dist,vs,gs,owns,good,suspended:d.is_suspended});
   if(now-last>=250||now<last){
    last=now;
-   const data={LEG:i+1,TRACK:+good,SUSP:+!!d.is_suspended,GUIDE:+owns,ALT:target,VS:vs,DIST:dist,SPD:spd,XTK:good?d.xtk:0};
+   const label=good?String(l.name||l.leg.fixIcaoStruct.ident||'').toUpperCase().replace(/[^A-Z0-9]/g,'').slice(0,6):'';
+   const next=Array.from(label).reduce((v,ch)=>37*v+parseInt(ch,36)+1,0);
+   const data={NEXT:next,NEXTDIST:dis,LEG:i+1,TRACK:+good,SUSP:+!!d.is_suspended,GUIDE:+owns,ALT:target,VS:vs,DIST:dist,SPD:spd,XTK:good?d.xtk:0};
    for(const k of Object.keys(data))write(k,data[k])
   }
   h.d6Good=good
@@ -261,7 +276,16 @@ function d6Start(h,s,repo){
     const l=p.tryGetLeg(p.activeLateralLeg),c=l&&l.calculated;
     if(!c||!l.name||!owns||!yes('GPS OVERRIDDEN')||!yes('GPS IS ACTIVE WAY POINT')||!yes('GPS IS ACTIVE FLIGHT PLAN'))return false;
     const id=String(read('GPS WP NEXT ID','string')||'').trim().toUpperCase();
-    return id===String(l.name).toUpperCase()&&Math.abs(read('GPS WP NEXT LAT','degrees')-c.endLat)<.002&&Math.abs(read('GPS WP NEXT LON','degrees')-c.endLon)<.002
+    const lat=read('GPS WP NEXT LAT','degrees'),lon=read('GPS WP NEXT LON','degrees');
+    if(![lat,lon,c.endLat,c.endLon].every(Number.isFinite)||Math.abs(lat-c.endLat)>=.002||Math.abs(lon-c.endLon)>=.002)return false;
+    if(id)return id===String(l.name).trim().toUpperCase();
+    // Some simulator sessions report an empty identifier while the numeric guidance is valid.
+    const bearing=read('GPS WP DESIRED TRACK','radians')*180/Math.PI;
+    const distance=read('GPS WP DISTANCE','meters')/1852;
+    const expected=mag(d.dtk-read('MAGVAR','degrees'));
+    return revision===h.lastSerial&&wp===String(p.activeLateralLeg)&&d.is_tracking&&
+     [expected,bearing,distance,d.leg_distance_remaining].every(Number.isFinite)&&
+     Math.abs((bearing-expected+540)%360-180)<1&&distance>0&&Math.abs(distance-d.leg_distance_remaining)<.1
    };
    guard();
    if(armed()&&(!gpsSource()||!owns))throw Error('DISENGAGE NAV');
@@ -347,7 +371,7 @@ function d6Start(h,s,repo){
     if(get('SERHI')*1e6+get('SER')!==h.lastSerial||get('REV')!==(h.revision||0))throw Error('STALE');
     let arg='';for(let j=0;j<18;j++){const n=get('C'+j);if(!n)break;arg+=String.fromCharCode(n)}
     await action(get('OP'),get('IDX'),arg)
-   }catch(e){h.lastError=String(e.stack||e);result=2;const msg=String(e.message).toUpperCase().slice(0,17);await Promise.all(Array.from({length:18},(_,j)=>SimVar.SetSimVarValue(key(i,'E'+j),'number',msg.charCodeAt(j)||0)))}
+   }catch(e){h.lastError=String(e.message||e)+' '+String(e.stack||'');result=2;const msg=String(e.message).toUpperCase().slice(0,17);await Promise.all(Array.from({length:18},(_,j)=>SimVar.SetSimVarValue(key(i,'E'+j),'number',msg.charCodeAt(j)||0)))}
    finally{lock=false;h.editing=false;h.editingPlan=false}
    await SimVar.SetSimVarValue(key(i,'RESULT'),'number',result);await SimVar.SetSimVarValue(key(i,'ACK'),'number',id);break
   }
@@ -459,6 +483,8 @@ registerInstrument('rr17-d5-core-element',RR17D5);
   if(h.airports){
    const d=p.procedureDetails,A=h.airports[0],B=h.airports[1];
    const dep=A.departures[d.departureIndex],arr=B.arrivals[d.arrivalIndex],app=B.approaches[d.approachIndex];
+   data.dep=p.originRunway?p.originRunway.designation:data.dep;
+   data.arr=p.destinationRunway?p.destinationRunway.designation:data.arr;
    data.sid=dep?dep.name:'';data.star=arr?arr.name:'';data.app=app?app.name:'';
    const t=dep&&dep.enRouteTransitions[d.departureTransitionIndex],u=arr&&arr.enRouteTransitions[d.arrivalTransitionIndex];data.exit=t?t.name:'';data.entry=u?u.name:'';
   }

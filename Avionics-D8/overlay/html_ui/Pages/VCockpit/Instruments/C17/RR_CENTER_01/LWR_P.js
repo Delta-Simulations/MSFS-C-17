@@ -1,9 +1,13 @@
 (function(){
 "use strict";
 const head=1,tag="LWR_P";
+function rrAppKey(r){
+ const a=r.approach||{},w=a.runway||{};
+ return a.type?[a.type,a.suffix||'',Number(w.number)||0,w.designator||'',r.approachTransition||''].join('|'):'' 
+}
 function rrProof(r){
  const airport=q=>q&&q.ident||'',runway=q=>q&&q.number?String(Number(q.number))+(q.designator||''):'';
- return JSON.stringify([airport(r.departureAirport),airport(r.destinationAirport),runway(r.departureRunway),runway(r.destinationRunway),r.departure||'',r.departureTransition||'',r.arrival||'',r.arrivalTransition||'',r.enroute.map(e=>{const f=e.fixIcao||{};return [f.type,f.region||'',f.airport||'',f.ident,e.via||'']})])
+ return JSON.stringify([airport(r.departureAirport),airport(r.destinationAirport),runway(r.departureRunway),runway(r.destinationRunway),r.departure||'',r.departureTransition||'',r.arrival||'',r.arrivalTransition||'',rrAppKey(r),r.enroute.map(e=>{const f=e.fixIcao||{};return [f.type,f.region||'',f.airport||'',f.ident,e.via||'']})])
 }
 function rr5Match(a,b){
  const text=v=>String(v||'').trim().toUpperCase();
@@ -13,6 +17,7 @@ function rr5Match(a,b){
  for(const field of ['departureAirport','destinationAirport'])if(!id(a[field])||id(a[field])!==id(b[field]))return false;
  for(const field of ['departureRunway','destinationRunway'])if(rw(a[field])!==rw(b[field]))return false;
  for(const field of ['departure','arrival','departureTransition','arrivalTransition'])if(text(a[field])!==text(b[field]))return false;
+ if(rrAppKey(a)!==rrAppKey(b))return false;
  const ids=r=>r.enroute.map(e=>id(e&&e.fixIcao));
  const left=ids(a),right=ids(b);
  if(left.some(x=>!x)||right.some(x=>!x))return false;
@@ -20,7 +25,12 @@ function rr5Match(a,b){
  // Some serializers repeat a boundary already specified by the named transition.
  if(right.length>left.length&&right[0]===text(a.departureTransition)&&left[0]!==right[0])right.shift();
  if(right.length>left.length&&right[right.length-1]===text(a.arrivalTransition)&&left[left.length-1]!==right[right.length-1])right.pop();
- return left.length===right.length&&left.every((x,i)=>x===right[i]);
+ if(left.length!==right.length||!left.every((x,i)=>x===right[i]))return false;
+ const offset=b.enroute.length>left.length&&id(b.enroute[0].fixIcao)===text(a.departureTransition)&&left[0]!==id(b.enroute[0].fixIcao)?1:0;
+ return left.every((_,i)=>{
+  const u=a.enroute[i].fixIcao,v=b.enroute[i+offset].fixIcao;
+  return u.type===v.type&&(u.type==='A'||text(u.region)===text(v.region)&&text(u.airport)===text(v.airport))
+ });
 }
 (function(){'use strict';
 // Position supplied by the bundle.
@@ -380,6 +390,24 @@ function navService(host){
    return 6880.13*Math.asin(Math.sqrt(Math.max(0,Math.min(1,x))))
   };
   const startA=await facility(r.departureAirport),endA=await facility(r.destinationAirport),direct=distance(startA,endA);
+  const setRw=(field,runway)=>{
+   if(!runway)return;
+   const m=/^([0-9]{2})([LCRABW]?)$/.exec(runway);
+   if(!m)throw Error('CHECK RUNWAY');
+   field.number=m[1];field.designator=m[2]
+  };
+  const sid=draft.sid,star=draft.star,app=draft.app;
+  if(sid&&sid.airport!==draft.from||star&&star.airport!==draft.to||app&&app.airport!==draft.to)throw Error('CHECK AIRPORT');
+  if(sid){r.departure=sid.name;r.departureTransition=sid.tr;setRw(r.departureRunway,sid.rw)}
+  if(star){r.arrival=star.name;r.arrivalTransition=star.tr;setRw(r.destinationRunway,star.rw)}
+  if(app){
+   if(star&&star.rw&&app.rw&&star.rw!==app.rw)throw Error('RWY MISMATCH');
+   setRw(r.destinationRunway,app.rw);setRw(r.approach.runway,app.rw);
+   r.approach.type=app.type;r.approach.suffix=app.suffix;r.approachTransition=app.tr;
+   if(!app.rw)r.approach.runway.number=sdk.RunwayUtils.getNumberString(0);
+   const indexes=sdk.AirportUtils.findApproachIndexesFromIdentifier(endA,r.approach,app.tr);
+   if(indexes.approachIndex<0||app.tr&&indexes.transitionIndex<0||endA.approaches[indexes.approachIndex].name!==app.name)throw Error('APPROACH DIFF')
+  }
   for(const leg of draft.legs){
    const q=utils.emptyEnrouteLeg();
    const resolved=await lookup(leg.id,false,leg.hint);
@@ -934,6 +962,50 @@ class RRDisplay extends BaseInstrument {
   }
   return list
  }
+ async draftSelect(key,x){
+  const plan=this.plan,field={L1:'sid',R1:'star',R2:'app'}[key],origin=field==='sid';
+  const airport=origin?plan.from:plan.to;
+  if(!airport)return this.fail(origin?'ENTER ORIGIN':'ENTER DEST');
+  if(x==='DELETE'){delete plan[field];this.ack=null;this.scratch='';this.msg='REMOVED';return}
+  if(x)return this.fail('CLEAR ENTRY');
+  await this.run('READ '+airport,async()=>{
+   const apt=await this.nav.lookup(airport,true);
+   const procs=(origin?apt.departures:field==='star'?apt.arrivals:apt.approaches)||[];
+   if(!procs.length)throw Error('NO '+field.toUpperCase()+' AT '+airport);
+   return {airport,field,procs,stage:0,list:procs}
+  },a=>{this.draftPicker=a;this.goto('DRAFTLIST')})
+ }
+ draftPick(row){
+  const a=this.draftPicker,p=this.plan;
+  if(row===6){this.goto('DRAFTAD');return}
+  if(!a||a.airport!==(a.field==='sid'?p.from:p.to))return this.fail('CHECK AIRPORT');
+  const choice=a.list[this.pageNo*5+row-1],s=window.rr17sdk;
+  if(!choice)return this.fail('SELECT ITEM');
+  if(a.stage===0){
+   const q=a.selected=choice;
+   a.rw='';a.tr='';
+   if(a.field==='app'){
+    if(q.runwayNumber)a.rw=s.RunwayUtils.getRunwayNameString(q.runwayNumber,q.runwayDesignator);
+   }else if(q.runwayTransitions&&q.runwayTransitions.length){
+    a.list=q.runwayTransitions.map(v=>({name:s.RunwayUtils.getRunwayNameString(v.runwayNumber,v.runwayDesignation)}));
+    a.stage=1;this.pageNo=0;return
+   }
+  }else if(a.stage===1)a.rw=choice.name;
+  else a.tr=choice.none?'':choice.name;
+  const q=a.selected,ts=(a.field==='app'?q.transitions:q.enRouteTransitions)||[];
+  if(a.stage!==2&&ts.length){
+   a.list=ts.filter(v=>v.name).concat([{name:a.field==='app'?'VECTORS':'NONE',none:true}]);a.stage=2;this.pageNo=0;return
+  }
+  const other=a.field==='app'?p.star:a.field==='star'?p.app:null;
+  if(other&&other.rw&&a.rw&&other.rw!==a.rw)return this.fail('RWY MISMATCH');
+  const rec={name:q.name,airport:a.airport,tr:a.tr,rw:a.rw};
+  if(a.field==='app'){
+   rec.type=s.ApproachUtils.typeToName(q.approachType);rec.suffix=q.approachSuffix||'';
+   if(!rec.type)return this.fail('UNSUPPORTED APP')
+  }
+  if(!rec.name||a.procs.filter(v=>v.name===q.name).length!==1)return this.fail('CHECK PROC NAME');
+  p[a.field]=rec;this.ack=null;this.goto('DRAFTAD');this.msg='DRAFT UPDATED'
+ }
  primary(k){
   this.syncFms();this.goto(this.shared&&['FPL','LEGS'].includes(k)?'A'+k:k)
  }
@@ -969,6 +1041,7 @@ class RRDisplay extends BaseInstrument {
   if(!this.io.powered(head)||this.busy)return;
   const prev=this.msg;this.msg='';
   const x=this.scratch,p=this.page,plan=this.activePlan(),io=this.io;
+  if(k==='AD'&&(!this.shared||['FPL','LEGS','DRAFTLIST','DRAFTAD'].includes(p))){this.goto('DRAFTAD');return this.paint()}
   if(k==='HOLD'&&!this.shared){this.fail('NO FMS PLAN');return this.paint()}
   if(k==='HOLD'){this.goto('ALEGS');this.msg='COURSE L/R THEN L';this.d6hold=true;return this.paint()}
   if(this.shared&&this.shared.mod&&k==='EXEC'&&['AFPL','ALEGS','AD'].includes(p))return this.d6(4);
@@ -1023,7 +1096,15 @@ class RRDisplay extends BaseInstrument {
    else this.scratch+=k==='SPACE'?' ':k;
   }else if(/^[LR][1-6]$/.test(k)){
    const n=k[0]==='L'?1:2;const row=Number(k[1]);
-if(p==='VNAV'&&this.shared&&['L5','R5'].includes(k))return this.d6(k==='L5'?12:13);
+if(p==='DRAFTLIST'){this.draftPick(row);return this.paint()}
+   if(p==='DRAFTAD'){
+    if(['L1','R1','R2'].includes(k))await this.draftSelect(k,x);
+    else if(k==='L6')this.goto('FPL');
+    else if(k==='R6')this.goto('IDX');
+    else this.fail('SELECT PROCEDURE');
+    return this.paint()
+   }
+   if(p==='VNAV'&&this.shared&&['L5','R5'].includes(k))return this.d6(k==='L5'?12:13);
    if(p==='ALEGS'&&this.shared&&row<=5){
     const idx=this.pageNo*5+row-1;
     if(!this.shared.legs[idx])return this.fail('SELECT FIX');
@@ -1153,16 +1234,18 @@ if(p==='VNAV'&&this.shared&&['L5','R5'].includes(k))return this.d6(k==='L5'?12:1
     if(row===1){
      const field=n===1?'from':'to';
      if(!x)this.scratch=plan[field];
-     else if(x==='DELETE'){plan[field]='';this.scratch=''}
+     else if(x==='DELETE'){if(n===1)delete plan.sid;else{delete plan.star;delete plan.app}plan[field]='';this.scratch=''}
      else if(!/^[A-Z][A-Z0-9]{3}$/.test(x))this.fail('CHECK AIRPORT');
-     else {plan[field]=x;this.scratch='';this.msg='DRAFT ONLY'}
-    }else if(k==='L3')this.goto(p==='SEC'?'SLEGS':'LEGS');
+     else {if(plan[field]!==x){if(n===1)delete plan.sid;else{delete plan.star;delete plan.app}}plan[field]=x;this.scratch='';this.msg='DRAFT ONLY'}
+    }else if(k==='L4'&&p==='FPL')this.goto('DRAFTAD');
+    else if(k==='L3')this.goto(p==='SEC'?'SLEGS':'LEGS');
     else if(k==='R3')await this.loadRoute();
     else if(k==='L5'){this.goto(p==='SEC'?'ERASESEC':'ERASE')}
     else if(k==='R5'&&p==='SEC'){this.goto('COPY')}
     else if(k==='L6')this.goto('IDX');
     else if((k==='R6'||k==='R5'&&head===1)&&p==='FPL'){
-     if(x)this.fail('CLEAR ENTRY');
+     if(k==='R5'&&(plan.sid||plan.star||plan.app))this.fail('USE REVIEW');
+     else if(x)this.fail('CLEAR ENTRY');
      else await this.run('CHECK NAVDATA',()=>this.nav.prepare(plan),route=>{this.goto('REVIEW');this.readyRoute=route;this.gpsLoad=head===1&&k==='R5';if(this.gpsLoad)this.msg='EXEC LOADS GPS'});
     }else this.fail('NOT AVAILABLE');
    }else if(['ERASE','ERASESEC','COPY'].includes(p)){
@@ -1173,7 +1256,8 @@ if(p==='VNAV'&&this.shared&&['L5','R5'].includes(k))return this.d6(k==='L5'?12:1
     }else if(k==='R1')this.goto(p==='ERASE'?'FPL':'SEC');else this.fail('NOT AVAILABLE');
    }else if(p==='REVIEW'){
     if(k==='L6')this.goto('FPL');
-    else if(k==='R6'&&head===1&&this.pageNo===this.pages()-1){this.msg='PRESS EXEC KEY'}else this.fail('PRESS EXEC KEY');
+    else if(k==='R6'&&this.pageNo<this.pages()-1)this.pageNo++;
+    else this.fail('PRESS EXEC KEY');
    }else if(p==='LEGS'||p==='SLEGS'){
     if(k==='L6')this.goto(p==='LEGS'?'FPL':'SEC');
     else if(n===2&&row<=5){
@@ -1265,13 +1349,14 @@ if(p==='VNAV'&&this.shared&&['L5','R5'].includes(k))return this.d6(k==='L5'?12:1
  }
  async loadRoute(){this.navReady=false;await this.run('READ EFB ROUTE',()=>this.nav.current(),rows=>{this.navReady=true;this.efb=rows;this.goto('EFB')})}
  pages(){
+  if(this.page==='DRAFTLIST'&&this.draftPicker)return Math.max(1,Math.ceil(this.draftPicker.list.length/5));
   if(this.page==='D6LIST'&&this.procs)return Math.max(1,Math.ceil(this.procs.list.length/5));
   if(this.page==='ALEGS'&&this.shared)return Math.max(1,Math.ceil(this.shared.legs.length/5));
   if(this.page==='FIXLIST')return Math.ceil(this.pick.list.length/5);
   if(this.page==='IDX'||this.page==='MSN')return 2;
   if(this.page==='TABLET')return Math.max(1,Math.ceil((this.transfer.plan.legs.length-(this.transfer.only?2:0))/4));
   if(this.page==='EFB')return Math.max(1,Math.ceil(this.efb.length/5));
-  if(this.page==='REVIEW')return Math.max(1,Math.ceil(this.plan.legs.length/4));
+  if(this.page==='REVIEW')return Math.max(1,Math.ceil(this.plan.legs.length/4))+((this.plan.sid||this.plan.star||this.plan.app)?1:0);
   if(this.page==='LEGS'||this.page==='SLEGS')return Math.min(8,1+Math.floor(this.activePlan().legs.length/5));
   return 1;
  }
@@ -1282,10 +1367,23 @@ if(p==='VNAV'&&this.shared&&['L5','R5'].includes(k))return this.d6(k==='L5'?12:1
   const simPos=(n,u,d)=>number('GPS POSITION '+n,u,d);
   const next=trim(r('GPS WP NEXT ID','string')),mfd=side+1;
   const flight=io.yes('GPS IS ACTIVE FLIGHT PLAN')&&next;
+  const fmsLeg=this.shared&&!this.shared.mod&&r('L:RR17_D1_5_TRACK','number')===1&&r('L:RR17_D1_5_SUSP','number')===0&&this.shared.legs[r('L:RR17_D1_5_LEG','number')-1];
   const rr=k=>flag('L:RR17_'+seat+'_'+k);
   const end=['','INDEX>'];
   let title='',rows=[];
-  if(p==='D6LIST'&&this.procs){
+  if(p==='DRAFTAD'){
+   const d=this.plan;
+   title='DRAFT DEP / ARR';
+   rows=[['<'+(d.sid?d.sid.name:'SID'),(d.star?d.star.name:'STAR')+'>',d.from||'ORIGIN',d.to||'DEST'],
+    ['',(d.app?d.app.name:'APPROACH')+'>'],[d.sid&&d.sid.rw||'--',d.app&&d.app.rw||d.star&&d.star.rw||'--','DEP RWY','ARR RWY'],
+    [d.sid&&d.sid.tr||'--',d.star&&d.star.tr||'--','SID EXIT','STAR ENTRY'],
+    ['DEL TO CLEAR',d.app&&d.app.tr||'','',d.app?'APP VIA':''],['<FLT PLN','INDEX>']]
+  }else if(p==='DRAFTLIST'&&this.draftPicker){
+   const a=this.draftPicker;
+   title=a.airport+' '+(a.stage===1?'RUNWAY':a.stage===2?'TRANSITION':a.field.toUpperCase());
+   for(let i=0;i<5;i++){const q=a.list[o*5+i];rows.push(q?['<'+String(q.name||'---').slice(0,18),q.runway||'']:[])}
+   rows.push(['<CANCEL','BACK>'])
+  }else if(p==='D6LIST'&&this.procs){
    const a=this.procs;title=a.proc?'TRANSITION':a.op===9?'SELECT SID':a.op===10?'SELECT STAR':'APPROACH';
    for(let i=0;i<5;i++){const q=a.list[o*5+i];rows.push(q?['<'+String(q.name||'---').slice(0,16),q.runway||'']:[])}
    rows.push(['<DEP ARR','RETURN>'])
@@ -1379,10 +1477,16 @@ if(p==='VNAV'&&this.shared&&['L5','R5'].includes(k))return this.d6(k==='L5'?12:1
   }else if(p==='FPL'||p==='SEC'){
    const matched=p==='FPL'&&this.ack&&this.ack.draft===JSON.stringify(plan)&&(!this.ack.gps||this.nav.gpsActive(this.ack.route));
    title=p==='SEC'?'SEC PLN DRAFT':matched?'FLT PLN REVIEW':'FLT PLN DRAFT';
-   rows=[[plan.from||'----',plan.to||'----','FROM','TO'],p==='FPL'?['<SB RECALL','TABLET>','PILOT ID','']:[],['<LEGS','EFB ROUTE>','','',0,!this.nav.routesAvailable()],[plan.legs.length+' FIXES',p==='FPL'&&this.shared?'ACTIVE>':matched?(this.ack.gps?'GPS LEG':'AVIONICS'):this.ack&&p==='FPL'&&this.ack.draft===JSON.stringify(plan)?'CHECK GPS':'LOCAL'],['<ERASE',p==='SEC'?'COPY>':head===1?'GPS LOAD>':''],['<INDEX',p==='SEC'?'':'REVIEW>']];
+   rows=[[plan.from||'----',plan.to||'----','FROM','TO'],p==='FPL'?['<SB RECALL','TABLET>','PILOT ID','']:[],['<LEGS','EFB ROUTE>','','',0,!this.nav.routesAvailable()],[p==='FPL'?'<DEP/ARR':plan.legs.length+' FIXES',p==='FPL'&&this.shared?'ACTIVE>':matched?(this.ack.gps?'GPS LEG':'AVIONICS'):this.ack&&p==='FPL'&&this.ack.draft===JSON.stringify(plan)?'CHECK GPS':'LOCAL'],['<ERASE',p==='SEC'?'COPY>':head===1&&!plan.sid&&!plan.star&&!plan.app?'GPS LOAD>':''],['<INDEX',p==='SEC'?'':'REVIEW>']];
   }else if(p==='REVIEW'){
    title=this.rrSelect?'SELECT '+plan.legs[0].id+'?':this.rrInsert?'INSERT '+plan.legs[0].id+'?':this.gpsLoad?'LOAD SIM GPS?':'REVIEW DRAFT';rows=[[plan.from,plan.to,'FROM','TO']];
    for(let j=0;j<4;j++){const q=plan.legs[o*4+j];rows.push(q?[q.id,q.via||'']:[])}
+   if((plan.sid||plan.star||plan.app)&&o===this.pages()-1){
+    title='REVIEW PROCEDURES';
+    rows=[[plan.from+' '+(plan.sid&&plan.sid.rw||''),plan.to+' '+(plan.app&&plan.app.rw||plan.star&&plan.star.rw||'')]];
+    for(const key of ['sid','star','app']){const proc=plan[key];rows.push([proc?proc.name:'NONE',proc?proc.tr||'--':'',key.toUpperCase(),'TRANS'])}
+    rows.push(['CHECK LEGS'])
+   }
    if(this.rrInsert||this.rrSelect){rows[2]=['GPS NOW',plan.to];rows[3]=['NEW NEXT',plan.legs[0].id];rows[4]=['KEEP ENDPOINTS']}
    rows.push(['<CANCEL',o===this.pages()-1?'USE EXEC':'NEXT PAGE']);
   }else if(['ERASE','COPY','ERASESEC'].includes(p)){
@@ -1398,7 +1502,7 @@ if(p==='VNAV'&&this.shared&&['L5','R5'].includes(k))return this.d6(k==='L5'?12:1
    }
    rows.push([p==='EFB'?'<RELOAD':p==='LEGS'?'<FLT PLN':'<SEC PLN',p==='EFB'&&this.efb.rrImport&&o===this.pages()-1?'LOAD>':'INDEX>']);
   }else if(p==='PROG'){
-   title='PROGRESS';rows=[[flight||'-----',flight?number('GPS WP DISTANCE','nautical miles',1)+' NM':'---','NEXT','DISTANCE'],[number('GROUND VELOCITY','knots'),number('GPS GROUND MAGNETIC TRACK','degrees'),'GS KT','TRK MAG'],[number('INDICATED ALTITUDE','feet'),number('VERTICAL SPEED','feet per minute'),'ALT FT','VS FPM'],[number('FUEL TOTAL QUANTITY WEIGHT','pounds'),'','FUEL LB'],[],end];
+   title='PROGRESS';rows=[[fmsLeg?fmsLeg[0]:flight||'-----',fmsLeg?number('L:RR17_D1_5_NEXTDIST','number',1)+' NM':flight?number('GPS WP DISTANCE','nautical miles',1)+' NM':'---',fmsLeg?'FMS NEXT':'NEXT','DISTANCE'],[number('GROUND VELOCITY','knots'),number('GPS GROUND MAGNETIC TRACK','degrees'),'GS KT','TRK MAG'],[number('INDICATED ALTITUDE','feet'),number('VERTICAL SPEED','feet per minute'),'ALT FT','VS FPM'],[number('FUEL TOTAL QUANTITY WEIGHT','pounds'),'','FUEL LB'],[],end];
   }else if(p==='POS'){
    title='POSITION';rows=[[simPos('LAT','degrees',5),simPos('LON','degrees',5),'LAT','LONG'],[simPos('ALT','feet'),number('PLANE HEADING DEGREES MAGNETIC','degrees'),'GPS ALT FT','HDG MAG'],[],[],[],end];
   }else if(p==='NAV'){
