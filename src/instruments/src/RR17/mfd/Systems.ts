@@ -1,5 +1,5 @@
 import type { SimRead } from '../shared/Types';
-// Delta C-17 MSFS only. FM PDF pp. 90–96 and 545–548. Coordinates are in 800 x 760 active glass.
+// Delta C-17 MSFS only. Coordinates are in 800 x 760 active glass.
 // read is a read-only numeric SimVar adapter. Optional state.seconds is monotonic sim time.
 // Asterisk denotes a Delta model estimate. A dash denotes unavailable data.
 export function rrSystems(g: CanvasRenderingContext2D, mode: number, read: SimRead, state) {
@@ -124,8 +124,7 @@ export function rrSystems(g: CanvasRenderingContext2D, mode: number, read: SimRe
     // Aft view. Delta uses opposing aileron polarity on the two sim surfaces.
     var elevator = get('ELEVATOR DEFLECTION PCT', 'percent'),
       rudder = get('RUDDER DEFLECTION PCT', 'percent');
-    var flap = get('FLAPS HANDLE INDEX', 'number'),
-      idx = get('L:Flaps Index', 'number');
+    var flap = bounded(get('FLAPS HANDLE INDEX', 'number'), 0, 5);
     var onGround = get('SIM ON GROUND', 'bool'),
       spd = get('SPOILERS HANDLE POSITION', 'percent');
     g.beginPath();
@@ -178,8 +177,11 @@ export function rrSystems(g: CanvasRenderingContext2D, mode: number, read: SimRe
     g.rotate(Math.PI / 2);
     deflect(0, 0, 112, rudder, -1, 2);
     g.restore();
-    txt('FLAPS ' + (['UP', 'UP', '1/2', '1/2', '3/4', 'FULL'][flap] || '---'), 400, 456, 26);
-    if (flap > 1) txt('INDEX ' + num(good(idx) ? bounded(100 - 10 * idx, 0, 100) : null), 400, 489, 26);
+    // The active package does not load the legacy Flaps Index XML. Delta's
+    // flight_model.cfg [FLAPS.1] defines six trailing-edge handle detents.
+    const detents = ['UP', '8°', '16°', '24°', '32°', 'FULL'];
+    txt('FLAPS ' + (detents[flap] || '---'), 400, 456, 26);
+    if (Number.isInteger(flap)) txt('HANDLE ' + flap + '/5', 400, 489, 25);
     const leftFlap = get('TRAILING EDGE FLAPS LEFT PERCENT', 'percent'),
       rightFlap = get('TRAILING EDGE FLAPS RIGHT PERCENT', 'percent');
     if (good(leftFlap) && good(rightFlap)) {
@@ -201,9 +203,12 @@ export function rrSystems(g: CanvasRenderingContext2D, mode: number, read: SimRe
       for (var z = 0; z < 2; z++) {
         var cy = 658 + z * 56;
         gear(b ? 427 : 373, cy, main, 34, 44);
-        // Delta has no 12-channel brake temperature source.
-        for (var t = -1; t <= 1; t++) txt('---', cx + t * 87, cy, 26, D);
       }
+      // Delta exposes pedal positions and parking status, but no wheel temperatures.
+      // Keep the input in a separately labeled row with its own units.
+      txt('NOT BUILT', cx, 658, 25, D);
+      const pedal = bounded(get(b ? 'BRAKE RIGHT POSITION' : 'BRAKE LEFT POSITION', 'percent'), 0, 100);
+      txt((b ? 'R' : 'L') + ' PEDAL ' + num(pedal) + '%', cx, 714, 24, good(pedal) ? C : D);
     }
     if (get('BRAKE PARKING POSITION', 'bool') === 1) txt('PARK BRAKE', 400, 747, 20, C);
   }
@@ -227,6 +232,7 @@ export function rrSystems(g: CanvasRenderingContext2D, mode: number, read: SimRe
     const data = {} as { p: number; t: number; q: number | null; used: number | null };
     data.p = sim('GENERAL ENG OIL PRESSURE', 'psi');
     data.t = sim('GENERAL ENG OIL TEMPERATURE', 'celsius');
+    // Delta's oil page derives quarts from the simulator's leak percentage and 23 qt full scale.
     var leaked = bounded(sim('GENERAL ENG OIL LEAKED PERCENT', 'percent'), 0, 100);
     data.q = good(leaked) ? (100 - leaked) * 0.23 : null;
     data.used = bounded(sim('GENERAL ENG FUEL USED SINCE START', 'pounds'), 0, 999999);
@@ -278,6 +284,7 @@ export function rrSystems(g: CanvasRenderingContext2D, mode: number, read: SimRe
     var X = [126, 285, 515, 674];
     if (oil) {
       txt('ENGINE OIL', 400, 83, 32);
+      txt('* DELTA EST', 675, 83, 19, D);
       labels('PRESS', 'PSI', 218);
       labels('TEMP', String.fromCharCode(176) + 'C', 379);
       labels('QTY', 'QTS', 540);
@@ -400,14 +407,10 @@ export function rrSystems(g: CanvasRenderingContext2D, mode: number, read: SimRe
       return '';
     }
     if (!good(state[k]) || state[k] > state.seconds) state[k] = state.seconds;
-    var remaining = 300 - Math.floor(state.seconds - state[k]),
-      s = Math.min(5999, Math.abs(remaining));
-    return (
-      (remaining >= 0 ? 'REM ' : 'OVER ') +
-      ('0' + Math.floor(s / 60)).slice(-2) +
-      ':' +
-      ('0' + (s % 60)).slice(-2)
-    );
+    // Count only time observed by the display. No model channel supplies
+    // a remaining time budget and a page change resets the observer.
+    const seconds = Math.floor(state.seconds - state[k]);
+    return String(Math.floor(seconds / 60)).padStart(2, '0') + ':' + String(seconds % 60).padStart(2, '0');
   }
   function eng() {
     if (mode === 5) {
@@ -416,15 +419,12 @@ export function rrSystems(g: CanvasRenderingContext2D, mode: number, read: SimRe
     }
     const es = [1, 2, 3, 4].map(engine);
     // Delta 4.7.0 engines.cfg epr_max. Fixed simulator ceiling, not a computed rating.
-    var limit = 1.7,
-      sed = get('L:C17_SED_MODE', 'enum');
-    var rating = sed === 2 ? get('L:AP N1 rating display', 'number') : null;
-    if (sed > 2) {
-      var n = get('L:AP N1 rating', 'number'),
-        alt = get('INDICATED ALTITUDE', 'feet');
-      if (good(n) && good(alt) && n > 0) rating = Math.max(23, n) * 0.00607 + 0.86 + alt * 0.00000515;
-    }
-    rating = bounded(rating, 0.85, 1.85);
+    const limit = 1.7;
+    // Mounted SYS!C17-SYS-ENG publishes the target and its display mirror.
+    // The old standby display's SED mode is not a validity flag for this pair.
+    const rating =
+      bounded(get('L:C17_ENG_SET_EPR', 'number'), 0.85, limit) ??
+      bounded(get('L:AP N1 rating display', 'number'), 0.85, limit);
     var expanded = mode === 4,
       revY = expanded ? 43 : 92,
       hot: EngineSample | null = null,
@@ -447,22 +447,21 @@ export function rrSystems(g: CanvasRenderingContext2D, mode: number, read: SimRe
       })
     );
     var t = time('egtAt', !!hot);
-    if (max) txt('MAX THR TIME* ' + max, 50, expanded && reverse ? 722 : 33, 25, C, 'left');
+    if (max) txt('HI N1 ELAPSED ' + max, 50, expanded && reverse ? 722 : 33, 25, C, 'left');
     // Center the expanded page while leaving the top alert strip clear.
     if (expanded) g.translate(0, -60);
-    txt('LIMIT*  ' + num(limit, 2), 47, 155, 26, W, 'left');
-    txt('RATING*  ' + num(rating, 2), 47, 186, 26, good(rating) ? C : D, 'left');
+    txt('LIMIT   ' + num(limit, 2), 47, 155, 26, W, 'left');
+    txt(
+      'RATING  ' + (good(rating) ? num(rating, 2) : 'NOT SET'),
+      47,
+      186,
+      26,
+      good(rating) ? C : D,
+      'left'
+    );
     if (hot) {
       txt('MAX EGT  ' + num(hot.egt) + String.fromCharCode(176) + 'C', 740, 155, 24, hot.ecolor, 'right');
-      if (t)
-        txt(
-          'TIME* ' + t,
-          740,
-          186,
-          25,
-          t.indexOf('OVER') === 0 ? (state.seconds - state.egtAt >= 600 ? R : Y) : G,
-          'right'
-        );
+      if (t) txt('ELAPSED ' + t, 740, 186, 25, hot.ecolor, 'right');
     }
     if (mode === 3) normal(es, limit, rating);
     else multi(es, false, limit);

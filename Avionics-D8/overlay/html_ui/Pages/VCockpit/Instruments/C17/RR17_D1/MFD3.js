@@ -1,6 +1,230 @@
 (function () {
     'use strict';
 
+    function rrProject(origin, point, heading) {
+        const r = Math.PI / 180, a = origin.lat * r, b = point.lat * r, d = (point.lon - origin.lon) * r;
+        const east = Math.sin(d) * Math.cos(b), north = Math.cos(a) * Math.sin(b) - Math.sin(a) * Math.cos(b) * Math.cos(d);
+        const nm = 3440.065 *
+            Math.atan2(Math.hypot(east, north), Math.sin(a) * Math.sin(b) + Math.cos(a) * Math.cos(b) * Math.cos(d));
+        const t = Math.atan2(east, north) - heading * r;
+        return [Math.sin(t) * nm, -Math.cos(t) * nm];
+    }
+
+    const cyan = '#65e7ff', amber = '#ffcc35', red = '#ff4444', black = '#010308';
+    function symbol(g, target, x, y) {
+        const level = target.level;
+        const color = level === 3 ? red : level === 2 ? amber : cyan;
+        g.save();
+        g.translate(x, y);
+        g.beginPath();
+        if (level === 3)
+            g.rect(-10, -10, 20, 20);
+        else if (level === 2)
+            g.arc(0, 0, 10, 0, Math.PI * 2);
+        else {
+            g.moveTo(0, -11);
+            g.lineTo(9, 0);
+            g.lineTo(0, 11);
+            g.lineTo(-9, 0);
+            g.closePath();
+        }
+        g.strokeStyle = black;
+        g.lineWidth = 5;
+        g.stroke();
+        g.strokeStyle = color;
+        g.lineWidth = 2.5;
+        g.stroke();
+        g.fillStyle = color;
+        if (level !== 0)
+            g.fill();
+        // The arrow denotes the other aircraft's reported vertical trend, independently of its alert.
+        if (Math.abs(target.verticalSpeed) >= 500) {
+            const up = target.verticalSpeed > 0 ? -1 : 1;
+            g.beginPath();
+            g.moveTo(18, -10 * up);
+            g.lineTo(18, 10 * up);
+            g.lineTo(13, 4 * up);
+            g.moveTo(18, 10 * up);
+            g.lineTo(23, 4 * up);
+            g.strokeStyle = black;
+            g.lineWidth = 5;
+            g.stroke();
+            g.strokeStyle = color;
+            g.lineWidth = 2.5;
+            g.stroke();
+        }
+        const value = Math.round(Math.abs(target.altitude) / 100);
+        const label = (target.altitude < 0 ? '-' : '+') + (value < 10 ? '0' : '') + value;
+        const dy = target.altitude < 0 ? 28 : -25;
+        g.font = 'bold 20px Consolas, monospace';
+        g.textAlign = 'center';
+        g.textBaseline = 'middle';
+        g.fillStyle = 'rgba(0,3,8,0.85)';
+        g.fillRect(-7 * label.length, dy - 11, 14 * label.length, 22);
+        g.fillStyle = color;
+        g.fillText(label, 0, dy);
+        g.restore();
+    }
+    function commandText(key) {
+        return key.replace(/([a-z])([A-Z0-9])/g, '$1 $2').toUpperCase();
+    }
+    function drawTraffic(g, mode, read, side, frame) {
+        if (mode !== 2 && mode !== 8)
+            return;
+        const map = mode === 2;
+        g.save();
+        g.setLineDash([]);
+        g.textBaseline = 'middle';
+        g.textAlign = 'center';
+        g.font = 'bold 23px Consolas, monospace';
+        const pos = { lat: read('PLANE LATITUDE', 'degrees'), lon: read('PLANE LONGITUDE', 'degrees') };
+        const heading = read('PLANE HEADING DEGREES TRUE', 'degrees');
+        const ground = frame.status === 'GROUND' || !!read('SIM ON GROUND', 'Bool');
+        if (ground || frame.status !== 'LIVE' || ![pos.lat, pos.lon, heading].every(Number.isFinite)) {
+            if (!map || !ground) {
+                g.fillStyle = ground ? cyan : amber;
+                g.fillText(ground ? 'TFC STBY' : frame.status === 'LIVE' ? 'TFC POS' : 'TFC WAIT', map ? 705 : 400, map ? 612 : 472);
+            }
+            g.restore();
+            return;
+        }
+        const range = [5, 10, 20, 40, 80, 160, 320][read('L:RR17_' + side + '_RANGE', 'enum')] || 20;
+        const radius = map ? 476 : 296, cy = map ? 565 : 375;
+        g.save();
+        g.beginPath();
+        if (map)
+            g.rect(15, 90, 770, 541);
+        else
+            g.arc(400, cy, radius + 2, 0, Math.PI * 2);
+        g.clip();
+        // Render the SDK's higher alert levels last, so ordinary traffic cannot obscure them.
+        for (const target of frame.targets.slice().sort((a, b) => a.level - b.level)) {
+            const [u, v] = rrProject(pos, target, heading);
+            if (Math.hypot(u, v) > range)
+                continue;
+            symbol(g, target, 400 + (u * radius) / range, cy + (v * radius) / range);
+        }
+        g.restore();
+        const commands = [frame.primary, frame.secondary].filter(Boolean).map(commandText);
+        if (commands.length) {
+            const y = map ? 115 : 108;
+            g.fillStyle = black;
+            g.fillRect(177, y - 17, 446, commands.length * 32 + 3);
+            g.fillStyle = red;
+            g.font = 'bold 24px Consolas, monospace';
+            commands.forEach((command, i) => g.fillText('RA  ' + command, 400, y + 32 * i, 438));
+        }
+        else if (frame.targets.some((p) => p.level === 2)) {
+            g.fillStyle = black;
+            g.fillRect(310, 96, 180, 34);
+            g.fillStyle = amber;
+            g.fillText('TRAFFIC', 400, 113);
+        }
+        g.restore();
+    }
+
+    const MAX_TARGETS = 32;
+    function emptyTraffic(status) {
+        return { status, primary: '', secondary: '', targets: [] };
+    }
+    // The legacy HTML instruments are isolated Coherent views. Only the hidden gauge
+    // writes. Every display reads the same completed bank, even during a frame change.
+    const prefix = 'L:RR17_TCAS_';
+    const stampPeriod = 10000000;
+    const commands = [
+        '',
+        'Climb',
+        'CrossingClimb',
+        'MaintainClimb',
+        'CrossingMaintainClimb',
+        'IncreaseClimb',
+        'ReversalClimb',
+        'ReduceDescent',
+        'DoNotDescend0',
+        'DoNotDescend500',
+        'DoNotDescend1000',
+        'DoNotDescend1500',
+        'DoNotDescend2000',
+        'Descend',
+        'CrossingDescend',
+        'MaintainDescend',
+        'CrossingMaintainDescend',
+        'IncreaseDescend',
+        'ReversalDescend',
+        'ReduceClimb',
+        'DoNotClimb0',
+        'DoNotClimb500',
+        'DoNotClimb1000',
+        'DoNotClimb1500',
+        'DoNotClimb2000',
+    ];
+    function trafficWriter(send) {
+        let bank = 0;
+        return async (frame, now) => {
+            const next = 1 - bank;
+            const put = (key, value) => send(prefix + next + '_' + key, 'number', value);
+            const pending = [
+                put('N', frame.status === 'GROUND' ? -2 : frame.status === 'WAIT' ? -1 : frame.targets.length),
+                put('RA', commands.indexOf(frame.primary)),
+                put('RA2', commands.indexOf(frame.secondary)),
+            ];
+            frame.targets.forEach((p, i) => {
+                pending.push(put('Y' + i, p.lat), put('X' + i, p.lon), put('A' + i, p.altitude), put('V' + i, p.verticalSpeed), put('L' + i, p.level));
+            });
+            await Promise.all(pending);
+            await send(prefix + 'FRAME', 'number', 2 * (1 + Math.floor(now % stampPeriod)) + next);
+            bank = next;
+        };
+    }
+    function trafficReader() {
+        let last = 0;
+        let cache = emptyTraffic('WAIT');
+        return (read, now) => {
+            const get = () => read(prefix + 'FRAME', 'number');
+            if (read('SIM ON GROUND', 'Bool'))
+                return emptyTraffic('GROUND');
+            const stamp = get();
+            if (!Number.isInteger(stamp) || stamp < 2)
+                return emptyTraffic('WAIT');
+            const age = ((now % stampPeriod) - Math.floor(stamp / 2) + 1 + stampPeriod) % stampPeriod;
+            if (age > 3000)
+                return emptyTraffic('WAIT');
+            if (stamp === last)
+                return cache;
+            const fetch = (key) => read(prefix + (stamp % 2) + '_' + key, 'number');
+            const n = fetch('N');
+            if (n === -2)
+                return emptyTraffic('GROUND');
+            if (!Number.isInteger(n) || n < 0 || n > MAX_TARGETS)
+                return emptyTraffic('WAIT');
+            const frame = emptyTraffic('LIVE');
+            frame.primary = commands[fetch('RA')] || '';
+            frame.secondary = commands[fetch('RA2')] || '';
+            for (let i = 0; i < n; i++) {
+                const p = {
+                    lat: fetch('Y' + i),
+                    lon: fetch('X' + i),
+                    altitude: fetch('A' + i),
+                    verticalSpeed: fetch('V' + i),
+                    level: fetch('L' + i),
+                };
+                if (![p.lat, p.lon, p.altitude, p.verticalSpeed, p.level].every(Number.isFinite) ||
+                    Math.abs(p.lat) > 90 ||
+                    Math.abs(p.lon) > 180 ||
+                    !Number.isInteger(p.level) ||
+                    p.level < 0 ||
+                    p.level > 3)
+                    return emptyTraffic('WAIT');
+                frame.targets.push(p);
+            }
+            if (get() !== stamp)
+                return cache;
+            cache = frame;
+            last = stamp;
+            return cache;
+        };
+    }
+
     function rrVideo(mode, read, side) {
         const key = 'L:RR17_' + side;
         if (mode === 10)
@@ -119,8 +343,9 @@
         const loc = on('HSI HAS LOCALIZER'), gsi = on('HSI GSI NEEDLE VALID'), ils = ap('APPROACH HOLD');
         const speedSet = get('AUTOPILOT AIRSPEED HOLD VAR', 'knots'), altSet = ft('AUTOPILOT ALTITUDE LOCK VAR');
         const hdgSet = deg('AUTOPILOT HEADING LOCK DIR'), iasMode = ap('AIRSPEED HOLD'), altMode = ap('ALTITUDE LOCK'), hdgMode = ap('HEADING LOCK');
-        const navId = gps === 1 ? 'GPS' : gps === 0 ? (loc ? 'I1' : 'V1') : '';
-        const sourceValid = gps === 1 ? on('GPS IS ACTIVE WAY POINT') : gps === 0 && on('NAV HAS NAV:1');
+        const rx = get('AUTOPILOT NAV SELECTED', 'number') === 2 ? 2 : 1;
+        const navId = gps === 1 ? 'GPS' : gps === 0 ? (loc ? 'I' : 'V') + rx : '';
+        const sourceValid = gps === 1 ? on('GPS IS ACTIVE WAY POINT') : gps === 0 && on('NAV HAS NAV:' + rx);
         const gs = get('GROUND VELOCITY', 'knots'), hdgTrue = deg('PLANE HEADING DEGREES TRUE'), track = deg('GPS GROUND TRUE TRACK');
         const navCol = nav ? G : C;
         g.save();
@@ -316,7 +541,7 @@
                         ? deg('GPS WP DESIRED TRACK')
                         : null
                     : gps === 0
-                        ? deg('NAV OBS:1')
+                        ? deg('NAV OBS:' + rx)
                         : null;
                 if (ok(crs) && Math.abs(delta(crs - hdg)) <= 25) {
                     const x = 400 + delta(crs - hdg) * 6.3;
@@ -324,6 +549,8 @@
                     line(navCol, 3, [x, 661, x, 681]);
                 }
             }
+            else
+                t('HDG', 400, 710, 28, R);
             t('VV', 619, 562, 25, G, 'left');
             t(ok(vs) ? Math.round(vs / 20) * 20 : '---', 786, 562, 26, ok(vs) ? G : A, 'right');
             const raClr = ok(ra) ? (ok(ref) && ref > 0 && ra <= ref ? A : G) : R;
@@ -337,8 +564,8 @@
                 ? sourceValid
                     ? get('GPS WP DISTANCE', 'nautical miles')
                     : null
-                : gps === 0 && on('NAV HAS DME:1')
-                    ? get('NAV DME:1', 'nautical miles')
+                : gps === 0 && on('NAV HAS DME:' + rx)
+                    ? get('NAV DME:' + rx, 'nautical miles')
                     : null;
             if (ok(dist) && dist >= 0)
                 t('D' + (dist < 100 ? dist.toFixed(1) : Math.round(dist)), 159, 600, 24, navCol, 'left');
@@ -349,11 +576,14 @@
             if (ok(force) && (force >= 1.4 || force <= 0.8) && get('SIM ON GROUND', 'Bool') === 0)
                 t(force.toFixed(1) + ' G', 785, 713, 26, G, 'right');
             // Display only reported simulator modes. Avoid inferring a captured mode from a selected target.
-            function fma(s, x, y) {
+            function fma(s, x, y, detail = '') {
                 if (!s)
                     return;
-                frame(x, y, 157, 56, W);
-                line(W, 2, [x, y + 31, x + 157, y + 31]);
+                frame(x, y, 157, detail ? 56 : 32, W);
+                if (detail) {
+                    line(W, 2, [x, y + 31, x + 157, y + 31]);
+                    t(detail, x + 78, y + 45, 21, W);
+                }
                 t(s, x + 78, y + 16, 24, G);
             }
             const vSet = get('AUTOPILOT VERTICAL HOLD VAR', 'feet per minute');
@@ -371,15 +601,15 @@
                 pitch = 'G/S';
             else if (altMode)
                 pitch = 'ALT' + (ok(altSet) ? ' ' + Math.round(altSet) : '');
+            else if (ap('FLIGHT LEVEL CHANGE'))
+                pitch = 'FLC';
             else if (ap('VERTICAL HOLD'))
                 pitch =
                     (get('L:RR17_D1_5_VSTATE', 'number') === 2 ? 'VNAV' : 'VS') +
                         (ok(vSet) ? ' ' + Math.round(vSet) : '');
             else if (ap('PITCH HOLD'))
                 pitch = 'PITCH';
-            fma(pitch, 626, 13);
-            if (pitch && !altMode && ok(altSet))
-                t('ALT ' + fmt(Math.round(altSet / 100), 3), 704, 58, 21, W);
+            fma(pitch, 626, 13, !altMode && ok(altSet) ? 'ALT ' + fmt(Math.round(altSet / 100), 3) : '');
             const lateral = hdgMode
                 ? 'HDG' + (ok(hdgSet) ? ' ' + fmt(Math.round(hdgSet) % 360, 3) : '')
                 : nav
@@ -400,15 +630,6 @@
         finally {
             g.restore();
         }
-    }
-
-    function rrProject(origin, point, heading) {
-        const r = Math.PI / 180, a = origin.lat * r, b = point.lat * r, d = (point.lon - origin.lon) * r;
-        const east = Math.sin(d) * Math.cos(b), north = Math.cos(a) * Math.sin(b) - Math.sin(a) * Math.cos(b) * Math.cos(d);
-        const nm = 3440.065 *
-            Math.atan2(Math.hypot(east, north), Math.sin(a) * Math.sin(b) + Math.cos(a) * Math.cos(b) * Math.cos(d));
-        const t = Math.atan2(east, north) - heading * r;
-        return [Math.sin(t) * nm, -Math.cos(t) * nm];
     }
 
     function rr17Include(host, path) {
@@ -462,9 +683,8 @@
     // Native terrain and weather are behind both alternating Coherent canvases.
     function rrLayers(canvas, device) {
         let root, component, weather, wxColors, gain = -1, colors, loading = false, dead = false, retry = 0, last = 0, page = -1, oldRange = 0;
-        const state = { status: 'WAIT', traffic: null, at: 0, frameAt: 0, frames: 0 };
+        const state = { status: 'WAIT', frameAt: 0, frames: 0 };
         let requested = 0, attempt = 0, imageReady = false, failedImage = false, started = 0;
-        let listener, busy = false, query = 0;
         function dispose() {
             const old = component;
             component = null;
@@ -606,43 +826,9 @@
                 component.sleep();
             page = -1;
         }
-        function traffic(now) {
-            if (typeof RegisterViewListener !== 'function' || busy || now < query)
-                return;
-            query = now + 1000;
-            if (!listener) {
-                busy = true;
-                try {
-                    listener = RegisterViewListener('JS_LISTENER_AIR_TRAFFIC', () => {
-                        busy = false;
-                    });
-                }
-                catch (e) {
-                    busy = false;
-                }
-                return;
-            }
-            busy = true;
-            Promise.race([
-                Promise.resolve().then(() => listener.call('GET_AIR_TRAFFIC')),
-                new Promise((ok) => setTimeout(ok, 1800)),
-            ])
-                .then((rows) => {
-                if (!dead && Array.isArray(rows)) {
-                    state.traffic = rows;
-                    state.at = Date.now();
-                }
-            })
-                .catch(() => { })
-                .then(() => {
-                busy = false;
-            });
-        }
         state.update = (mode, read, side, now) => {
             state.visible = false;
             try {
-                if (mode === 8)
-                    traffic(now);
                 const video = rrVideo(mode, read, side);
                 const changed = page !== mode || state.video !== video;
                 state.video = video;
@@ -759,7 +945,7 @@
     }
     function rrPpi(g, mode, read, side, layer) {
         const r = [5, 10, 20, 40, 80, 160, 320][read('L:RR17_' + side + (mode === 10 ? '_RADAR_RANGE' : '_RANGE'), 'enum')] || 20;
-        const white = '#e4f1ff', blue = '#56dfff', amber = '#ffd056', hdg = read('PLANE HEADING DEGREES MAGNETIC', 'degrees'), h = read('PLANE HEADING DEGREES TRUE', 'degrees');
+        const white = '#e4f1ff', blue = '#56dfff', amber = '#ffd056', hdg = read('PLANE HEADING DEGREES MAGNETIC', 'degrees');
         function text(s, x, y, c, n) {
             g.font = 'bold ' + (n || 24) + 'px Consolas,monospace';
             g.fillStyle = c || white;
@@ -771,6 +957,12 @@
             g.moveTo(x, y);
             g.lineTo(a, b);
             g.stroke();
+        }
+        if (mode === 9) {
+            text('SKE', 86, 45, blue);
+            text('STATION KEEPING', 400, 330, white, 29);
+            text('NOT BUILT', 400, 389, amber, 30);
+            return;
         }
         const radar = mode === 10, terrain = layer.video === 'TERR', traffic = mode === 8, Y = radar ? 676 : 375, R = radar ? 590 : 296;
         g.save();
@@ -806,36 +998,7 @@
                 line(0, -R, 0, -R + (i % 3 ? 8 : 17));
                 g.rotate(Math.PI / 18);
             }
-        if (traffic) {
-            const pos = { lat: read('PLANE LATITUDE', 'degrees'), lon: read('PLANE LONGITUDE', 'degrees') }, alt = read('PLANE ALTITUDE', 'feet');
-            if (!layer.traffic || Date.now() - layer.at > 4000)
-                text('TRAFFIC UNAVAILABLE', 0, 150, amber);
-            else if (![pos.lat, pos.lon, h, alt].every(Number.isFinite))
-                text('POS UNAVAILABLE', 0, 150, amber);
-            else {
-                const list = [];
-                for (const a of layer.traffic) {
-                    if (![a.lat, a.lon, a.alt].every(Number.isFinite))
-                        continue;
-                    const p = rrProject(pos, a, h), d = Math.hypot(p[0], p[1]);
-                    if (d <= r)
-                        list.push({ p, d, z: Math.round((a.alt / 0.3048 - alt) / 100) });
-                }
-                for (const t of list.sort((a, b) => a.d - b.d).slice(0, 32)) {
-                    g.save();
-                    g.translate((t.p[0] * R) / r, (t.p[1] * R) / r);
-                    g.strokeStyle = blue;
-                    g.rotate(Math.PI / 4);
-                    g.strokeRect(-7, -7, 14, 14);
-                    g.rotate(-Math.PI / 4);
-                    text((t.z >= 0 ? '+' : '') + t.z, 0, t.z >= 0 ? -15 : 28, blue, 19);
-                    g.restore();
-                }
-            }
-        }
-        else if (!radar)
-            text('NO SKE SOURCE', 0, 150, amber);
-        else if (!layer.visible)
+        if (radar && !layer.visible)
             text((terrain ? 'TERR ' : 'WX ') +
                 (layer.status === 'STALE'
                     ? 'STALE'
@@ -843,17 +1006,18 @@
                         ? 'WAIT'
                         : 'UNAVAILABLE'), 0, -180, amber);
         g.restore();
-        text(traffic ? 'TRAFFIC' : radar ? (terrain ? 'TERR MSL' : 'WX RADAR') : 'SKE', 104, 45, blue);
+        text(traffic ? 'TFC' : terrain ? 'TERR MSL' : 'WXR', 88, 45, blue);
+        if (radar && !terrain)
+            text('WX ON', 216, 45, layer.visible ? '#7df3af' : amber, 23);
         text(Number.isFinite(hdg) ? ('00' + (Math.round(hdg) % 360 || 360)).slice(-3) + ' M' : '---', 400, 45);
         text(r + ' NM', 695, 45);
-        text('GS ' + Math.round(read('GPS GROUND SPEED', 'knots')), 100, 730);
-        text(traffic
-            ? 'DISPLAY ONLY'
-            : radar
-                ? terrain
-                    ? '90 DEG MSL'
-                    : '90 DEG ' + (['NORM', 'HIGH', 'LOW'][read('L:RR17_' + side + '_WX_GAIN', 'number')] || 'NORM')
-                : 'STATION KEEPING', 620, 730, blue, 21);
+        const gs = read('GROUND VELOCITY', 'knots');
+        if (Number.isFinite(gs))
+            text('GS ' + Math.round(gs), 100, 730);
+        if (radar)
+            text(terrain
+                ? '90 DEG MSL'
+                : '90 DEG ' + (['NORM', 'HIGH', 'LOW'][read('L:RR17_' + side + '_WX_GAIN', 'number')] || 'NORM'), 620, 730, blue, 21);
     }
 
     function rrMod(read, route) {
@@ -948,7 +1112,7 @@
     function rrNav(g, mode, read, side, route, near, nativeMap) {
         const fmsNext = rrNext(read);
         const white = '#f3f6ff', grey = '#929eab', green = '#51ff76', cyan = '#26e9ff', mag = '#ff51fa', warn = '#ffd654';
-        const R = Math.PI / 180, map = mode === 2, unit = side === 'P' ? 2 : 3;
+        const R = Math.PI / 180, map = mode === 2;
         const hdg = read('PLANE HEADING DEGREES MAGNETIC', 'degrees'), trueH = read('PLANE HEADING DEGREES TRUE', 'degrees');
         const gs = read('GPS GROUND SPEED', 'knots'), track = read('GPS GROUND MAGNETIC TRACK', 'degrees');
         const pos = { lat: read('PLANE LATITUDE', 'degrees'), lon: read('PLANE LONGITUDE', 'degrees') };
@@ -1066,8 +1230,14 @@
             if (flag('FPL'))
                 drawMod(xy);
             g.translate(400, 390);
-            g.rotate((trueH || 0) * R);
-            line(white, 3, [0, -17, -10, 11, 0, 6, 10, 11, 0, -17]);
+            if (Number.isFinite(trueH)) {
+                g.rotate(trueH * R);
+                line(white, 3, [0, -17, -10, 11, 0, 6, 10, 11, 0, -17]);
+            }
+            else {
+                arc(0, 0, 6, white, 3);
+                tx('HDG', 0, -22, warn, 19);
+            }
             g.restore();
             tx(!flag('FPL')
                 ? 'FPL OFF'
@@ -1085,13 +1255,6 @@
         const obs = gps ? read('GPS WP DESIRED TRACK', 'degrees') : nav('OBS');
         const good = gps ? read('GPS IS ACTIVE WAY POINT', 'Bool') === 1 : nav('HAS NAV') === 1;
         const dist = gps ? read('GPS WP DISTANCE', 'nautical miles') : nav('DME');
-        if (!Number.isFinite(hdg)) {
-            tx('HDG', 400, 340, warn, 40);
-            return;
-        }
-        box(fmt(hdg), 400, 40, 98);
-        tx('M', 468, 42, white, 22);
-        line(white, 3, [400, 62, 400, y - r + 13]);
         if (map) {
             tx('RNG ' + range, 48, 43, white, 25, 'left');
             if (flag('FPL'))
@@ -1100,21 +1263,38 @@
                 tx(near.status, 750, 76, warn, 19, 'right');
             if (flag('DCLT'))
                 tx('DCLT', 748, 43, cyan, 23, 'right');
+            // Range geometry does not depend on radar returns, position or heading.
+            // Outline each stroke to keep the rings readable against bright imagery.
             g.save();
-            g.setLineDash([26, 15]);
-            for (let j = 1; j < 4; j++) {
-                arc(x, y, (r * j) / 4, grey, 2, -Math.PI, 0);
-                tx((range * j) / 4, x - (r * j) / 4, y + 20, white, 21);
+            for (let j = 1; j <= 4; j++) {
+                const radius = (r * j) / 4, outer = j === 4;
+                const start = outer ? (-90 - span) * R : -Math.PI;
+                const end = outer ? (span - 90) * R : 0;
+                g.setLineDash(outer ? [] : [24, 13]);
+                arc(x, y, radius, '#010308', outer ? 6 : 5, start, end);
+                arc(x, y, radius, '#cedae7', outer ? 3 : 2.5, start, end);
+                if (!outer) {
+                    g.fillStyle = '#010308';
+                    g.fillRect(x - radius - 31, y + 6, 62, 28);
+                    tx((range * j) / 4, x - radius, y + 20, white, 21);
+                }
             }
             g.restore();
         }
-        else {
-            box(good && Number.isFinite(dist) && (gps || nav('HAS DME') === 1) ? dist.toFixed(1) : '---', 111, 46, 133);
+        if (!Number.isFinite(hdg)) {
+            tx('HDG', 400, 340, warn, 40);
+            return;
+        }
+        box(fmt(hdg), 400, 40, 98);
+        tx('M', 468, 42, white, 22);
+        line(white, 3, [400, 62, 400, y - r + 13]);
+        if (!map) {
+            box(Number.isFinite(dist) && dist >= 0 && (gps ? good : nav('HAS DME') === 1) ? dist.toFixed(1) : '---', 111, 46, 133);
             tx('DIST', 111, 92, white, 23);
             box(good ? fmt(obs) : '---', 689, 46, 108);
             tx(gps ? 'DTK' : 'CRS', 689, 92, white, 23);
+            arc(x, y, r, grey, 3, (-90 - span) * R, (span - 90) * R);
         }
-        arc(x, y, r, grey, 3, (-90 - span) * R, (span - 90) * R);
         for (let i = 0; i < 360; i += 5) {
             const a = diff(i - hdg);
             if (Math.abs(a) > span)
@@ -1302,7 +1482,9 @@
                         : route.state === 2
                             ? 'CHECK GPS'
                             : route.state === 3
-                                ? 'PREVIEW / GAPS'
+                                ? route.points.some((p) => p.gap)
+                                    ? 'PREVIEW / GAPS'
+                                    : 'PREVIEW'
                                 : 'PROVISIONAL');
                 if (note)
                     tx(note, 400, 652, route.status || route.state === 2 ? warn : mag, 23);
@@ -1337,7 +1519,7 @@
         line(white, 4, [x - 10, y + 19, x + 10, y + 19]);
         tx('GS ' + (Number.isFinite(gs) ? Math.round(gs) : '---'), 38, 702, green, 26, 'left');
         tx('DA ' + (gs > 2 && Number.isFinite(track) ? Math.round(diff(track - hdg)) : '---'), 38, 666, white, 23, 'left');
-        tx(gps ? 'GPS' : 'VOR ' + rx, 757, 658, gps ? mag : green, 23, 'right');
+        tx(gps ? 'GPS' : (read('NAV HAS LOCALIZER:' + rx, 'Bool') === 1 ? 'LOC ' : 'VOR ') + rx, 757, 658, gps ? mag : green, 23, 'right');
         tx(good
             ? (gps
                 ? read('GPS WP NEXT ID', 'string') || (read('L:RR17_D1_5_GUIDE', 'number') === 1 ? fmsNext : '')
@@ -1480,7 +1662,7 @@
     // D2 display state. A zero slot means no selection, so an unset value is distinct from PFD.
     // Physical button sends an absolute selection on both paths, never a relative advance.
 
-    // Delta C-17 MSFS only. FM PDF pp. 90–96 and 545–548. Coordinates are in 800 x 760 active glass.
+    // Delta C-17 MSFS only. Coordinates are in 800 x 760 active glass.
     // read is a read-only numeric SimVar adapter. Optional state.seconds is monotonic sim time.
     // Asterisk denotes a Delta model estimate. A dash denotes unavailable data.
     function rrSystems(g, mode, read, state) {
@@ -1604,7 +1786,7 @@
             txt('LWD', 710, 440, 24);
             // Aft view. Delta uses opposing aileron polarity on the two sim surfaces.
             var elevator = get('ELEVATOR DEFLECTION PCT', 'percent'), rudder = get('RUDDER DEFLECTION PCT', 'percent');
-            var flap = get('FLAPS HANDLE INDEX', 'number'), idx = get('L:Flaps Index', 'number');
+            var flap = bounded(get('FLAPS HANDLE INDEX', 'number'), 0, 5);
             var onGround = get('SIM ON GROUND', 'bool'), spd = get('SPOILERS HANDLE POSITION', 'percent');
             g.beginPath();
             g.moveTo(400, 432);
@@ -1659,9 +1841,12 @@
             g.rotate(Math.PI / 2);
             deflect(0, 0, 112, rudder, -1, 2);
             g.restore();
-            txt('FLAPS ' + (['UP', 'UP', '1/2', '1/2', '3/4', 'FULL'][flap] || '---'), 400, 456, 26);
-            if (flap > 1)
-                txt('INDEX ' + num(good(idx) ? bounded(100 - 10 * idx, 0, 100) : null), 400, 489, 26);
+            // The active package does not load the legacy Flaps Index XML. Delta's
+            // flight_model.cfg [FLAPS.1] defines six trailing-edge handle detents.
+            const detents = ['UP', '8°', '16°', '24°', '32°', 'FULL'];
+            txt('FLAPS ' + (detents[flap] || '---'), 400, 456, 26);
+            if (Number.isInteger(flap))
+                txt('HANDLE ' + flap + '/5', 400, 489, 25);
             const leftFlap = get('TRAILING EDGE FLAPS LEFT PERCENT', 'percent'), rightFlap = get('TRAILING EDGE FLAPS RIGHT PERCENT', 'percent');
             if (good(leftFlap) && good(rightFlap)) {
                 txt(num(leftFlap) + '%', 246, 465, 22, G);
@@ -1684,10 +1869,12 @@
                 for (var z = 0; z < 2; z++) {
                     var cy = 658 + z * 56;
                     gear(b ? 427 : 373, cy, main, 34, 44);
-                    // Delta has no 12-channel brake temperature source.
-                    for (var t = -1; t <= 1; t++)
-                        txt('---', cx + t * 87, cy, 26, D);
                 }
+                // Delta exposes pedal positions and parking status, but no wheel temperatures.
+                // Keep the input in a separately labeled row with its own units.
+                txt('NOT BUILT', cx, 658, 25, D);
+                const pedal = bounded(get(b ? 'BRAKE RIGHT POSITION' : 'BRAKE LEFT POSITION', 'percent'), 0, 100);
+                txt((b ? 'R' : 'L') + ' PEDAL ' + num(pedal) + '%', cx, 714, 24, good(pedal) ? C : D);
             }
             if (get('BRAKE PARKING POSITION', 'bool') === 1)
                 txt('PARK BRAKE', 400, 747, 20, C);
@@ -1699,6 +1886,7 @@
             const data = {};
             data.p = sim('GENERAL ENG OIL PRESSURE', 'psi');
             data.t = sim('GENERAL ENG OIL TEMPERATURE', 'celsius');
+            // Delta's oil page derives quarts from the simulator's leak percentage and 23 qt full scale.
             var leaked = bounded(sim('GENERAL ENG OIL LEAKED PERCENT', 'percent'), 0, 100);
             data.q = good(leaked) ? (100 - leaked) * 0.23 : null;
             data.used = bounded(sim('GENERAL ENG FUEL USED SINCE START', 'pounds'), 0, 999999);
@@ -1746,6 +1934,7 @@
             var X = [126, 285, 515, 674];
             if (oil) {
                 txt('ENGINE OIL', 400, 83, 32);
+                txt('* DELTA EST', 675, 83, 19, D);
                 labels('PRESS', 'PSI', 218);
                 labels('TEMP', String.fromCharCode(176) + 'C', 379);
                 labels('QTY', 'QTS', 540);
@@ -1846,27 +2035,23 @@
             }
             if (!good(state[k]) || state[k] > state.seconds)
                 state[k] = state.seconds;
-            var remaining = 300 - Math.floor(state.seconds - state[k]), s = Math.min(5999, Math.abs(remaining));
-            return ((remaining >= 0 ? 'REM ' : 'OVER ') +
-                ('0' + Math.floor(s / 60)).slice(-2) +
-                ':' +
-                ('0' + (s % 60)).slice(-2));
+            // Count only time observed by the display. No model channel supplies
+            // a remaining time budget and a page change resets the observer.
+            const seconds = Math.floor(state.seconds - state[k]);
+            return String(Math.floor(seconds / 60)).padStart(2, '0') + ':' + String(seconds % 60).padStart(2, '0');
         }
         function eng() {
+            var _a;
             if (mode === 5) {
                 multi([1, 2, 3, 4].map(oilSample), true);
                 return;
             }
             const es = [1, 2, 3, 4].map(engine);
             // Delta 4.7.0 engines.cfg epr_max. Fixed simulator ceiling, not a computed rating.
-            var limit = 1.7, sed = get('L:C17_SED_MODE', 'enum');
-            var rating = sed === 2 ? get('L:AP N1 rating display', 'number') : null;
-            if (sed > 2) {
-                var n = get('L:AP N1 rating', 'number'), alt = get('INDICATED ALTITUDE', 'feet');
-                if (good(n) && good(alt) && n > 0)
-                    rating = Math.max(23, n) * 0.00607 + 0.86 + alt * 0.00000515;
-            }
-            rating = bounded(rating, 0.85, 1.85);
+            const limit = 1.7;
+            // Mounted SYS!C17-SYS-ENG publishes the target and its display mirror.
+            // The old standby display's SED mode is not a validity flag for this pair.
+            const rating = (_a = bounded(get('L:C17_ENG_SET_EPR', 'number'), 0.85, limit)) !== null && _a !== void 0 ? _a : bounded(get('L:AP N1 rating display', 'number'), 0.85, limit);
             var expanded = mode === 4, revY = expanded ? 43 : 92, hot = null, reverse = false;
             for (const [i, e] of es.entries()) {
                 if (e.rev > 0) {
@@ -1884,16 +2069,16 @@
             }));
             var t = time('egtAt', !!hot);
             if (max)
-                txt('MAX THR TIME* ' + max, 50, expanded && reverse ? 722 : 33, 25, C, 'left');
+                txt('HI N1 ELAPSED ' + max, 50, expanded && reverse ? 722 : 33, 25, C, 'left');
             // Center the expanded page while leaving the top alert strip clear.
             if (expanded)
                 g.translate(0, -60);
-            txt('LIMIT*  ' + num(limit, 2), 47, 155, 26, W, 'left');
-            txt('RATING*  ' + num(rating, 2), 47, 186, 26, good(rating) ? C : D, 'left');
+            txt('LIMIT   ' + num(limit, 2), 47, 155, 26, W, 'left');
+            txt('RATING  ' + (good(rating) ? num(rating, 2) : 'NOT SET'), 47, 186, 26, good(rating) ? C : D, 'left');
             if (hot) {
                 txt('MAX EGT  ' + num(hot.egt) + String.fromCharCode(176) + 'C', 740, 155, 24, hot.ecolor, 'right');
                 if (t)
-                    txt('TIME* ' + t, 740, 186, 25, t.indexOf('OVER') === 0 ? (state.seconds - state.egtAt >= 600 ? R : Y) : G, 'right');
+                    txt('ELAPSED ' + t, 740, 186, 25, hot.ecolor, 'right');
             }
             if (mode === 3)
                 normal(es, limit, rating);
@@ -2036,6 +2221,10 @@
             return { event, sample };
         }
         class RR17MFD extends BaseInstrument {
+            constructor() {
+                super(...arguments);
+                this.readTraffic = trafficReader();
+            }
             get templateID() {
                 return 'RR17_D1_MFD' + device;
             }
@@ -2229,11 +2418,13 @@
                             g.textAlign = 'left';
                             g.fillText(this.layers.visible
                                 ? video === 'WX'
-                                    ? 'WX 90 DEG'
+                                    ? 'WX ON   90 DEG'
                                     : 'TERR MSL'
                                 : video === 'OFF'
                                     ? 'RDR OFF'
-                                    : video + ' ' + (st === 'LOADING' || st === 'BINDING' ? 'WAIT' : st || 'WAIT'), 25, mode === 7 ? 735 : 620);
+                                    : (video === 'WX' ? 'WX ON' : video) +
+                                        ' ' +
+                                        (st === 'LOADING' || st === 'BINDING' ? 'WAIT' : st || 'WAIT'), 25, mode === 7 ? 735 : 620);
                         }
                     }
                     else if (mode >= 3 && mode <= 6) {
@@ -2244,6 +2435,16 @@
                     }
                     else
                         throw Error('MODE');
+                    if (mode === 2 || mode === 8) {
+                        const frame = this.readTraffic(read, now);
+                        if (mode === 8 && frame.status === 'LIVE') {
+                            g.font = 'bold 22px Consolas, monospace';
+                            g.fillStyle = '#56dfff';
+                            g.textAlign = 'right';
+                            g.fillText('TA/RA', 750, 730);
+                        }
+                        drawTraffic(g, mode, read, side, frame);
+                    }
                     rrAdjust(this, device, read, g);
                     this.mode = mode;
                     this.error = null;
@@ -2256,7 +2457,7 @@
                     g.fillStyle = '#ffcc45';
                     g.font = 'bold 32px monospace';
                     g.textAlign = 'center';
-                    g.fillText('D3  MFD ' + device + '  DATA UNAVAILABLE', 512, 475);
+                    g.fillText('MFD ' + device + '  DATA UNAVAILABLE', 512, 475);
                 }
                 finally {
                     g.restore();

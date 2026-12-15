@@ -115,8 +115,7 @@ export function rrNav(
     mag = '#ff51fa',
     warn = '#ffd654';
   const R = Math.PI / 180,
-    map = mode === 2,
-    unit = side === 'P' ? 2 : 3;
+    map = mode === 2;
   const hdg = read('PLANE HEADING DEGREES MAGNETIC', 'degrees'),
     trueH = read('PLANE HEADING DEGREES TRUE', 'degrees');
   const gs = read('GPS GROUND SPEED', 'knots'),
@@ -238,8 +237,13 @@ export function rrNav(
     }
     if (flag('FPL')) drawMod(xy);
     g.translate(400, 390);
-    g.rotate((trueH || 0) * R);
-    line(white, 3, [0, -17, -10, 11, 0, 6, 10, 11, 0, -17]);
+    if (Number.isFinite(trueH)) {
+      g.rotate(trueH * R);
+      line(white, 3, [0, -17, -10, 11, 0, 6, 10, 11, 0, -17]);
+    } else {
+      arc(0, 0, 6, white, 3);
+      tx('HDG', 0, -22, warn, 19);
+    }
     g.restore();
     tx(
       !flag('FPL')
@@ -268,6 +272,30 @@ export function rrNav(
   const obs = gps ? read('GPS WP DESIRED TRACK', 'degrees') : nav('OBS');
   const good = gps ? read('GPS IS ACTIVE WAY POINT', 'Bool') === 1 : nav('HAS NAV') === 1;
   const dist = gps ? read('GPS WP DISTANCE', 'nautical miles') : nav('DME');
+  if (map) {
+    tx('RNG ' + range, 48, 43, white, 25, 'left');
+    if (flag('FPL')) tx('FPL', 48, 77, mag, 23, 'left');
+    if (near && near.status) tx(near.status, 750, 76, warn, 19, 'right');
+    if (flag('DCLT')) tx('DCLT', 748, 43, cyan, 23, 'right');
+    // Range geometry does not depend on radar returns, position or heading.
+    // Outline each stroke to keep the rings readable against bright imagery.
+    g.save();
+    for (let j = 1; j <= 4; j++) {
+      const radius = (r * j) / 4,
+        outer = j === 4;
+      const start = outer ? (-90 - span) * R : -Math.PI;
+      const end = outer ? (span - 90) * R : 0;
+      g.setLineDash(outer ? [] : [24, 13]);
+      arc(x, y, radius, '#010308', outer ? 6 : 5, start, end);
+      arc(x, y, radius, '#cedae7', outer ? 3 : 2.5, start, end);
+      if (!outer) {
+        g.fillStyle = '#010308';
+        g.fillRect(x - radius - 31, y + 6, 62, 28);
+        tx((range * j) / 4, x - radius, y + 20, white, 21);
+      }
+    }
+    g.restore();
+  }
   if (!Number.isFinite(hdg)) {
     tx('HDG', 400, 340, warn, 40);
     return;
@@ -275,21 +303,9 @@ export function rrNav(
   box(fmt(hdg), 400, 40, 98);
   tx('M', 468, 42, white, 22);
   line(white, 3, [400, 62, 400, y - r + 13]);
-  if (map) {
-    tx('RNG ' + range, 48, 43, white, 25, 'left');
-    if (flag('FPL')) tx('FPL', 48, 77, mag, 23, 'left');
-    if (near && near.status) tx(near.status, 750, 76, warn, 19, 'right');
-    if (flag('DCLT')) tx('DCLT', 748, 43, cyan, 23, 'right');
-    g.save();
-    g.setLineDash([26, 15]);
-    for (let j = 1; j < 4; j++) {
-      arc(x, y, (r * j) / 4, grey, 2, -Math.PI, 0);
-      tx((range * j) / 4, x - (r * j) / 4, y + 20, white, 21);
-    }
-    g.restore();
-  } else {
+  if (!map) {
     box(
-      good && Number.isFinite(dist) && (gps || nav('HAS DME') === 1) ? dist.toFixed(1) : '---',
+      Number.isFinite(dist) && dist >= 0 && (gps ? good : nav('HAS DME') === 1) ? dist.toFixed(1) : '---',
       111,
       46,
       133
@@ -297,8 +313,8 @@ export function rrNav(
     tx('DIST', 111, 92, white, 23);
     box(good ? fmt(obs) : '---', 689, 46, 108);
     tx(gps ? 'DTK' : 'CRS', 689, 92, white, 23);
+    arc(x, y, r, grey, 3, (-90 - span) * R, (span - 90) * R);
   }
-  arc(x, y, r, grey, 3, (-90 - span) * R, (span - 90) * R);
   for (let i = 0; i < 360; i += 5) {
     const a = diff(i - hdg);
     if (Math.abs(a) > span) continue;
@@ -485,7 +501,9 @@ export function rrNav(
           : route.state === 2
             ? 'CHECK GPS'
             : route.state === 3
-              ? 'PREVIEW / GAPS'
+              ? route.points.some((p) => p.gap)
+                ? 'PREVIEW / GAPS'
+                : 'PREVIEW'
               : 'PROVISIONAL');
       if (note) tx(note, 400, 652, route.status || route.state === 2 ? warn : mag, 23);
       else if (route.source === 5 && fmsNext) {
@@ -528,7 +546,14 @@ export function rrNav(
     23,
     'left'
   );
-  tx(gps ? 'GPS' : 'VOR ' + rx, 757, 658, gps ? mag : green, 23, 'right');
+  tx(
+    gps ? 'GPS' : (read('NAV HAS LOCALIZER:' + rx, 'Bool') === 1 ? 'LOC ' : 'VOR ') + rx,
+    757,
+    658,
+    gps ? mag : green,
+    23,
+    'right'
+  );
   tx(
     good
       ? (gps

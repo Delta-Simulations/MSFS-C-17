@@ -14,6 +14,9 @@ function run(test, settings = {}) {
 run('entry-check');
 run('simbrief-check');
 run('display-check');
+run('tcas-check');
+run('traffic-display');
+run('systems-check');
 run('motion-check');
 run('descent-check');
 run('offline');

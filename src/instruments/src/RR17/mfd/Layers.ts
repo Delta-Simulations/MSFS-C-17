@@ -1,6 +1,5 @@
 import { rrVideo, Video } from './Controls';
 import type { Side, SimRead } from '../shared/Types';
-import { rrProject } from './Projection';
 import { rr17Include } from '../shared/LoadScript';
 // MSFS may bind a persistent terrain or WX texture once. MapUpdated supplies its
 // handle, not a heartbeat. Ordinary bitmap sources still need fresh frames.
@@ -45,8 +44,6 @@ export function rrLayers(canvas, device: number) {
     oldRange = 0;
   const state: {
     status: string;
-    traffic: any[] | null;
-    at: number;
     frameAt: number;
     frames: number;
     uid?: number | null;
@@ -63,15 +60,12 @@ export function rrLayers(canvas, device: number) {
     lastOk?: number;
     update?: (mode: number, read: any, side: string, now: number) => void;
     destroy?: () => void;
-  } = { status: 'WAIT', traffic: null, at: 0, frameAt: 0, frames: 0 };
+  } = { status: 'WAIT', frameAt: 0, frames: 0 };
   let requested = 0,
     attempt = 0,
     imageReady = false,
     failedImage = false,
     started = 0;
-  let listener,
-    busy = false,
-    query = 0;
   function dispose() {
     const old = component;
     component = null;
@@ -212,40 +206,9 @@ export function rrLayers(canvas, device: number) {
     if (component && component.isAwake()) component.sleep();
     page = -1;
   }
-  function traffic(now) {
-    if (typeof RegisterViewListener !== 'function' || busy || now < query) return;
-    query = now + 1000;
-    if (!listener) {
-      busy = true;
-      try {
-        listener = RegisterViewListener('JS_LISTENER_AIR_TRAFFIC', () => {
-          busy = false;
-        });
-      } catch (e) {
-        busy = false;
-      }
-      return;
-    }
-    busy = true;
-    Promise.race([
-      Promise.resolve().then(() => listener.call('GET_AIR_TRAFFIC')),
-      new Promise((ok) => setTimeout(ok, 1800)),
-    ])
-      .then((rows) => {
-        if (!dead && Array.isArray(rows)) {
-          state.traffic = rows;
-          state.at = Date.now();
-        }
-      })
-      .catch(() => {})
-      .then(() => {
-        busy = false;
-      });
-  }
   state.update = (mode, read, side, now) => {
     state.visible = false;
     try {
-      if (mode === 8) traffic(now);
       const video = rrVideo(mode, read, side);
       const changed = page !== mode || state.video !== video;
       state.video = video;
@@ -395,8 +358,7 @@ export function rrPpi(
   const white = '#e4f1ff',
     blue = '#56dfff',
     amber = '#ffd056',
-    hdg = read('PLANE HEADING DEGREES MAGNETIC', 'degrees'),
-    h = read('PLANE HEADING DEGREES TRUE', 'degrees');
+    hdg = read('PLANE HEADING DEGREES MAGNETIC', 'degrees');
   function text(s, x, y, c?, n?) {
     g.font = 'bold ' + (n || 24) + 'px Consolas,monospace';
     g.fillStyle = c || white;
@@ -408,6 +370,12 @@ export function rrPpi(
     g.moveTo(x, y);
     g.lineTo(a, b);
     g.stroke();
+  }
+  if (mode === 9) {
+    text('SKE', 86, 45, blue);
+    text('STATION KEEPING', 400, 330, white, 29);
+    text('NOT BUILT', 400, 389, amber, 30);
+    return;
   }
   const radar = mode === 10,
     terrain = layer.video === 'TERR',
@@ -447,32 +415,7 @@ export function rrPpi(
       line(0, -R, 0, -R + (i % 3 ? 8 : 17));
       g.rotate(Math.PI / 18);
     }
-  if (traffic) {
-    const pos = { lat: read('PLANE LATITUDE', 'degrees'), lon: read('PLANE LONGITUDE', 'degrees') },
-      alt = read('PLANE ALTITUDE', 'feet');
-    if (!layer.traffic || Date.now() - layer.at > 4000) text('TRAFFIC UNAVAILABLE', 0, 150, amber);
-    else if (![pos.lat, pos.lon, h, alt].every(Number.isFinite)) text('POS UNAVAILABLE', 0, 150, amber);
-    else {
-      const list: { p: number[]; d: number; z: number }[] = [];
-      for (const a of layer.traffic) {
-        if (![a.lat, a.lon, a.alt].every(Number.isFinite)) continue;
-        const p = rrProject(pos, a, h),
-          d = Math.hypot(p[0], p[1]);
-        if (d <= r) list.push({ p, d, z: Math.round((a.alt / 0.3048 - alt) / 100) });
-      }
-      for (const t of list.sort((a, b) => a.d - b.d).slice(0, 32)) {
-        g.save();
-        g.translate((t.p[0] * R) / r, (t.p[1] * R) / r);
-        g.strokeStyle = blue;
-        g.rotate(Math.PI / 4);
-        g.strokeRect(-7, -7, 14, 14);
-        g.rotate(-Math.PI / 4);
-        text((t.z >= 0 ? '+' : '') + t.z, 0, t.z >= 0 ? -15 : 28, blue, 19);
-        g.restore();
-      }
-    }
-  } else if (!radar) text('NO SKE SOURCE', 0, 150, amber);
-  else if (!layer.visible)
+  if (radar && !layer.visible)
     text(
       (terrain ? 'TERR ' : 'WX ') +
         (layer.status === 'STALE'
@@ -485,21 +428,20 @@ export function rrPpi(
       amber
     );
   g.restore();
-  text(traffic ? 'TRAFFIC' : radar ? (terrain ? 'TERR MSL' : 'WX RADAR') : 'SKE', 104, 45, blue);
+  text(traffic ? 'TFC' : terrain ? 'TERR MSL' : 'WXR', 88, 45, blue);
+  if (radar && !terrain) text('WX ON', 216, 45, layer.visible ? '#7df3af' : amber, 23);
   text(Number.isFinite(hdg) ? ('00' + (Math.round(hdg) % 360 || 360)).slice(-3) + ' M' : '---', 400, 45);
   text(r + ' NM', 695, 45);
-  text('GS ' + Math.round(read('GPS GROUND SPEED', 'knots')), 100, 730);
-  text(
-    traffic
-      ? 'DISPLAY ONLY'
-      : radar
-        ? terrain
-          ? '90 DEG MSL'
-          : '90 DEG ' + (['NORM', 'HIGH', 'LOW'][read('L:RR17_' + side + '_WX_GAIN', 'number')] || 'NORM')
-        : 'STATION KEEPING',
-    620,
-    730,
-    blue,
-    21
-  );
+  const gs = read('GROUND VELOCITY', 'knots');
+  if (Number.isFinite(gs)) text('GS ' + Math.round(gs), 100, 730);
+  if (radar)
+    text(
+      terrain
+        ? '90 DEG MSL'
+        : '90 DEG ' + (['NORM', 'HIGH', 'LOW'][read('L:RR17_' + side + '_WX_GAIN', 'number')] || 'NORM'),
+      620,
+      730,
+      blue,
+      21
+    );
 }

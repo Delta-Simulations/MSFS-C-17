@@ -1,3 +1,5 @@
+import { createTraffic } from './Traffic';
+import { trafficWriter } from '../shared/TrafficLink';
 import { rr5Libraries } from './Startup';
 import { rrProof } from '../shared/RouteComparison';
 import { rrExpandedMatch } from '../shared/Expanded';
@@ -10,6 +12,9 @@ async function boot(owner) {
   const s = window.rr17sdk,
     w = window.wtlinesdk;
   if (!s || !w) throw Error('SDK LOAD FAILED ' + window.rr17sdkError);
+  if (!owner.alive) return;
+  // Traffic has no flight plan or CDU power dependency and cannot prevent FMS initialization.
+  owner.startTraffic(s);
   const bus = new s.EventBus(),
     fac = new s.FacilityLoader(s.FacilityRepository.getRepository(bus));
   const calc = new s.FlightPathCalculator(
@@ -154,6 +159,44 @@ class RR17D5 extends BaseInstrument {
   pollAt: number;
   lastError: string;
   sync: any;
+  traffic?: ReturnType<typeof createTraffic>;
+  trafficError = '';
+  trafficDue = 0;
+  sendingTraffic = false;
+  writeTraffic = trafficWriter((k, u, v) => SimVar.SetSimVarValue(k, u, v));
+  startTraffic(sdk) {
+    if (this.traffic || typeof RegisterViewListener !== 'function') return;
+    try {
+      this.traffic = createTraffic(sdk, (key, unit) => SimVar.GetSimVarValue(key, unit));
+    } catch (e) {
+      this.trafficError = String(e);
+    }
+  }
+  updateTraffic(now: number) {
+    if (!this.alive || this.sendingTraffic || now < this.trafficDue) return;
+    if (!this.traffic) {
+      this.trafficDue = now + 3000;
+      if (window.rr17sdk) this.startTraffic(window.rr17sdk);
+      if (!this.traffic) return;
+    }
+    this.trafficDue = now + 250;
+    try {
+      const frame = this.traffic.update();
+      this.sendingTraffic = true;
+      this.writeTraffic(frame, now).then(
+        () => {
+          this.trafficError = '';
+          this.sendingTraffic = false;
+        },
+        (e) => {
+          this.trafficError = String(e);
+          this.sendingTraffic = false;
+        }
+      );
+    } catch (e) {
+      this.trafficError = String(e);
+    }
+  }
   get templateID() {
     return 'RR17_D5_CORE';
   }
@@ -169,6 +212,7 @@ class RR17D5 extends BaseInstrument {
   Update() {
     super.Update();
     const now = Date.now();
+    this.updateTraffic(now);
     if (this.alive && this.d6 && this.published && !this.loading) {
       try {
         this.d6.step(now);
@@ -187,6 +231,8 @@ class RR17D5 extends BaseInstrument {
   }
   disconnectedCallback() {
     this.alive = false;
+    if (this.traffic) this.traffic.destroy();
+    this.traffic = undefined;
     if (this.d6) this.d6.close();
     if (this.sync) this.sync.destroy();
     if (typeof super.disconnectedCallback === 'function') super.disconnectedCallback();

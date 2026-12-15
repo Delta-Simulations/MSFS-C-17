@@ -1,6 +1,215 @@
 (function () {
     'use strict';
 
+    // D6. WTLine owns both the active and temporary plans. No automatic AP engagement.
+    // GPS override makes GPS GROUND SPEED and GPS GROUND TRUE TRACK outputs.
+    // Use the simulator's world velocity for the LNAV input, including in a crosswind.
+    function rrGroundMotion(east, north, heading) {
+        if (!Number.isFinite(east) || !Number.isFinite(north))
+            return null;
+        const gs = Math.hypot(east, north);
+        const track = gs < 0.5 ? heading : ((Math.atan2(east, north) * 180) / Math.PI + 360) % 360;
+        return Number.isFinite(track) ? { gs, track } : null;
+    }
+
+    const MAX_TARGETS = 32;
+    function emptyTraffic(status) {
+        return { status, primary: '', secondary: '', targets: [] };
+    }
+    // The legacy HTML instruments are isolated Coherent views. Only the hidden gauge
+    // writes. Every display reads the same completed bank, even during a frame change.
+    const prefix$1 = 'L:RR17_TCAS_';
+    const stampPeriod = 10000000;
+    const commands = [
+        '',
+        'Climb',
+        'CrossingClimb',
+        'MaintainClimb',
+        'CrossingMaintainClimb',
+        'IncreaseClimb',
+        'ReversalClimb',
+        'ReduceDescent',
+        'DoNotDescend0',
+        'DoNotDescend500',
+        'DoNotDescend1000',
+        'DoNotDescend1500',
+        'DoNotDescend2000',
+        'Descend',
+        'CrossingDescend',
+        'MaintainDescend',
+        'CrossingMaintainDescend',
+        'IncreaseDescend',
+        'ReversalDescend',
+        'ReduceClimb',
+        'DoNotClimb0',
+        'DoNotClimb500',
+        'DoNotClimb1000',
+        'DoNotClimb1500',
+        'DoNotClimb2000',
+    ];
+    function trafficWriter(send) {
+        let bank = 0;
+        return async (frame, now) => {
+            const next = 1 - bank;
+            const put = (key, value) => send(prefix$1 + next + '_' + key, 'number', value);
+            const pending = [
+                put('N', frame.status === 'GROUND' ? -2 : frame.status === 'WAIT' ? -1 : frame.targets.length),
+                put('RA', commands.indexOf(frame.primary)),
+                put('RA2', commands.indexOf(frame.secondary)),
+            ];
+            frame.targets.forEach((p, i) => {
+                pending.push(put('Y' + i, p.lat), put('X' + i, p.lon), put('A' + i, p.altitude), put('V' + i, p.verticalSpeed), put('L' + i, p.level));
+            });
+            await Promise.all(pending);
+            await send(prefix$1 + 'FRAME', 'number', 2 * (1 + Math.floor(now % stampPeriod)) + next);
+            bank = next;
+        };
+    }
+    function trafficReader() {
+        let last = 0;
+        let cache = emptyTraffic('WAIT');
+        return (read, now) => {
+            const get = () => read(prefix$1 + 'FRAME', 'number');
+            if (read('SIM ON GROUND', 'Bool'))
+                return emptyTraffic('GROUND');
+            const stamp = get();
+            if (!Number.isInteger(stamp) || stamp < 2)
+                return emptyTraffic('WAIT');
+            const age = ((now % stampPeriod) - Math.floor(stamp / 2) + 1 + stampPeriod) % stampPeriod;
+            if (age > 3000)
+                return emptyTraffic('WAIT');
+            if (stamp === last)
+                return cache;
+            const fetch = (key) => read(prefix$1 + (stamp % 2) + '_' + key, 'number');
+            const n = fetch('N');
+            if (n === -2)
+                return emptyTraffic('GROUND');
+            if (!Number.isInteger(n) || n < 0 || n > MAX_TARGETS)
+                return emptyTraffic('WAIT');
+            const frame = emptyTraffic('LIVE');
+            frame.primary = commands[fetch('RA')] || '';
+            frame.secondary = commands[fetch('RA2')] || '';
+            for (let i = 0; i < n; i++) {
+                const p = {
+                    lat: fetch('Y' + i),
+                    lon: fetch('X' + i),
+                    altitude: fetch('A' + i),
+                    verticalSpeed: fetch('V' + i),
+                    level: fetch('L' + i),
+                };
+                if (![p.lat, p.lon, p.altitude, p.verticalSpeed, p.level].every(Number.isFinite) ||
+                    Math.abs(p.lat) > 90 ||
+                    Math.abs(p.lon) > 180 ||
+                    !Number.isInteger(p.level) ||
+                    p.level < 0 ||
+                    p.level > 3)
+                    return emptyTraffic('WAIT');
+                frame.targets.push(p);
+            }
+            if (get() !== stamp)
+                return cache;
+            cache = frame;
+            last = stamp;
+            return cache;
+        };
+    }
+
+    // A private bus keeps the FMS's indicated altitude and route-dependent clock out of TCAS.
+    // All classifications and maneuver commands come from MSFS SDK 2.3.3.
+    function createTraffic(sdk, read) {
+        class PanelTcas extends sdk.Tcas {
+            constructor(bus, instrument) {
+                super(bus, instrument, {
+                    maxIntruderCount: MAX_TARGETS,
+                    realTimeUpdateFreq: 5,
+                    simTimeUpdateFreq: 5,
+                    hasActiveSurveillance: true,
+                });
+            }
+            createSensitivity() {
+                return new sdk.TcasIISensitivity();
+            }
+            createIntruderEntry(contact) {
+                return new sdk.DefaultTcasIntruder(contact);
+            }
+            updateSensitivity() {
+                const own = this.ownAirplaneSubs;
+                this.sensitivity.updateLevel(own.pressureAltitude.get(), own.radarAltitude.get());
+            }
+        }
+        const bus = new sdk.EventBus();
+        const instrument = new sdk.TrafficInstrument(bus, {
+            realTimeUpdateFreq: 2,
+            simTimeUpdateFreq: 2,
+            contactDeprecateTime: 4000,
+        });
+        const tcas = new PanelTcas(bus, instrument);
+        const modes = sdk.TcasOperatingMode;
+        instrument.init();
+        tcas.init();
+        let alive = true;
+        function publish(topic, value) {
+            bus.pub(topic, value, false, true);
+        }
+        function update() {
+            if (!alive)
+                return emptyTraffic('WAIT');
+            const lat = read('PLANE LATITUDE', 'degrees'), long = read('PLANE LONGITUDE', 'degrees'), alt = read('PLANE ALTITUDE', 'meters'), pressure = read('PRESSURE ALTITUDE', 'feet'), vertical = read('VERTICAL SPEED', 'feet per minute'), radio = read('RADIO HEIGHT', 'feet'), ground = read('SIM ON GROUND', 'Bool'), simTime = Math.round(read('ABSOLUTE TIME', 'seconds') * 1000);
+            const motion = rrGroundMotion(read('VELOCITY WORLD X', 'knots'), read('VELOCITY WORLD Z', 'knots'), read('PLANE HEADING DEGREES TRUE', 'degrees'));
+            if (!motion ||
+                ![lat, long, alt, pressure, vertical, radio, simTime].every(Number.isFinite) ||
+                Math.abs(lat) > 90 ||
+                Math.abs(long) > 180 ||
+                ground == null) {
+                tcas.setOperatingMode(modes.Standby);
+                return emptyTraffic('WAIT');
+            }
+            tcas.setOperatingMode(ground ? modes.Standby : modes.TA_RA);
+            publish('gps-position', { lat, long, alt });
+            publish('ground_speed', motion.gs);
+            publish('track_deg_true', motion.track);
+            publish('pressure_alt', pressure);
+            publish('radio_alt', radio);
+            publish('vertical_speed', vertical);
+            publish('on_ground', !!ground);
+            // Both TrafficInstrument and Tcas consume this event. Send it after the sample.
+            publish('simTime', simTime);
+            if (ground)
+                return emptyTraffic('GROUND');
+            // In this SDK a completed GET_AIR_TRAFFIC (even an empty list) updates these timestamps.
+            // A hung listener must not leave an old RA on screen.
+            if (!instrument.lastUpdateRealTime ||
+                Math.abs(Date.now() - instrument.lastUpdateRealTime) > 4000 ||
+                Math.abs(simTime - instrument.lastUpdateSimTime) > 4000)
+                return emptyTraffic('WAIT');
+            const frame = emptyTraffic('LIVE');
+            for (const i of tcas.getIntruders()) {
+                const target = {
+                    lat: i.position.lat,
+                    lon: i.position.lon,
+                    altitude: Math.round(i.relativePositionVec[2] / 0.3048),
+                    verticalSpeed: Math.round(i.verticalSpeed.asUnit(sdk.UnitType.FPM)),
+                    level: i.alertLevel.get(),
+                };
+                if ([target.lat, target.lon, target.altitude, target.verticalSpeed, target.level].every(Number.isFinite))
+                    frame.targets.push(target);
+            }
+            const host = tcas.getResolutionAdvisoryHost();
+            const command = (v) => (v && v !== sdk.TcasResolutionAdvisoryType.Clear ? v : '');
+            frame.primary = command(host.primaryType);
+            frame.secondary = command(host.secondaryType);
+            return frame;
+        }
+        function destroy() {
+            alive = false;
+            tcas.setOperatingMode(modes.Standby);
+            for (const owner of [tcas, instrument, bus])
+                if (typeof owner.destroy === 'function')
+                    owner.destroy();
+        }
+        return { bus, instrument, tcas, update, destroy };
+    }
+
     async function rr5Libraries() {
         const base = '/Pages/VCockpit/Instruments/C17/';
         async function include(path) {
@@ -655,17 +864,6 @@
         return { arm, tick, stop, active: () => !!armed };
     }
 
-    // D6. WTLine owns both the active and temporary plans. No automatic AP engagement.
-    // GPS override makes GPS GROUND SPEED and GPS GROUND TRUE TRACK outputs.
-    // Use the simulator's world velocity for the LNAV input, including in a crosswind.
-    function rrGroundMotion(east, north, heading) {
-        if (!Number.isFinite(east) || !Number.isFinite(north))
-            return null;
-        const gs = Math.hypot(east, north);
-        const track = gs < 0.5 ? heading : ((Math.atan2(east, north) * 180) / Math.PI + 360) % 360;
-        return Number.isFinite(track) ? { gs, track } : null;
-    }
-
     function d6Start(h, s, repo) {
         const { bus, planner, fac, fms } = h, read = (n, u) => SimVar.GetSimVarValue(n, u || 'number');
         // Keep the SDK synchronizer isolated when the pilot releases GPS output.
@@ -1110,6 +1308,10 @@
         const s = window.rr17sdk, w = window.wtlinesdk;
         if (!s || !w)
             throw Error('SDK LOAD FAILED ' + window.rr17sdkError);
+        if (!owner.alive)
+            return;
+        // Traffic has no flight plan or CDU power dependency and cannot prevent FMS initialization.
+        owner.startTraffic(s);
         const bus = new s.EventBus(), fac = new s.FacilityLoader(s.FacilityRepository.getRepository(bus));
         const calc = new s.FlightPathCalculator(fac, {
             defaultClimbRate: 1800,
@@ -1222,6 +1424,49 @@
         report('READY');
     }
     class RR17D5 extends BaseInstrument {
+        constructor() {
+            super(...arguments);
+            this.trafficError = '';
+            this.trafficDue = 0;
+            this.sendingTraffic = false;
+            this.writeTraffic = trafficWriter((k, u, v) => SimVar.SetSimVarValue(k, u, v));
+        }
+        startTraffic(sdk) {
+            if (this.traffic || typeof RegisterViewListener !== 'function')
+                return;
+            try {
+                this.traffic = createTraffic(sdk, (key, unit) => SimVar.GetSimVarValue(key, unit));
+            }
+            catch (e) {
+                this.trafficError = String(e);
+            }
+        }
+        updateTraffic(now) {
+            if (!this.alive || this.sendingTraffic || now < this.trafficDue)
+                return;
+            if (!this.traffic) {
+                this.trafficDue = now + 3000;
+                if (window.rr17sdk)
+                    this.startTraffic(window.rr17sdk);
+                if (!this.traffic)
+                    return;
+            }
+            this.trafficDue = now + 250;
+            try {
+                const frame = this.traffic.update();
+                this.sendingTraffic = true;
+                this.writeTraffic(frame, now).then(() => {
+                    this.trafficError = '';
+                    this.sendingTraffic = false;
+                }, (e) => {
+                    this.trafficError = String(e);
+                    this.sendingTraffic = false;
+                });
+            }
+            catch (e) {
+                this.trafficError = String(e);
+            }
+        }
         get templateID() {
             return 'RR17_D5_CORE';
         }
@@ -1238,6 +1483,7 @@
         Update() {
             super.Update();
             const now = Date.now();
+            this.updateTraffic(now);
             if (this.alive && this.d6 && this.published && !this.loading) {
                 try {
                     this.d6.step(now);
@@ -1257,6 +1503,9 @@
         }
         disconnectedCallback() {
             this.alive = false;
+            if (this.traffic)
+                this.traffic.destroy();
+            this.traffic = undefined;
             if (this.d6)
                 this.d6.close();
             if (this.sync)

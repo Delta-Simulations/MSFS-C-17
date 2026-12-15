@@ -84,8 +84,9 @@ export function rrPfd(g: CanvasRenderingContext2D, read: SimRead, bg: number, si
     iasMode = ap('AIRSPEED HOLD'),
     altMode = ap('ALTITUDE LOCK'),
     hdgMode = ap('HEADING LOCK');
-  const navId = gps === 1 ? 'GPS' : gps === 0 ? (loc ? 'I1' : 'V1') : '';
-  const sourceValid = gps === 1 ? on('GPS IS ACTIVE WAY POINT') : gps === 0 && on('NAV HAS NAV:1');
+  const rx = get('AUTOPILOT NAV SELECTED', 'number') === 2 ? 2 : 1;
+  const navId = gps === 1 ? 'GPS' : gps === 0 ? (loc ? 'I' : 'V') + rx : '';
+  const sourceValid = gps === 1 ? on('GPS IS ACTIVE WAY POINT') : gps === 0 && on('NAV HAS NAV:' + rx);
   const gs = get('GROUND VELOCITY', 'knots'),
     hdgTrue = deg('PLANE HEADING DEGREES TRUE'),
     track = deg('GPS GROUND TRUE TRACK');
@@ -292,14 +293,14 @@ export function rrPfd(g: CanvasRenderingContext2D, read: SimRead, bg: number, si
             ? deg('GPS WP DESIRED TRACK')
             : null
           : gps === 0
-            ? deg('NAV OBS:1')
+            ? deg('NAV OBS:' + rx)
             : null;
       if (ok(crs) && Math.abs(delta(crs - hdg)) <= 25) {
         const x = 400 + delta(crs - hdg) * 6.3;
         line(navCol, 3, [x - 10, 671, x + 10, 671]);
         line(navCol, 3, [x, 661, x, 681]);
       }
-    }
+    } else t('HDG', 400, 710, 28, R);
     t('VV', 619, 562, 25, G, 'left');
     t(ok(vs) ? Math.round(vs / 20) * 20 : '---', 786, 562, 26, ok(vs) ? G : A, 'right');
     const raClr = ok(ra) ? (ok(ref) && ref > 0 && ra <= ref ? A : G) : R;
@@ -312,8 +313,8 @@ export function rrPfd(g: CanvasRenderingContext2D, read: SimRead, bg: number, si
         ? sourceValid
           ? get('GPS WP DISTANCE', 'nautical miles')
           : null
-        : gps === 0 && on('NAV HAS DME:1')
-          ? get('NAV DME:1', 'nautical miles')
+        : gps === 0 && on('NAV HAS DME:' + rx)
+          ? get('NAV DME:' + rx, 'nautical miles')
           : null;
     if (ok(dist) && dist >= 0)
       t('D' + (dist < 100 ? dist.toFixed(1) : Math.round(dist)), 159, 600, 24, navCol, 'left');
@@ -323,10 +324,13 @@ export function rrPfd(g: CanvasRenderingContext2D, read: SimRead, bg: number, si
     if (ok(force) && (force >= 1.4 || force <= 0.8) && get('SIM ON GROUND', 'Bool') === 0)
       t(force.toFixed(1) + ' G', 785, 713, 26, G, 'right');
     // Display only reported simulator modes. Avoid inferring a captured mode from a selected target.
-    function fma(s, x, y) {
+    function fma(s, x, y, detail = '') {
       if (!s) return;
-      frame(x, y, 157, 56, W);
-      line(W, 2, [x, y + 31, x + 157, y + 31]);
+      frame(x, y, 157, detail ? 56 : 32, W);
+      if (detail) {
+        line(W, 2, [x, y + 31, x + 157, y + 31]);
+        t(detail, x + 78, y + 45, 21, W);
+      }
       t(s, x + 78, y + 16, 24, G);
     }
     const vSet = get('AUTOPILOT VERTICAL HOLD VAR', 'feet per minute');
@@ -338,13 +342,13 @@ export function rrPfd(g: CanvasRenderingContext2D, read: SimRead, bg: number, si
     if (ap('TAKEOFF POWER ACTIVE')) pitch = 'TAKE OFF';
     else if (ap('GLIDESLOPE ACTIVE')) pitch = 'G/S';
     else if (altMode) pitch = 'ALT' + (ok(altSet) ? ' ' + Math.round(altSet) : '');
+    else if (ap('FLIGHT LEVEL CHANGE')) pitch = 'FLC';
     else if (ap('VERTICAL HOLD'))
       pitch =
         (get('L:RR17_D1_5_VSTATE', 'number') === 2 ? 'VNAV' : 'VS') +
         (ok(vSet) ? ' ' + Math.round(vSet) : '');
     else if (ap('PITCH HOLD')) pitch = 'PITCH';
-    fma(pitch, 626, 13);
-    if (pitch && !altMode && ok(altSet)) t('ALT ' + fmt(Math.round(altSet / 100), 3), 704, 58, 21, W);
+    fma(pitch, 626, 13, !altMode && ok(altSet) ? 'ALT ' + fmt(Math.round(altSet / 100), 3) : '');
     const lateral = hdgMode
       ? 'HDG' + (ok(hdgSet) ? ' ' + fmt(Math.round(hdgSet) % 360, 3) : '')
       : nav

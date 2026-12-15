@@ -24,6 +24,14 @@ OFFLINE ONLY for the revised importer. The tablet loads H1Routes.js and shares t
 3. For an airway, enter VIA/EXIT in draft LEGS or use the right key beside an entry fix. After a SID the first VIA/EXIT can start at the departure exit. Use DEP/ARR for procedures. Availability depends on simulator data.
 4. In a simulator flight with the autopilot master on and a valid leg, FOLLOW requests GPS and NAV. Verify actual capture and sequencing. A blank GPS waypoint identifier can prevent confirmation.
 
+## Traffic, weather and systems
+
+**OFFLINE ONLY** — The hidden RR17_D5 instrument runs one SDK TrafficInstrument and TCAS II on a separate bus, including with an empty flight plan. All four displays read the same output. In flight, select PPI for TFC or ND for MAP. Hollow and filled diamonds indicate other and proximate aircraft. An amber circle indicates a TA. A red square indicates an RA. The text gives the SDK command, relative height in hundreds of feet, and an arrow for a climb or descent of at least 500 ft/min. Ground mode suppresses traffic. The display sends no commands to the autopilot.
+
+**OFFLINE ONLY** — WXR and MAP retain range rings and WX ON when weather is selected. A wait or fault indication means that a simulator image is still missing. WX ON alone does not confirm precipitation. The PFD and ND use the selected NAV receiver. ENG shows the Delta EPR target when set. Elapsed time covers the current display session. An asterisk marks Delta's oil quantity estimate.
+
+**NOT BUILT** — Delta 4.7.0 supplies no identified SKE formation feed or individual wheel temperatures. The CFG page labels pedal input separately. It is not a temperature reading.
+
 ## Route checks
 
 **OFFLINE ONLY** for all twelve route cases. Both imported and typed entries passed the check for a SID with an airway and STAR, a SID with two airways and a direct segment before a STAR, either procedure alone, an airway alone and ten fixes. The suite uses synthetic facilities and the bundled WTLine flight planner. It checks the complete waypoint sequence and rejects an altered airway interior. A shared boundary fix counts once.

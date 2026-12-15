@@ -1,3 +1,5 @@
+import { drawTraffic } from './Traffic';
+import { trafficReader } from '../shared/TrafficLink';
 import { rrAdjust } from './Controls';
 import type { RouteCache, DisplayRoute } from '../shared/Types';
 import { rrPfd } from './Primary';
@@ -56,6 +58,7 @@ export function registerMfd(device: 1 | 2 | 3 | 4) {
     return { event, sample };
   }
   class RR17MFD extends BaseInstrument {
+    readTraffic = trafficReader();
     rrControl: ReturnType<typeof rrKeys>;
     rrFallback: number | null;
     rrFrame: number;
@@ -270,11 +273,13 @@ export function registerMfd(device: 1 | 2 | 3 | 4) {
             g.fillText(
               this.layers.visible
                 ? video === 'WX'
-                  ? 'WX 90 DEG'
+                  ? 'WX ON   90 DEG'
                   : 'TERR MSL'
                 : video === 'OFF'
                   ? 'RDR OFF'
-                  : video + ' ' + (st === 'LOADING' || st === 'BINDING' ? 'WAIT' : st || 'WAIT'),
+                  : (video === 'WX' ? 'WX ON' : video) +
+                    ' ' +
+                    (st === 'LOADING' || st === 'BINDING' ? 'WAIT' : st || 'WAIT'),
               25,
               mode === 7 ? 735 : 620
             );
@@ -284,6 +289,16 @@ export function registerMfd(device: 1 | 2 | 3 | 4) {
           this.timers.seconds = read('ABSOLUTE TIME', 'seconds');
           rrSystems(g, mode, read, this.timers);
         } else throw Error('MODE');
+        if (mode === 2 || mode === 8) {
+          const frame = this.readTraffic(read, now);
+          if (mode === 8 && frame.status === 'LIVE') {
+            g.font = 'bold 22px Consolas, monospace';
+            g.fillStyle = '#56dfff';
+            g.textAlign = 'right';
+            g.fillText('TA/RA', 750, 730);
+          }
+          drawTraffic(g, mode, read, side, frame);
+        }
         rrAdjust(this, device, read, g);
         this.mode = mode;
         this.error = null;
@@ -295,7 +310,7 @@ export function registerMfd(device: 1 | 2 | 3 | 4) {
         g.fillStyle = '#ffcc45';
         g.font = 'bold 32px monospace';
         g.textAlign = 'center';
-        g.fillText('D3  MFD ' + device + '  DATA UNAVAILABLE', 512, 475);
+        g.fillText('MFD ' + device + '  DATA UNAVAILABLE', 512, 475);
       } finally {
         g.restore();
       }

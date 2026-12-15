@@ -1,0 +1,125 @@
+import type { Side, SimRead } from '../shared/Types';
+import type { TrafficFrame, TrafficTarget } from '../shared/TrafficLink';
+import { rrProject } from './Projection';
+
+const cyan = '#65e7ff',
+  amber = '#ffcc35',
+  red = '#ff4444',
+  black = '#010308';
+
+function symbol(g: CanvasRenderingContext2D, target: TrafficTarget, x: number, y: number) {
+  const level = target.level;
+  const color = level === 3 ? red : level === 2 ? amber : cyan;
+  g.save();
+  g.translate(x, y);
+  g.beginPath();
+  if (level === 3) g.rect(-10, -10, 20, 20);
+  else if (level === 2) g.arc(0, 0, 10, 0, Math.PI * 2);
+  else {
+    g.moveTo(0, -11);
+    g.lineTo(9, 0);
+    g.lineTo(0, 11);
+    g.lineTo(-9, 0);
+    g.closePath();
+  }
+  g.strokeStyle = black;
+  g.lineWidth = 5;
+  g.stroke();
+  g.strokeStyle = color;
+  g.lineWidth = 2.5;
+  g.stroke();
+  g.fillStyle = color;
+  if (level !== 0) g.fill();
+  // The arrow denotes the other aircraft's reported vertical trend, independently of its alert.
+  if (Math.abs(target.verticalSpeed) >= 500) {
+    const up = target.verticalSpeed > 0 ? -1 : 1;
+    g.beginPath();
+    g.moveTo(18, -10 * up);
+    g.lineTo(18, 10 * up);
+    g.lineTo(13, 4 * up);
+    g.moveTo(18, 10 * up);
+    g.lineTo(23, 4 * up);
+    g.strokeStyle = black;
+    g.lineWidth = 5;
+    g.stroke();
+    g.strokeStyle = color;
+    g.lineWidth = 2.5;
+    g.stroke();
+  }
+  const value = Math.round(Math.abs(target.altitude) / 100);
+  const label = (target.altitude < 0 ? '-' : '+') + (value < 10 ? '0' : '') + value;
+  const dy = target.altitude < 0 ? 28 : -25;
+  g.font = 'bold 20px Consolas, monospace';
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  g.fillStyle = 'rgba(0,3,8,0.85)';
+  g.fillRect(-7 * label.length, dy - 11, 14 * label.length, 22);
+  g.fillStyle = color;
+  g.fillText(label, 0, dy);
+  g.restore();
+}
+
+export function commandText(key: string) {
+  return key.replace(/([a-z])([A-Z0-9])/g, '$1 $2').toUpperCase();
+}
+
+export function drawTraffic(
+  g: CanvasRenderingContext2D,
+  mode: number,
+  read: SimRead,
+  side: Side,
+  frame: TrafficFrame
+) {
+  if (mode !== 2 && mode !== 8) return;
+  const map = mode === 2;
+  g.save();
+  g.setLineDash([]);
+  g.textBaseline = 'middle';
+  g.textAlign = 'center';
+  g.font = 'bold 23px Consolas, monospace';
+  const pos = { lat: read('PLANE LATITUDE', 'degrees'), lon: read('PLANE LONGITUDE', 'degrees') };
+  const heading = read('PLANE HEADING DEGREES TRUE', 'degrees');
+  const ground = frame.status === 'GROUND' || !!read('SIM ON GROUND', 'Bool');
+  if (ground || frame.status !== 'LIVE' || ![pos.lat, pos.lon, heading].every(Number.isFinite)) {
+    if (!map || !ground) {
+      g.fillStyle = ground ? cyan : amber;
+      g.fillText(
+        ground ? 'TFC STBY' : frame.status === 'LIVE' ? 'TFC POS' : 'TFC WAIT',
+        map ? 705 : 400,
+        map ? 612 : 472
+      );
+    }
+    g.restore();
+    return;
+  }
+  const range = [5, 10, 20, 40, 80, 160, 320][read('L:RR17_' + side + '_RANGE', 'enum')] || 20;
+  const radius = map ? 476 : 296,
+    cy = map ? 565 : 375;
+  g.save();
+  g.beginPath();
+  if (map) g.rect(15, 90, 770, 541);
+  else g.arc(400, cy, radius + 2, 0, Math.PI * 2);
+  g.clip();
+  // Render the SDK's higher alert levels last, so ordinary traffic cannot obscure them.
+  for (const target of frame.targets.slice().sort((a, b) => a.level - b.level)) {
+    const [u, v] = rrProject(pos, target, heading);
+    if (Math.hypot(u, v) > range) continue;
+    symbol(g, target, 400 + (u * radius) / range, cy + (v * radius) / range);
+  }
+  g.restore();
+  const commands = [frame.primary, frame.secondary].filter(Boolean).map(commandText);
+  if (commands.length) {
+    const y = map ? 115 : 108;
+    g.fillStyle = black;
+    g.fillRect(177, y - 17, 446, commands.length * 32 + 3);
+    g.fillStyle = red;
+    g.font = 'bold 24px Consolas, monospace';
+    commands.forEach((command, i) => g.fillText('RA  ' + command, 400, y + 32 * i, 438));
+  } else if (frame.targets.some((p) => p.level === 2)) {
+    g.fillStyle = black;
+    g.fillRect(310, 96, 180, 34);
+    g.fillStyle = amber;
+    g.fillText('TRAFFIC', 400, 113);
+  }
+  g.restore();
+}
