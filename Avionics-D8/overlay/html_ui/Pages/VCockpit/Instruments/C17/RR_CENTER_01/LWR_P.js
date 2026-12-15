@@ -1,0 +1,1462 @@
+(function(){
+"use strict";
+const head=1,tag="LWR_P";
+function rrProof(r){
+ const airport=q=>q&&q.ident||'',runway=q=>q&&q.number?String(Number(q.number))+(q.designator||''):'';
+ return JSON.stringify([airport(r.departureAirport),airport(r.destinationAirport),runway(r.departureRunway),runway(r.destinationRunway),r.departure||'',r.departureTransition||'',r.arrival||'',r.arrivalTransition||'',r.enroute.map(e=>{const f=e.fixIcao||{};return [f.type,f.region||'',f.airport||'',f.ident,e.via||'']})])
+}
+function rr5Match(a,b){
+ const text=v=>String(v||'').trim().toUpperCase();
+ const id=q=>text(q&&q.ident);
+ const rw=q=>{const n=q&&(q.number||q.runwayNumber);return n?String(Number(n))+text(q.designator):''};
+ if(!a||!b||!Array.isArray(a.enroute)||!Array.isArray(b.enroute))return false;
+ for(const field of ['departureAirport','destinationAirport'])if(!id(a[field])||id(a[field])!==id(b[field]))return false;
+ for(const field of ['departureRunway','destinationRunway'])if(rw(a[field])!==rw(b[field]))return false;
+ for(const field of ['departure','arrival','departureTransition','arrivalTransition'])if(text(a[field])!==text(b[field]))return false;
+ const ids=r=>r.enroute.map(e=>id(e&&e.fixIcao));
+ const left=ids(a),right=ids(b);
+ if(left.some(x=>!x)||right.some(x=>!x))return false;
+ if(left.length>right.length&&left[left.length-1]===text(a.arrivalTransition)&&right[right.length-1]!==left[left.length-1])left.pop();
+ // Some serializers repeat a boundary already specified by the named transition.
+ if(right.length>left.length&&right[0]===text(a.departureTransition)&&left[0]!==right[0])right.shift();
+ if(right.length>left.length&&right[right.length-1]===text(a.arrivalTransition)&&left[left.length-1]!==right[right.length-1])right.pop();
+ return left.length===right.length&&left.every((x,i)=>x===right[i]);
+}
+(function(){'use strict';
+// Position supplied by the bundle.
+// Delta 4.7.0 cockpit profile. Match the installed MCK legends in the A1 screenshot.
+function decodeEvent(e){
+ if(typeof e!=='string')return null;
+ let m=/^RR17_([1-4])_(L[1-6]|R[1-6]|PREVPAGE|NEXTPAGE|IDX|COMM|INDEX)$/.exec(e);
+ if(m)return {head:+m[1],key:m[2]};
+ m=/^RR17_MCP_([12])_(CDI|CRS1|CRS2|FPL|PFP|DATA|NVAD|ARPT|DCLT)$/.exec(e);
+ if(m)return {seat:+m[1],mcp:true,key:m[2]};
+ m=/^B747_8_FMC_([12])_BTN_([A-Z0-9]+(?:_Long)?)$/.exec(e);
+ if(!m)return null;
+ const key=m[2];
+ if(/^(?:[LR][1-6]|PREVPAGE|NEXTPAGE)$/.test(key))return {head:+m[1],key};
+ const mapped={INIT:'INIT',HOLD:'HOLD',DEPARR:'AD',RTE:'FPL',VNAV:'VNAV',FIX:'DIRECT',LEGS:'LEGS',MENU:'IDX',
+  FMCCOMM:'COMM',PROG:'PROG',EXEC:'EXEC',NAVRAD:'NAV',CLR:'CLR',CLR_Long:'CLEAR',DOT:'.',
+  SP:'SPACE',DEL:'DELETE',DIV:'/',PLUSMINUS:'SIGN'}[key];
+ if(!mapped&&!/^[A-Z0-9]$/.test(key))return null;
+ return {seat:+m[1],key:mapped||key};
+}
+if(typeof module!=='undefined'&&module.exports)module.exports=decodeEvent;
+
+// Optional legacy GPS interface for Delta panels that lack a route manager consumer.
+// Only the lower pilot unit can ask for a load. No automatic retries or plan clears.
+function rrPanelGps(host,sdk,resolve,timeout){
+ let registration=null;
+ const verified=new Map();
+ const read=(name,unit='Bool')=>host.SimVar.GetSimVarValue(name,unit);
+ async function ready(){
+  if(typeof host.RegisterViewListener!=='function'||!host.Coherent||typeof host.Coherent.call!=='function')throw Error('GPS API MISSING');
+  try{
+   if(!registration)registration=new Promise(ok=>host.RegisterViewListener('JS_LISTENER_FLIGHTPLAN',()=>ok(true)));
+   await timeout(registration,3500);
+  }catch(_){registration=null;throw Error('GPS API OFFLINE')}
+ }
+ function safe(alive){
+  if(!alive())throw Error('NO POWER');
+  if(read('SIM ON GROUND')!==1||Math.abs(read('GROUND VELOCITY','knots'))>=1||!Number.isFinite(read('GROUND VELOCITY','knots')))throw Error('PARK FIRST');
+  for(const name of ['AUTOPILOT MASTER','AUTOPILOT NAV1 LOCK','AUTOPILOT APPROACH HOLD','GPS IS DIRECTTO FLIGHTPLAN','GPS IS APPROACH ACTIVE'])if(read(name)!==0)throw Error('CHECK NAV MODE');
+ }
+ async function snapshot(){
+  let plan;
+  try{plan=await timeout(host.Coherent.call('GET_FLIGHTPLAN'),2500)}catch(_){throw Error('GPS READ OFFLINE')}
+  if(!plan||!Array.isArray(plan.waypoints)||plan.isDirectTo||plan.isApproachActive||['departureProcIndex','arrivalProcIndex','approachIndex'].some(k=>plan[k]>=0))throw Error('CHECK SIM PLAN');
+  return plan.waypoints;
+ }
+ function matches(list,points){
+  return list.length===points.length&&points.every((f,i)=>{
+   const p=list[i],q=p&&p.lla;
+   return p&&q&&typeof p.icao==='string'&&p.icao.replace(/\s+$/,'')===f.code.replace(/\s+$/,'')&&
+    Number.isFinite(q.lat)&&Number.isFinite(q.long)&&Math.abs(q.lat-f.lat)<.001&&Math.abs(q.long-f.lon)<.001;
+  });
+ }
+ function active(route){
+  const list=verified.get(route);if(!list)return null;
+  const idx=read('GPS FLIGHT PLAN WP INDEX','number'),count=read('GPS FLIGHT PLAN WP COUNT','number');
+  const j=Number.isInteger(idx)&&idx>=1&&idx<list.length&&count===list.length?idx:1;
+  const rec=list[j];
+  return (!count||count===list.length)&&(!idx||idx===j)&&live(list,j)?{icaoStruct:{ident:rec.id},lat:rec.lat,lon:rec.lon}:null
+ }
+ function activeCount(points){return read('GPS FLIGHT PLAN WP COUNT','number')===points.length&&read('GPS FLIGHT PLAN WP INDEX','number')===1}
+ function legIssue(points){
+  const count=read('GPS FLIGHT PLAN WP COUNT','number'),index=read('GPS FLIGHT PLAN WP INDEX','number');
+  if(!Number.isInteger(count)||count!==points.length)return 'GPS COUNT DIFF';
+  if(index!==1)return 'GPS INDEX DIFF';
+  if(!points[1])return 'NO NEXT FIX';
+  if(read('GPS WP NEXT ID','string')!==points[1].id)return 'EXPECT '+points[1].id;
+  return 'CHECK ACTIVE LEG';
+ }
+ function live(points,index=1){
+  const p=points[index],lat=read('GPS WP NEXT LAT','degrees'),lon=read('GPS WP NEXT LON','degrees');
+  return read('GPS IS ACTIVE FLIGHT PLAN')===1&&read('GPS IS ACTIVE WAY POINT')===1&&
+   read('GPS IS DIRECTTO FLIGHTPLAN')===0&&read('GPS IS APPROACH ACTIVE')===0&&
+   read('GPS WP NEXT ID','string')===p.id&&Number.isFinite(lat)&&Number.isFinite(lon)&&Math.abs(p.lat-lat)<.001&&Math.abs(p.lon-lon)<.001;
+ }
+ async function check(route,alive){
+  const points=verified.get(route);
+  if(!points||!alive()||!matches(await snapshot(),points)||!alive()||!active(route))throw Error('SIM PLAN CHANGED');
+  return 'GPS PLAN MATCH';
+ }
+ async function load(route,alive,insert,expanded,reselect){
+  if(read('L:RR17_D1_5_GUIDE','number')===1||read('GPS OVERRIDDEN','Bool'))throw Error('FMS GPS ACTIVE');
+  if(head!==1)throw Error('USE PILOT LOWER');
+  verified.clear();
+  if(!route.enroute||!expanded||expanded.length>50||route.enroute.some(e=>e.isPpos||e.hasLatLon||e.hasPointBearingDistance)||route.enroute.length>50||route.departure||route.arrival||route.approach&&route.approach.type)throw Error('DIRECT FIXES ONLY');
+  safe(alive);await ready();
+  const points=[];
+  for(const icao of [route.departureAirport].concat(expanded,[route.destinationAirport])){
+   const f=await resolve(icao),code=sdk.ICAO.valueToStringV1(icao);
+   if(!code||!code.trim()||points.some(p=>p.code===code))throw Error('CHECK GPS FIX');
+   points.push({lat:f.lat,lon:f.lon,id:icao.ident,code});
+  }
+  const before=await snapshot();safe(alive);
+  const pair=[points[0],points[points.length-1]];
+  const mayInsert=()=>points.length===3&&live(pair)&&read('GPS FLIGHT PLAN WP COUNT','number')===2&&read('GPS FLIGHT PLAN WP INDEX','number')===1;
+  const partial=matches(before,pair)&&mayInsert();
+  const eligible=()=>points.length===3&&live(pair)&&read('GPS FLIGHT PLAN WP INDEX','number')===1&&[2,3].includes(read('GPS FLIGHT PLAN WP COUNT','number'));
+  const existing=matches(before,points)&&eligible();
+  if(reselect&&!existing)throw Error('SIM PLAN CHANGED');
+  if(insert&&!partial)throw Error('SIM PLAN CHANGED');
+  if(partial&&!insert)throw Error('FIX MISSING');
+  if(before.length&&!partial){
+   if(!matches(before,points))throw Error('SIM PLAN IN USE');
+   if(existing){
+    if(!reselect)throw Error('SELECT FIRST FIX');
+    if(!matches(await snapshot(),points)||!eligible())throw Error('SIM PLAN CHANGED');
+    safe(alive);
+    if(await timeout(host.Coherent.call('SET_ACTIVE_WAYPOINT_INDEX',1),3000)===false)throw Error('GPS SELECT REFUSED');
+    for(let pass=0;pass<30;pass++){
+     safe(alive);
+     if(activeCount(points)&&live(points))break;
+     await new Promise(ok=>setTimeout(ok,100))
+    }
+    if(!matches(await snapshot(),points))throw Error('SIM PLAN CHANGED');safe(alive)
+   }
+   if(!live(points)||!activeCount(points))throw Error(legIssue(points));
+   verified.set(route,points);return 'GPS PLAN MATCH';
+  }
+  if(!partial&&(read('GPS IS ACTIVE FLIGHT PLAN')!==0||read('GPS IS ACTIVE WAY POINT')!==0))throw Error('SIM PLAN IN USE');
+  const stage=partial?pair.slice():[];
+  async function apply(name,args,next){
+   if(!matches(await snapshot(),stage))throw Error('SIM PLAN CHANGED');
+   safe(alive);
+   if(partial&&name==='ADD_WAYPOINT'&&!mayInsert())throw Error('SIM PLAN CHANGED');
+   const result=await timeout(host.Coherent.call.apply(host.Coherent,[name].concat(args)),3000);
+   if(result===false)throw Error('GPS WRITE REFUSED');
+   for(let i=0;i<12;i++){
+    if(!alive())throw Error('NO POWER');
+    const state=await snapshot();
+    if(matches(state,next)){stage.splice.apply(stage,[0,stage.length].concat(next));return}
+    if(!matches(state,stage))throw Error('SIM PLAN CHANGED');
+    await new Promise(ok=>setTimeout(ok,100));
+   }
+   throw Error('GPS NOT UPDATED');
+  }
+  try{
+   if(!partial)await apply('SET_ORIGIN',[points[0].code,false],[points[0]]);
+   const dest=points[points.length-1];
+   if(!partial)await apply('SET_DESTINATION',[dest.code,false],[points[0],dest]);
+   for(let i=1;i<points.length-1;i++)await apply('ADD_WAYPOINT',[points[i].code,i,points.length===3&&i===1],points.slice(0,i+1).concat([dest]));
+   if(!live(points)){await new Promise(ok=>setTimeout(ok,350));safe(alive)}
+   if(!live(points))await apply('SET_ACTIVE_WAYPOINT_INDEX',[1],points);
+   for(let i=0;i<16;i++){
+    safe(alive);
+    if(activeCount(points)&&live(points)&&matches(await snapshot(),points)&&alive()&&activeCount(points)&&live(points)){verified.set(route,points);return 'GPS PLAN MATCH'}
+    await new Promise(ok=>setTimeout(ok,125));
+   }
+   throw Error(legIssue(points));
+  }catch(e){
+   if(['SIM PLAN CHANGED','GPS WRITE REFUSED','NO POWER','CHECK NAV MODE','PARK FIRST','GPS READ OFFLINE'].includes(e.message))throw e;
+   if(stage.length===points.length)throw Error(legIssue(points));
+   if(stage.length===2&&points.length===3)throw Error('CHECK FIX '+points[1].id);
+   throw Error('CHECK SIM PLAN');
+  }
+ }
+ return {load,check,active,has:r=>verified.has(r)};
+}
+// MSFS-only boundary. No files, external requests, COM transmit, ATC filing or EFB writes.
+const timeout=(p,ms)=>new Promise((ok,fail)=>{
+ const id=setTimeout(()=>fail(Error('NO READBACK')),ms);
+ Promise.resolve(p).then(x=>{clearTimeout(id);ok(x)},e=>{clearTimeout(id);fail(e)});
+});
+function createIO(sim){
+ const read=(n,u='number')=>{try{
+  const value=sim.GetSimVarValue(n,u),v=typeof value==='boolean'?+value:value;return u==='string'?(typeof v==='string'?v.trim().toUpperCase():''):Number.isFinite(v)?v:null;
+ }catch(_){return u==='string'?'':null}};
+ const yes=n=>read(n,'Bool')===1;
+ const put=(n,u,v)=>timeout(sim.SetSimVarValue(n,u,v),1800);
+ function powered(i){
+  const loc=['LWR_P','LWR_CP','UPR_P','UPR_CP'][i-1];
+  return !!loc&&yes('CIRCUIT ON:'+(69+i))&&yes('L:C17_Cpit_Pacs')&&read('L:C17_DU_'+loc+'_BRT','enum')>0;
+ }
+ function radio(n){
+  if(![1,2].includes(n)||!yes('CIRCUIT ON:'+(n===1?52:54))||read('COM STATUS:'+n,'Enum')!==0)return null;
+  const active=read('COM ACTIVE FREQUENCY:'+n,'Hz'),stby=read('COM STANDBY FREQUENCY:'+n,'Hz'),spacing=read('COM SPACING MODE:'+n,'Enum');
+  if(![active,stby].every(x=>x>=118000000&&x<=136990000))return null;
+  return {active:Math.round(active),stby:Math.round(stby),spacing};
+ }
+ async function command(head,n,swap,entry){
+  const before=radio(n);
+  if(!powered(head)||!before)throw Error('COM UNAVAILABLE');
+  let want=before.active;
+  if(!swap){
+   if(!/^\d{3}\.?\d{3}$/.test(entry))throw Error('ENTER XXX.XXX');
+   const ch=Number(entry.replace('.',''));
+   if(ch<118000||ch>136990||![0,5,10,15].includes(ch%25))throw Error('BAD CHANNEL');
+   if(ch%25!==0&&before.spacing!==1)throw Error('CHECK SPACING');
+   want=ch*1000;
+  }
+  if(before.stby===want)return 'NO CHANGE';
+  const event=swap?(n===1?'COM_STBY_RADIO_SWAP':'COM2_RADIO_SWAP'):(n===1?'COM_STBY_RADIO_SET_HZ':'COM2_STBY_RADIO_SET_HZ');
+  await put('K:'+event,swap?'number':'Hz',swap?0:want);
+  for(let i=0;i<18;i++){
+   if(!powered(head))throw Error('NO POWER');
+   const after=radio(n);
+   if(after&&after.stby===want&&after.active===(swap?before.stby:before.active))return 'COM '+n+' CONFIRMED';
+   await new Promise(r=>setTimeout(r,55));
+  }
+  throw Error('COM UNCONFIRMED');
+ }
+ return {read,yes,put,powered,radio,command};
+}
+// Optional resources never block instrument registration. All URLs are local MSFS assets.
+function rr17Include(host,path){
+ const d=host.document;if(!d||!d.createElement)return Promise.reject(Error('SDK UNAVAILABLE'));
+ const cache=host.rr17Pending||(host.rr17Pending={});
+ if(cache[path])return cache[path];
+ const task=new Promise((ok,fail)=>{
+  const s=d.createElement('script');
+  let done=false;
+  const finish=loaded=>{if(done)return;done=true;clearTimeout(timer);s.onerror=s.onload=null;loaded?ok():fail(Error('RESOURCE OFFLINE'))};
+  const timer=setTimeout(()=>finish(false),8000);
+  s.onload=()=>finish(true);s.onerror=()=>finish(false);s.async=true;s.src=path;
+  (d.head||d.body).appendChild(s);
+ });
+ cache[path]=task;task.catch(()=>{delete cache[path]});return task;
+}
+function navService(host){
+ let sdk=host.rr17sdk||host.msfssdk2024||host.msfsSdk||host.msfssdk||host.MSFS_SDK||host;
+ let loader=null,manager=null,init=null;
+ const id=i=>i&&i.ident||'';
+ const same=(a,b)=>!!a&&!!b&&!!a.type&&!!a.ident&&(sdk.ICAO&&typeof sdk.ICAO.valueEquals==='function'?sdk.ICAO.valueEquals(a,b):a.type===b.type&&a.ident===b.ident&&a.airport===b.airport&&(a.type==='A'||a.region===b.region));
+ let gps=rrPanelGps(host,sdk,facility,timeout);const first=new Map(),expanded=new Map();let online=false,routeInit=null;
+ async function requestSDK(){
+  if(sdk.FacilityLoader&&sdk.FlightPlanRouteManager)return;
+  if(!host.document)throw Error('SDK UNAVAILABLE');
+  if(!host.rr17sdk){
+   if(!host.Avionics)try{await rr17Include(host,'/JS/Avionics.js')}catch(_){}
+   await rr17Include(host,'/Pages/VCockpit/Instruments/C17/RR_CENTER_01/C2SDK.js');
+  }
+  if(!host.rr17sdk)throw Error(host.rr17sdkError||'SDK UNAVAILABLE');
+  sdk=host.rr17sdk;gps=rrPanelGps(host,sdk,facility,timeout);
+ }
+ async function ready(){
+  await requestSDK();
+  if(!sdk.FacilityLoader||!sdk.EventBus||!sdk.FacilityRepository||!sdk.ICAO||!sdk.FacilitySearchType)throw Error(host.rr17sdkError||'SDK UNAVAILABLE');
+  if(!init)init=(async()=>{if(!loader){const bus=new sdk.EventBus();loader=new sdk.FacilityLoader(sdk.FacilityRepository.getRepository(bus))}await timeout(loader.awaitInitialization(),10000)})();
+  try{await init;online=true}catch(e){init=null;online=false;throw Error('FACILITY OFFLINE')}
+ }
+ async function routeReady(){
+  await requestSDK();
+  if(!sdk.FlightPlanRouteManager)throw Error(host.rr17sdkError||'NO ROUTE API');
+  try{if(!routeInit)routeInit=sdk.FlightPlanRouteManager.getManager();manager=await timeout(routeInit,9000)}catch(e){routeInit=null;throw Error('ROUTE API OFFLINE')}
+ }
+ async function facility(icao){
+  const t=sdk.ICAO.getFacilityTypeFromValue(icao);
+  let v;try{v=await timeout(loader.getFacility(t,icao),4000)}catch(_){throw Error(id(icao)+' NOT LOADED')}
+  if(!v||!v.icaoStruct)throw Error(id(icao)+' NO RECORD');if(!same(v.icaoStruct,icao))throw Error(id(icao)+' ICAO DIFF');if(!Number.isFinite(v.lat)||!Number.isFinite(v.lon)||Math.abs(v.lat)>90||Math.abs(v.lon)>180)throw Error(id(icao)+' NO POSITION');
+  return v;
+ }
+ async function lookup(text,airport,hint){
+  await ready();
+  const kinds=sdk.FacilitySearchType;
+  const search=k=>timeout(loader.searchByIdentWithIcaoStructs(k,text,256),4000);
+  let raw=await search(airport?kinds.Airport:kinds.All);
+  if(!airport&&(raw.length>=256||!raw.some(i=>id(i)===text&&'WVNA'.includes(i.type)))){
+   const groups=await Promise.all([kinds.Airport,kinds.Intersection,kinds.Vor,kinds.Ndb].map(search));
+   if(groups.some(g=>g.length>=256))throw Error('TOO MANY MATCHES');
+   raw=[].concat(...groups)
+  }else if(raw.length>=256)throw Error('TOO MANY MATCHES');
+  const matches=raw.filter(i=>id(i)===text&&(airport?i.type==='A':['W','V','N','A'].includes(i.type)));
+  const unique=matches.filter((a,i)=>matches.findIndex(b=>same(a,b))===i);
+  if(!airport&&hint&&hint.choices){
+   
+   if(!unique.length)throw Error(text+' NOT FOUND');
+   return unique
+  }
+  if(!airport&&hint&&hint.selected){
+   const exact=unique.filter(q=>same(q,hint.selected));
+   if(exact.length!==1)throw Error(text+' ICAO DIFF');
+   const f=await facility(exact[0]);
+   if(f.icaoStruct.type!==hint.type||Math.abs(f.lat-hint.lat)>.0001||Math.abs(f.lon-hint.lon)>.0001)throw Error(text+' POS DIFF');
+   return f
+  }
+  if(!airport&&hint&&unique.length){
+   
+   const options=unique.filter(q=>(!hint.type||q.type===hint.type)&&(!hint.boundaries||hint.boundaries.every(set=>set.some(end=>same(end,q)))));
+   if(!options.length&&hint.boundaries&&hint.boundaries.length)throw Error(text+' TRANS DIFF');
+   const found=(await Promise.all(options.map(q=>facility(q)))).filter(f=>{
+    const dy=f.lat-hint.lat,dx=((f.lon-hint.lon+540)%360-180)*Math.cos(hint.lat*Math.PI/180);return dx*dx+dy*dy<=.0004
+   });
+   if(found.length>1){
+    const exact=found.filter(f=>Math.abs(f.lat-hint.lat)<.0001&&Math.abs(f.lon-hint.lon)<.0001);
+    if(exact.length===1)return exact[0]
+   }
+   if(found.length!==1)throw Error(text+(found.length?' AMBIGUOUS':' POS DIFF'));return found[0]
+  }
+  if(unique.length!==1)throw Error(text+(unique.length?' AMBIGUOUS':' NOT FOUND'));
+  return facility(unique[0]);
+ }
+ async function airwayPoints(entry,via){
+  if(!entry||!via)throw Error('AIRWAY GAP');
+  await ready();
+  const f=await timeout(loader.getFacility(sdk.FacilityType.Intersection,entry),4000);
+  const route=(f.routes||[]).filter(r=>r.name===via);
+  if(route.length!==1)throw Error('AIRWAY GAP');
+  const aw=await timeout(loader.getAirway(via,route[0].type,entry),4000);
+  if(!aw||aw.name!==via||!Array.isArray(aw.waypoints))throw Error('AIRWAY GAP');
+  return aw.waypoints;
+ }
+ async function airway(entry,exit,via){
+  if(!exit)throw Error('AIRWAY GAP');
+  const points=(await airwayPoints(entry,via)).map(w=>w.icaoStruct);
+  const uniqueIndex=i=>points.filter(p=>same(i,p)).length===1?points.findIndex(p=>same(i,p)):-1;
+  const a=uniqueIndex(entry),b=uniqueIndex(exit);
+  if(a<0||b<0||a===b)throw Error('AIRWAY GAP');
+  const leg=a<b?points.slice(a+1,b+1):points.slice(b,a).reverse();
+  if(!leg.length||leg.length>100||leg.some(x=>!id(x)))throw Error('AIRWAY GAP');
+  return leg;
+ }
+ async function current(){
+  await ready();
+  await routeReady();const route=await timeout(manager.getEfbRoute(),4000);
+  if(!route||!Array.isArray(route.enroute))throw Error('NO EFB ROUTE');
+  const rows=[];
+  const add=async(i,via)=>{
+   try{if(!id(i))throw Error();await facility(i);rows.push([id(i),via])}
+   catch(_){rows.push([id(i)||'UNKNOWN','GAP'])}
+  };
+  if(id(route.departureAirport))await add(route.departureAirport,'ORIGIN');
+  if(route.departure||route.departureRunwayTransition)rows.push(['DEPARTURE','GAP']);
+  let prev=null;
+  for(const e of route.enroute.slice(0,100)){
+   if(!e||e.isPpos||e.hasLatLon||e.hasPointBearingDistance||!id(e.fixIcao)){rows.push(['UNSUPPORTED','GAP']);prev=null;continue}
+   if(e.via){
+    try{for(const q of await airway(prev,e.fixIcao,e.via))await add(q,e.via)}
+    catch(_){rows.push([String(e.via).slice(0,6)+' '+id(e.fixIcao),'GAP'])}
+   }else await add(e.fixIcao,'');
+   prev=e.fixIcao;
+  }
+  if(route.enroute.length>100)rows.push(['TRUNCATED','GAP']);
+  if(route.arrival||route.approach&&route.approach.type)rows.push(['ARR / APP','GAP']);
+  if(id(route.destinationAirport))await add(route.destinationAirport,'DEST');
+  if(!rows.length)throw Error('NO EFB ROUTE');
+  const type=i=>i&&i.type;
+  const procedure=route.departure||route.arrival||route.departureRunwayTransition||route.arrivalRunwayTransition||route.departureTransition||route.arrivalTransition||route.approachTransition||type(route.approach)||type(route.departureVfrPattern)||type(route.approachVfrPattern);
+  const runway=i=>i&&(i.number||i.runwayNumber);
+  const parts=route.enroute;
+  if(!procedure&&!runway(route.departureRunway)&&!runway(route.destinationRunway)&&type(route.departureAirport)==='A'&&type(route.destinationAirport)==='A'&&parts.length<=40&&!rows.some(row=>row[1]==='GAP')&&parts.every(q=>q&&!q.altitude&&!q.isPpos&&!q.hasLatLon&&!q.hasPointBearingDistance&&['N','V','W'].includes(type(q.fixIcao)))){
+   const candidate={from:id(route.departureAirport),to:id(route.destinationAirport),legs:[]};
+   for(const q of parts){const f=await facility(q.fixIcao);candidate.legs.push({id:id(q.fixIcao),via:q.via||'',hint:{lat:f.lat,lon:f.lon,type:q.fixIcao.type}})}
+   Object.defineProperty(rows,'rrImport',{value:{candidate,signature:JSON.stringify(route)}})
+  }
+  return rows;
+ }
+ async function prepare(draft){
+  if(!draft.from||!draft.to||draft.from===draft.to)throw Error('CHECK ENDPOINTS');
+  await ready();
+  const utils=sdk.FlightPlanRouteUtils;
+  if(!utils||!utils.emptyRoute||!utils.emptyEnrouteLeg)throw Error('NO ROUTE API');
+  const r=utils.emptyRoute();
+  r.departureAirport=(await lookup(draft.from,true)).icaoStruct;
+  r.destinationAirport=(await lookup(draft.to,true)).icaoStruct;
+  const full=[];let prev=null;
+  const distance=(a,b)=>{const rad=Math.PI/180;
+   const x=Math.sin((a.lat-b.lat)*rad/2)**2+Math.cos(a.lat*rad)*Math.cos(b.lat*rad)*Math.sin((a.lon-b.lon)*rad/2)**2;
+   return 6880.13*Math.asin(Math.sqrt(Math.max(0,Math.min(1,x))))
+  };
+  const startA=await facility(r.departureAirport),endA=await facility(r.destinationAirport),direct=distance(startA,endA);
+  for(const leg of draft.legs){
+   const q=utils.emptyEnrouteLeg();
+   const resolved=await lookup(leg.id,false,leg.hint);
+   const detour=distance(startA,resolved)+distance(resolved,endA);
+   if(!Number.isFinite(detour)||detour>Math.max(3*direct,direct+650))throw Error(leg.id+' FAR CHECK ID');
+   q.fixIcao=resolved.icaoStruct;
+   if(leg.via){for(const point of await airway(prev,q.fixIcao,leg.via))full.push(point);q.via=leg.via}else full.push(q.fixIcao);
+   r.enroute.push(q);prev=q.fixIcao;
+  }
+  expanded.clear();expanded.set(r,full);first.clear();first.set(r,await facility(r.enroute.length?r.enroute[0].fixIcao:r.destinationAirport));return r;
+ }
+ async function rrProcedure(t){
+ const spec=t.proc,log=t.plan.legs;if(!t.only||!spec)throw Error('NO PROCEDURE');
+ await ready();
+ const a=await lookup(t.plan.from,true),b=await lookup(t.plan.to,true);
+ const near=(x,y)=>!!x&&!!y&&Math.abs(x.lat-y.lat)<.05&&Math.abs(x.lon-y.lon)<.05;
+ if(!near(a,log[0])||!near(b,log[log.length-1]))throw Error('AIRPORT DIFF');
+ const f=[];
+ for(let j=0;j<spec.fixes.length;j++){
+  const name=spec.fixes[j],hits=log.map((l,i)=>l.id===name?i:-1).filter(i=>i>=0);
+  if(hits.length!==1||j&&(hits[0]!==f[j-1].index+1||log[hits[0]].via!=='DCT'))throw Error(name+' LOG GAP');
+  const pos=log[hits[0]];
+  if(!Number.isFinite(pos.lat)||!Number.isFinite(pos.lon))throw Error(name+' POS DIFF');
+  const boundaries=[];
+  for(const [enabled,options,label,dep] of [[j===0,a.departures,spec.sid,true],[j===spec.fixes.length-1,b.arrivals,spec.star,false]]){
+   if(!enabled||!label)continue;
+   const selected=(options||[]).filter(o=>o.name===label);
+   if(selected.length!==1)throw Error(label+' NOT FOUND');
+   const proc=selected[0],trans=proc.enRouteTransitions||[];
+   const ends=(trans.length?trans.filter(x=>x.name).map(x=>x.legs):[proc.commonLegs]).map(legs=>legs&&legs[dep?legs.length-1:0]).map(l=>l&&l.fixIcaoStruct).filter(q=>q&&id(q)===name);
+   if(!ends.length)throw Error(label+' TRANS DIFF');
+   boundaries.push(ends)
+  }
+  const loc=await lookup(name,false,{lat:pos.lat,lon:pos.lon,boundaries});if(!near(loc,log[hits[0]]))throw Error(name+' POS DIFF');
+  f.push({icao:loc.icaoStruct,index:hits[0]});
+ }
+ function match(airport,label,departure,runway,point){
+  const options=(departure?airport.departures:airport.arrivals)||[];
+  const list=options.filter(x=>x.name===label);if(list.length!==1)throw Error(label+' NOT FOUND');
+  const proc=list[0],runways=proc.runwayTransitions||[];
+  if(runways.length){
+   if(!runway)throw Error(label+' NEED RWY');
+   const hit=runways.filter(x=>sdk.RunwayUtils.getRunwayNameString(x.runwayNumber,x.runwayDesignation)===runway);
+   if(hit.length!==1)throw Error(label+' RWY DIFF');
+  }else if(runway){
+   const found=(airport.runways||[]).some((rw,i)=>sdk.RunwayUtils.getOneWayRunways(rw,i).some(end=>end.designation===runway));
+   if(!found)throw Error(label+' RWY DIFF');
+  }
+  const endsAt=legs=>{const leg=legs&&legs[departure?legs.length-1:0];return leg&&same(leg.fixIcaoStruct,point)};
+  const transitions=proc.enRouteTransitions||[],matched=transitions.filter(x=>x.name&&endsAt(x.legs));
+  if(matched.length===1)return matched[0].name;
+  if(!transitions.length&&endsAt(proc.commonLegs))return '';
+  throw Error(label+' TRANS DIFF');
+ }
+ const utils=sdk.FlightPlanRouteUtils,route=utils.emptyRoute();
+ route.departureAirport=a.icaoStruct;route.destinationAirport=b.icaoStruct;
+ route.departure=spec.sid;route.arrival=spec.star;
+ route.departureTransition=spec.sid?match(a,spec.sid,true,spec.dep,f[0].icao):'';
+ route.arrivalTransition=spec.star?match(b,spec.star,false,spec.arr,f[f.length-1].icao):'';
+ for(const pair of [[route.departureRunway,spec.dep],[route.destinationRunway,spec.arr]]){
+  if(pair[1]){pair[0].number=pair[1].slice(0,2);pair[0].designator=pair[1].slice(2)}
+ }
+ // Retain the explicit DCT to the arrival entry so WTLine can merge its duplicate IF.
+ for(const q of f.slice(spec.sid?1:0)){const leg=utils.emptyEnrouteLeg();leg.fixIcao=q.icao;route.enroute.push(leg)}
+ return route;
+}
+ const matches=rr5Match;
+ async function execute(route,stillPowered,send=true){
+  await routeReady();
+  if(!manager.avionicsRouteRequestResponse||!manager.avionicsRouteRequestResponse.on||
+     !manager.sendRouteToAvionics||!manager.requestAvionicsRoute)throw Error('NO READBACK API');
+  if(!stillPowered())throw Error('NO POWER');
+  const expected=JSON.parse(JSON.stringify(route));
+  const input={read:(n,u)=>host.SimVar.GetSimVarValue(n,u)};
+  const before=readFms(input,null),proof=rrProof(expected);
+  if(send)await timeout(manager.sendRouteToAvionics(route),3000);
+  if(!stillPowered())throw Error('NOT CONFIRMED');
+  let sub;
+  try{
+   const response=new Promise((ok,fail)=>{
+    let requestId,early=[];
+    sub=manager.avionicsRouteRequestResponse.on((_,data)=>{
+     if(!data)return;
+     if(requestId===undefined){early.push(data);return}
+     if(data.requestId===requestId)ok(data.route);
+    });
+    Promise.resolve(manager.requestAvionicsRoute()).then(n=>{
+     if(!Number.isInteger(n)){fail(Error('BAD REQUEST ID'));return}
+     requestId=n;
+     for(const d of early)if(d.requestId===n)ok(d.route);
+     early=[];
+    },fail);
+   });
+   let reply=null;response.then(r=>{reply=r},()=>{});
+   const start=Date.now();let cached=before;
+   while(Date.now()-start<20000){
+    if(!stillPowered())throw Error('NO POWER');
+    cached=readFms(input,cached);
+    if(cached&&(!before||cached.serial>before.serial)&&!cached.mod){
+     if(cached.proof!==proof)throw Error('FMS ROUTE DIFF');
+     return 'AVIONICS MATCH'
+    }
+    await new Promise(ok=>setTimeout(ok,120))
+   }
+   throw Error(reply&&!matches(expected,reply)?'FMS ROUTE DIFF':'NO FMS COMMIT');
+  }finally{if(sub)sub.destroy()}
+ }
+ return {ready,airwayPoints,rrProcedure,lookup,current,airway,facility,prepare,execute,matches,routesAvailable:()=>!!sdk.FlightPlanRouteManager||!!host.document&&!host.rr17sdkError,status:()=>online?"READY":sdk.FacilityLoader?"LOADED":"MISSING",first:r=>first.get(r),gpsActive:r=>gps.active(r),loadGps:(r,alive,insert,reselect)=>gps.load(r,alive,insert,expanded.get(r),reselect),check:(r,alive)=>gps.has(r)?gps.check(r,alive):execute(r,alive,false)};
+}
+if(typeof module!=='undefined'&&module.exports)module.exports={createIO,navService};
+
+// Shared tablet and CDU draft contract. No raw OFP, credentials or account IDs in storage.
+// Shared optional schema for SimBrief point previews. Never handed to the flight planner.
+// Narrow MSFS route-manager path. Preserve named procedures. Never send a
+// preview point list to the GPS writer. No implicit guidance or approach.
+function rrProcSpec(raw,from,to,dep,arr){
+ if(typeof raw!=='string'||raw.length>250)return null;
+ const w=raw.trim().toUpperCase().split(/\s+/);
+ if(w[0]===from)w.shift();if(w[w.length-1]===to)w.pop();
+ const name=/^[A-Z][A-Z0-9]{1,6}[0-9][A-Z]?$/;
+ const sid=w.length>1&&name.test(w[0])&&w[1]!=='DCT'?w.shift():'';
+ const star=w.length>1&&name.test(w[w.length-1])&&w[w.length-2]!=='DCT'?w.pop():'';
+ if(w[0]==='DCT')w.shift();if(w[w.length-1]==='DCT')w.pop();
+ if(w.length<1||w.length>15||w.length%2!==1)return null;
+ const fixes=[];
+ for(let i=0;i<w.length;i++){
+  if(i%2){if(w[i]!=='DCT')return null}
+  else if(/^[A-Z0-9]{2,7}$/.test(w[i])&&w[i]!=='DCT'&&fixes.indexOf(w[i])<0)fixes.push(w[i]);
+  else return null;
+ }
+ function rwy(s){const v=String(s||'').toUpperCase().replace(/^RWY?/,'');return /^(0?[1-9]|[12][0-9]|3[0-6])[LCR]?$/.test(v)?v.replace(/^([1-9])([LCR]?)$/,'0$1$2'):''}
+ if(dep&&!rwy(dep)||arr&&!rwy(arr))return null;
+ return {sid,star,fixes,dep:rwy(dep),arr:rwy(arr)};
+}
+function rrTransferProc(o){
+ const x=o.proc;if(!x||!Array.isArray(x.fixes))return null;
+ const p=rrProcSpec([x.sid,x.fixes.join(' DCT '),x.star].join(' '),'','',x.dep,x.arr);
+ return p&&['sid','star','dep','arr'].every(k=>x[k]===p[k])&&JSON.stringify(x.fixes)===JSON.stringify(p.fixes)?p:null;
+}
+function rrOnly(data){
+ const bad=()=>{throw Error('CHECK PREVIEW')};
+ if(!data||!(data.schema===2)||!Number.isSafeInteger(data.time)||data.time>Date.now()+5000||Date.now()-data.time>1800000)bad();
+ if(!Array.isArray(data.points)||data.points.length<2||data.points.length>80)bad();
+ const points=data.points.map((p,i)=>{
+  if(!Array.isArray(p)||p.length!==4)bad();
+  const name=p[0],lat=p[1],lon=p[2],direct=p[3];
+  if(typeof name!=='string'||!/^[A-Z0-9]{2,7}$/.test(name)||!Number.isFinite(lat)||!Number.isFinite(lon)||Math.abs(lat)>90||Math.abs(lon)>180||
+     ![0,1].includes(direct)||direct&&(i===0||i===data.points.length-1))bad();
+  return {id:name,lat,lon,via:direct?'DCT':'GAP'};
+ });
+ if(!/^[A-Z][A-Z0-9]{3}$/.test(points[0].id)||!/^[A-Z][A-Z0-9]{3}$/.test(points[points.length-1].id))bad();
+ return {time:data.time,only:true,reason:['APPROACH','CHECK SID STAR','NAVLOG GAP','ROUTE FORMAT','UNSUPPORTED FIX','FIX GAP','CHECK DIRECT','NO NAVLOG','CHECK DEST','ROUTE TOO LONG','EMPTY ROUTE'].includes(data.reason)?data.reason:'CHECK TRANSFER',proc:rrTransferProc(data),plan:{preview:true,from:points[0].id,to:points[points.length-1].id,legs:points}};
+}
+function rrLog(o,d,fixes,raw,from,to){
+ function pos(id,f,direct){
+  const parse=x=>typeof x==='number'?x:typeof x==='string'&&/^-?[0-9]+(?:[.][0-9]+)?$/.test(x)?Number(x):NaN;
+  const lat=parse(f.pos_lat),lon=parse(f.pos_long);
+  if(!Number.isFinite(lat)||!Number.isFinite(lon)||Math.abs(lat)>90||Math.abs(lon)>180)return null;
+  return [id,lat,lon,direct?1:0];
+ }
+ const start=pos(from,o,false),end=pos(to,d,false);
+ if(!start||!end||from===to)return null;
+ const tokens=(' '+raw.trim().replace(/\s+/g,' ')+' '),out=[start];let prev='';
+ for(const f of fixes){
+  if(!f){prev='';continue}
+  const id=String(f.ident||'').toUpperCase(),type=String(f.type||'').toUpperCase();
+  if((id==='TOD'||id==='TOC')&&['LTLG','PSEUDO','MISC','WPT',''].includes(type))continue;
+  if(id===from||id===to||!/^[A-Z0-9]{2,7}$/.test(id)||!['WPT','VOR','NDB','FIX','INT','DME','VOR/DME','VORDME'].includes(type)){prev='';continue}
+  const direct=prev&&String(f.via_airway).toUpperCase()==='DCT'&&tokens.includes(' '+prev+' DCT '+id+' ');
+  const p=pos(id,f,direct);prev='';
+  if(!p)continue;
+  out.push(p);prev=id;
+ }
+ out.push(end);
+ return out.length>2&&out.length<=80?out:null;
+}
+function rrRouteTools(host){
+ const key='RR17.C2.REVIEW.1';
+ const code=(s,re)=>typeof s==='string'&&re.test(s.trim().toUpperCase())?s.trim().toUpperCase():'';
+ const apt=s=>code(s,/^[A-Z][A-Z0-9]{3}$/),fix=s=>code(s,/^[A-Z0-9]{2,7}$/);
+ const bad=m=>{throw Error(m)};
+ function validate(p){
+  if(!p||!apt(p.from)||!apt(p.to)||p.from===p.to||!Array.isArray(p.legs)||p.legs.length>40)bad('CHECK ROUTE');
+  const legs=[];
+  for(let a of p.legs){
+   if(!a||!fix(a.id)||a.via&&!code(a.via,/^[A-Z0-9]{1,7}$/)||!legs.length&&a.via||legs.length&&legs[legs.length-1].id===fix(a.id))bad('CHECK LEGS');
+   const leg={id:fix(a.id),via:a.via||''};
+   if(a.hint!=null){const h=a.hint;
+    if(!Number.isFinite(h.lat)||!Number.isFinite(h.lon)||Math.abs(h.lat)>90||Math.abs(h.lon)>180||!['V','N','W',''].includes(h.type))bad('CHECK FIX DATA');
+    leg.hint={lat:h.lat,lon:h.lon,type:h.type}
+   }legs.push(leg);
+  }
+  if(apt(p.from)===apt(p.to))bad('CHECK ROUTE');
+  return {from:apt(p.from),to:apt(p.to),legs};
+ }
+ function decode(data){
+  const o=data&&data.origin,d=data&&data.destination,g=data&&data.general;
+  if(!o||!d||!g||!apt(o.icao_code)||!apt(d.icao_code)||typeof g.route!=='string')bad('CHECK OFP');
+  const from=apt(o.icao_code),to=apt(d.icao_code),legs=[],warnings=[];
+  const warn=w=>{if(!warnings.includes(w))warnings.push(w)};
+  const raw=g.route.trim().toUpperCase();
+  if(raw.length>1200||/[^A-Z0-9 /.+_-]/.test(raw))bad('CHECK ROUTE');
+  if(!raw)warn('EMPTY ROUTE');
+  if([g.sid,g.star,g.approach,o.sid,d.star,d.approach].some(s=>typeof s==='string'&&s.trim()&&!/^NONE$/i.test(s.trim())))warn('PROCEDURE GAP');
+  let points=data.navlog&&data.navlog.fix;
+  if(!Array.isArray(points)||points.length>500)bad('CHECK NAVLOG');
+  let fromSeen=false,toSeen=false;
+  for(let item of points){
+   if(!item||typeof item.ident!=='string'){warn('FIX GAP');continue}
+   const id=fix(item.ident),type=String(item.type||'').toUpperCase(),via=code(item.via_airway,/^[A-Z0-9]{1,7}$/);
+   const endpoint=item===points[points.length-1]&&id===to&&type==='APT'&&legs.length>0&&via===legs[legs.length-1].id&&legs.every(l=>!l.via);
+   if((String(item.is_sid_star)==='1'&&!endpoint)||/^(SID|STAR|APPROACH|RUNWAY|RWY)$/.test(type))warn('PROCEDURE GAP');
+   if(id===from&&!legs.length&&!fromSeen){fromSeen=true;continue}
+   if(id===to&&!toSeen){toSeen=true;continue}
+   if(toSeen){warn('CHECK DEST');continue}
+   if((id==='TOC'||id==='TOD')&&['ltlg','pseudo','misc','wpt',''].includes(type.toLowerCase()))continue;
+   if(['RWY','RUNWAY','SID','STAR'].includes(type)&&String(item.is_sid_star)==='1'&&raw.split(/\s+/).indexOf(id)<0){warn('PROCEDURE GAP');continue}
+   if(!id||!['WPT','VOR','NDB','FIX','INT','DME','VOR/DME','VORDME'].includes(type)){warn('UNSUPPORTED FIX');continue}
+   if(!via||!Object.prototype.hasOwnProperty.call(item,'via_airway')){warn('ROUTING GAP');continue}
+   if(!legs.length&&via!=='DCT'){warn('AIRWAY GAP');continue}
+   if(legs.length>=40){warn('ROUTE TOO LONG');continue}
+   const leg={id,via:via==='DCT'?'':via};
+   const pos=v=>typeof v==='number'?v:typeof v==='string'&&/^-?[0-9]+(?:[.][0-9]+)?$/.test(v)?Number(v):NaN;
+   const lat=pos(item.pos_lat),lon=pos(item.pos_long);
+   if(Number.isFinite(lat)&&Number.isFinite(lon))leg.hint={lat,lon,type:['VOR','DME','VOR/DME','VORDME'].includes(type)?'V':type==='NDB'?'N':''};
+   legs.push(leg);
+  }
+  // A navlog can include intermediate airway fixes. Require a complete match to
+  // either its expanded or contracted token sequence before allowing transfer.
+  const variants=[[],[]];
+  for(let i=0;i<legs.length;i++){
+   const l=legs[i];
+   if(l.via)variants[0].push(l.via);
+   variants[0].push(l.id);
+   if(l.via&&i&&legs[i-1].via===l.via)variants[1].pop();
+   else if(l.via)variants[1].push(l.via);
+   variants[1].push(l.id);
+  }
+  const tokens=raw.split(/\s+/).filter(x=>x&&x!=='DCT');
+  if(tokens[0]===from)tokens.shift();if(tokens[tokens.length-1]===to)tokens.pop();
+  if(!variants.some(v=>v.join(' ')===tokens.join(' ')))warn('ROUTING GAP');
+  const spec=rrProcSpec(raw,from,to,o.plan_rwy,d.plan_rwy);
+  const hasProc=spec&&(spec.sid||spec.star);
+  const procedureLog=hasProc?rrLog(o,d,points,raw,from,to):null;
+  const indexed=procedureLog&&spec.fixes.map(id=>procedureLog.map(p=>p[0]).indexOf(id));
+  const consistent=indexed&&indexed.every((i,j)=>i>0&&procedureLog.filter(p=>p[0]===spec.fixes[j]).length===1&&(!j||(i===indexed[j-1]+1&&procedureLog[i][3]===1)));
+  if(!legs.length&&raw!=='DCT'&&!consistent)warn('CHECK DIRECT');
+  if(hasProc)warn('PROCEDURE GAP');
+  if(!toSeen&&points.length===0)warn('NO NAVLOG');
+  let plan=null;
+  if(!warnings.length)plan=validate({from,to,legs});
+  const present=v=>v!=null&&v!==false&&v!==0&&(typeof v!=='string'||!!v.trim()&&!/^(NONE|0)$/i.test(v.trim()));
+const approach=present(g.approach)||present(d.approach),gap=warnings.some(w=>!['PROCEDURE GAP','AIRWAY GAP','ROUTING GAP'].includes(w));
+const mismatch=spec&&[[g.sid,o.sid],[g.star,d.star]].some((a,i)=>a.some(v=>present(v)&&String(v).trim().toUpperCase()!==(i?spec.star:spec.sid)));
+const issue=warnings.find(w=>!['PROCEDURE GAP','AIRWAY GAP','ROUTING GAP'].includes(w));
+const reason=approach?'APPROACH':gap?(issue||'NAVLOG GAP'):!spec?'ROUTE FORMAT':mismatch?'CHECK SID STAR':'';
+return {reason,proc:reason?null:spec,log:plan?null:rrLog(o,d,points,raw,from,to),from,to,plan,warnings,route:raw,cycle:code(data.params&&data.params.airac,/^\d{4}$/)||'----'};
+ }
+ async function fetchOFP(user){
+  if(!/^[1-9][0-9]{0,9}$/.test(user))bad('CHECK PILOT ID');
+  let timer;
+  const controller=typeof host.AbortController==='function'?new host.AbortController():null;
+  try{
+   const req=async()=>{
+    const options={method:'GET',credentials:'omit',cache:'no-store',redirect:'error',referrerPolicy:'no-referrer'};
+    if(controller)options.signal=controller.signal;
+    const res=await host.fetch('https://www.simbrief.com/api/xml.fetcher.php?userid='+user+'&json=1&stamp='+Date.now(),options);
+    if(!res.ok)bad(res.status===400||res.status===404?'NO OFP FOUND':'SIMBRIEF OFFLINE');
+    const body=await res.text();if(body.length>6000000)bad('OFP TOO LARGE');
+    return decode(JSON.parse(body));
+   };
+   return await Promise.race([req(),new Promise((_,reject)=>{timer=setTimeout(()=>{if(controller)controller.abort();reject(Error('REQUEST TIMEOUT'))},15000)})]);
+  }catch(e){bad(/^[A-Z ]{1,22}$/.test(e.message)?e.message:'SIMBRIEF OFFLINE')}finally{clearTimeout(timer)}
+ }
+ function read(){
+  if(typeof host.GetStoredData!=='function')bad('NO TABLET LINK');
+  const s=host.GetStoredData(key);if(!s)bad('NO TABLET DRAFT');
+  if(typeof s!=='string'||s.length>9000)bad('CHECK TRANSFER');
+  let obj;try{obj=JSON.parse(s)}catch(e){bad('CHECK TRANSFER')}
+  if(obj&&obj.schema===2)return rrOnly(obj);
+  if(!obj||obj.schema!==1||!Number.isSafeInteger(obj.time)||obj.time>Date.now()+5000||Date.now()-obj.time>30*60000)bad('DRAFT EXPIRED');
+  return {time:obj.time,plan:validate(obj.plan)};
+ }
+ function publish(preview){
+  if(preview&&!preview.plan&&preview.log&&preview.warnings.length){
+ const packet={schema:2,time:Date.now(),points:preview.log,reason:preview.reason,proc:preview.proc||null};const expected=rrOnly(packet);
+ if(typeof host.SetStoredData!=='function')bad('NO TABLET LINK');
+ host.SetStoredData(key,JSON.stringify(packet));if(JSON.stringify(read())!==JSON.stringify(expected))bad('CHECK PREVIEW');return;
+}
+if(!preview||!preview.plan||preview.warnings.length)bad('CHECK ROUTE');
+  if(typeof host.SetStoredData!=='function')bad('NO TABLET LINK');
+  const data={schema:1,time:Date.now(),plan:validate(preview.plan)};
+  host.SetStoredData(key,JSON.stringify(data));
+  if(JSON.stringify(read())!==JSON.stringify({time:data.time,plan:data.plan}))bad('CHECK TRANSFER');
+ }
+ function clear(){
+  if(typeof host.SetStoredData!=='function')bad('NO TABLET LINK');
+  host.SetStoredData(key,'');if(host.GetStoredData(key))bad('CHECK TRANSFER');
+ }
+ return {read,publish,clear,fetchOFP,decode,validate};
+}
+if(typeof module!=='undefined'&&module.exports)module.exports=rrRouteTools;
+// Simulator only. No implicit autopilot command on import, validation or execution.
+// A cockpit key may request a GPS source or NAV hold only for a verified route.
+// The physical Delta LNAV button remains independent.
+async function rrLink(h,command){
+ const {io,nav}=h,verified=h.ack;
+ const guard=()=>{
+  if(!io.powered(head)||!verified||h.ack!==verified||h.page!=='LINK')throw Error('CHECK EXEC');
+  if(!verified.gps)throw Error('USE PILOT GPS');
+  if(verified.draft!==JSON.stringify(h.plan))throw Error('DRAFT CHANGED');
+  if(io.read('AUTOPILOT APPROACH HOLD','Bool')!==0||io.read('GPS IS DIRECTTO FLIGHTPLAN','Bool')!==0)throw Error('CHECK NAV MODE');
+  if(!io.yes('GPS IS ACTIVE FLIGHT PLAN')||!io.yes('GPS IS ACTIVE WAY POINT'))throw Error('NO GPS LEG');
+  const point=verified.gps?nav.gpsActive(verified.route):verified.first;
+  const lat=io.read('GPS WP NEXT LAT','degrees'),lon=io.read('GPS WP NEXT LON','degrees');
+  if(!point||!Number.isFinite(lat)||!Number.isFinite(lon)||!Number.isFinite(point.lat)||!Number.isFinite(point.lon)||
+     io.read('GPS WP NEXT ID','string')!==point.icaoStruct.ident||Math.abs(point.lat-lat)>.001||Math.abs(point.lon-lon)>.001)throw Error('LEG MISMATCH');
+ };
+ guard();await nav.check(verified.route,()=>io.powered(head));guard();
+ const gps=()=>io.read('GPS DRIVES NAV1','Bool'),hold=()=>io.read('AUTOPILOT NAV1 LOCK','Bool');
+ if(command==='SOURCE'){
+  if(gps()===1)return 'GPS SELECTED';
+  if(gps()!==0||hold()!==0||io.read('AUTOPILOT MASTER','Bool')!==0)throw Error('CHECK AP SOURCE');
+  await io.put('K:TOGGLE_GPS_DRIVES_NAV1','number',0);
+ }else if(command==='TRACK'){
+  if(gps()!==1)throw Error('SELECT GPS');
+  if(!io.yes('AUTOPILOT MASTER')&&!io.yes('AUTOPILOT FLIGHT DIRECTOR ACTIVE'))throw Error('CHECK AP OR FD');
+  if(hold()===1)return 'NAV HOLD ON';
+  if(hold()!==0)throw Error('CHECK NAV HOLD');
+  await io.put('K:AP_NAV1_HOLD_ON','number',0);
+ }else throw Error('CHECK REQUEST');
+ for(let i=0;i<18;i++){
+  guard();
+  if(gps()===1&&(command==='SOURCE'||hold()===1))return command==='SOURCE'?'GPS SELECTED':'NAV HOLD ON';
+  await new Promise(resolve=>setTimeout(resolve,60));
+ }
+ throw Error('MODE UNCONFIRMED');
+}
+// Original single-line glyphs. All drawing is in the 1080 by 1004 panel texture.
+// Local X extents on DU glass: +83.48 to -79.08 mm. L1..L6 +51.6 to -59 mm.
+const glyph={
+ A:'M0 7L2.5 0 5 7M1 4.5H4',B:'M0 7V0H3Q5 0 5 1.7T3 3.4H0M3 3.4Q5 3.4 5 5.2T3 7H0',
+ C:'M5 1Q4 0 2.5 0Q0 0 0 3.5T2.5 7Q4 7 5 6',D:'M0 7V0H2Q5 0 5 3.5T2 7Z',
+ E:'M5 0H0V7H5M0 3.5H4',F:'M5 0H0V7M0 3.5H4',G:'M5 1Q4 0 2.5 0Q0 0 0 3.5T2.5 7Q4 7 5 6V3.8H3',
+ H:'M0 0V7M5 0V7M0 3.5H5',I:'M1 0H4M2.5 0V7M1 7H4',J:'M1 0H5V5Q5 7 2.5 7T0 5',
+ K:'M0 0V7M5 0L0 4.5M2 2.7L5 7',L:'M0 0V7H5',M:'M0 7V0L2.5 5 5 0V7',N:'M0 7V0L5 7V0',
+ O:'M2.5 0Q0 0 0 3.5T2.5 7T5 3.5T2.5 0Z',P:'M0 7V0H3Q5 0 5 2T3 4H0',
+ Q:'M2.5 0Q0 0 0 3.5T2.5 7T5 3.5T2.5 0M3 5L5 7',R:'M0 7V0H3Q5 0 5 2T3 4H0M2.5 4L5 7',
+ S:'M5 1Q4 0 2.5 0Q0 0 0 1.7Q0 3 2.5 3.5T5 5.3Q5 7 2.5 7Q1 7 0 6',T:'M0 0H5M2.5 0V7',
+ U:'M0 0V4.8Q0 7 2.5 7T5 4.8V0',V:'M0 0L2.5 7 5 0',W:'M0 0L1 7 2.5 2.5 4 7 5 0',X:'M0 0L5 7M5 0L0 7',
+ Y:'M0 0L2.5 3.5 5 0M2.5 3.5V7',Z:'M0 0H5L0 7H5',
+ 0:'M2.5 0Q0 0 0 3.5T2.5 7T5 3.5T2.5 0ZM.5 5.8L4.5 1.2',1:'M1 1.5L2.5 0V7M1 7H4',
+ 2:'M0 1.6Q.6 0 2.5 0Q5 0 5 1.7Q5 3 3 4.4L0 7H5',3:'M0 .7Q1 0 2.5 0Q5 0 5 1.6T2.5 3.4H2Q5 3.4 5 5.2T2.5 7Q1 7 0 6.3',
+ 4:'M4 7V0L0 4.8H5',5:'M5 0H.6L0 3.4Q1 3 2.5 3Q5 3 5 5T2.5 7Q1 7 0 6.3',
+ 6:'M4.5 0Q0 0 0 4.8Q0 7 2.5 7T5 5T2.5 3Q1 3 0 4',7:'M0 0H5L1.5 7',
+ 8:'M2.5 0Q.2 0 .2 1.7T2.5 3.4T4.8 1.7T2.5 0M2.5 3.4Q0 3.4 0 5.2T2.5 7T5 5.2T2.5 3.4',
+ 9:'M.5 7Q5 7 5 2.2Q5 0 2.5 0T0 2T2.5 4Q4 4 5 3',
+ '<':'M4.5 1.4L.5 3.5 4.5 5.6','>':'M.5 1.4L4.5 3.5 .5 5.6','(':'M3.5 0Q1 3.5 3.5 7',')':'M1.5 0Q4 3.5 1.5 7',
+ '-':'M.5 3.5H4.5','+':'M0 3.5H5M2.5 1V6','/':'M0 7L5 0','.':'M2.5 6.5V7',':':'M2.5 1.8V2M2.5 5V5.2',
+ '?':'M0 1.5Q.4 0 2.5 0Q5 0 5 1.8Q5 3 2.5 4V4.8M2.5 6.7V7','*':'M2.5 1V6M0 2L5 5M0 5L5 2'
+};
+function drawPanel(view){
+ const green='#aaff54',inv='#96f53b',out=['<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="1004" viewBox="0 0 1080 1004"><rect width="1080" height="1004" fill="#010601"/>'];
+ function text(t,x,y,w,h,align,rev){
+  if(!t)return;
+  t=String(t).toUpperCase();
+  const len=t.length*w;
+  x-=align==='right'?len:align==='center'?len/2:0;
+  if(rev)out.push('<rect x="'+(x-2)+'" y="'+(y-h*.70)+'" width="'+(len+4)+'" height="'+h*1.4+'" fill="'+inv+'"/>');
+  out.push('<g fill="none" stroke-linejoin="round" stroke-linecap="round" stroke-width="'+(rev ? .44 : .8)+'" stroke="'+(rev?'#0f470f':green)+'">');
+  for(let i=0;i<t.length;i++){
+   const d=glyph[t[i]];
+   if(d)out.push('<path transform="translate('+(x+(i+.17)*w)+' '+(y-h/2)+') scale('+(w*.131)+' '+(h/7)+')" d="'+d+'"/>');
+  }
+  out.push('</g>');
+ }
+ text(view.title,540,53,41,44,'center');if(view.focus)text('MCK',1048,53,27,30,'right',true);
+ for(let i=0;i<6;i++){
+  const row=view.rows[i]||[],y=[197,333,469,605,741,877][i];
+  for(let j=0;j<2;j++){
+   const t=row[j]||'',align=j?'right':'left',x=j?1050:30;
+   text(row[j+2],x,y-61,30,33,align);
+   text(t,x,y,Math.min(42,494/Math.max(1,t.length)),53,align,!!row[j+4]);
+  }
+ }
+ text('('+(view.message||view.scratch||'').slice(0,18),28,965,40,44,'left');
+ text(')',788,965,40,44,'left');text(view.count||'1/1',1046,965,Math.min(38,195/(view.count||'1/1').length),42,'right');
+ out.push('</svg>');return out.join('');
+}
+if(typeof module!=='undefined'&&module.exports)module.exports=drawPanel;
+
+const side=(head-1)%2+1,seat=side===1?'P':'CP',paired=head>2?head-2:head+2;
+const focusName='L:RR17_'+seat+'_FWD';
+const blankPlan=()=>({from:'',to:'',legs:[]});
+const fmt=(x,d=0)=>Number.isFinite(x)?x.toFixed(d):'---';
+const trim=(x,n=12)=>String(x||'').slice(0,n);
+const mhz=x=>x?(x/1000000).toFixed(3):'---.---';
+// Numeric aircraft-local route channel. Each CDU owns one slot. No database or account data persisted.
+// Publish only complete geometry, then commit the positive serial last.
+function rrPreview(h) {
+ const prefix='L:RR17_D1_'+head+'_';
+ const put=(k,v)=>{
+  const send=(key,x)=>h.io.put(prefix+key,'number',x);
+  if(!['BEAT','SERIAL','COMMIT'].includes(k))return send(k,v);
+  return Promise.all([send(k+'HI',Math.floor(v/1000000)),send(k,v%1000000)])
+ };
+ let nextBeat=0,last='',serial=0,when=0,dirty=false,accepted=false,writing=false,retryAt=0,active=false;
+ const clean=p=>({from:p.from,to:p.to,legs:p.legs.map(l=>({id:l.id,via:l.via||'',hint:l.hint}))});
+ const current=()=>['TABLET','PROC'].includes(h.page)&&h.transfer&&h.transfer.only?h.transfer.plan:clean(h.plan);
+ const pack=s=>{let n=0;if(!/^[A-Z0-9]{1,7}$/.test(s))throw Error('IDENT');
+  for(const ch of s)n=n*37+parseInt(ch,36)+1;return n};
+ function point(f){
+  const i=f.icaoStruct;
+  if(!Number.isFinite(f.lat)||Math.abs(f.lat)>90||!Number.isFinite(f.lon)||Math.abs(f.lon)>180)throw Error('POS');
+  return [pack(i.ident),f.lat,f.lon,Math.max(0,'AWVN'.indexOf(i.type)+1)];
+ }
+ async function resolve(p,valid){
+  if(!p.from||!p.to||p.from===p.to||p.legs.length>40)throw Error('GAP');
+  const list=[point(await h.nav.lookup(p.from,true))];
+  let prev=null;
+  for(const l of p.legs){
+   if(!valid())throw Error('CHANGED');
+   const f=await h.nav.lookup(l.id,false,l.hint);
+   if(l.via){
+    const chain=await h.nav.airway(prev,f.icaoStruct,l.via);
+    if(!chain.length||list.length+chain.length>=160)throw Error('GAP');
+    for(const i of chain){
+     if(!valid())throw Error('CHANGED');
+     list.push(point(await h.nav.facility(i)));
+    }
+   }else list.push(point(f));
+   prev=f.icaoStruct;
+  }
+  list.push(point(await h.nav.lookup(p.to,true)));
+  if(list.length>160)throw Error('LIMIT');
+  return list;
+ }
+ async function publish(id,p,ack){
+  const valid=()=>serial===id&&h.root&&h.power&&JSON.stringify(current())===last;
+  try{
+   let list=[],state=0;
+   if(p.preview){
+    list=p.legs.map((l,i)=>[pack(l.id),l.lat,l.lon,(i===0||i===p.legs.length-1?1:2)+(l.via==='GAP'?10:0)]);state=3;
+   }else if(p.from||p.to||p.legs.length){
+    try{list=await resolve(p,valid);state=ack?2:1}
+    catch(_){state=-1;retryAt=Date.now()+30000}
+   }
+   if(!valid())return;
+   for(let j=0;j<list.length;j+=5){
+    if(!valid())return;
+    const values=[];
+    list.slice(j,j+5).forEach((pt,i)=>pt.forEach((x,k)=>values.push(put('P'+(j+i)+'_'+k,x))));
+    await Promise.all(values);
+   }
+   if(!valid())return;
+   await Promise.all([put('N',list.length),put('STATE',state)]);
+   if(valid())await put('COMMIT',id);
+  }catch(_){retryAt=Date.now()+8000}
+  finally{writing=false}
+ }
+ return function tick(on){
+  const now=Date.now();
+  if(!on){
+   if(active){active=false;serial++;dirty=false;last='';retryAt=0;put('BEAT',0).catch(()=>{})}
+   return;
+  }
+  const p=current(),key=JSON.stringify(p);
+  const ack=!p.preview&&!!h.ack&&h.ack.gps&&h.ack.draft===JSON.stringify(h.plan);
+  if(!p.from&&!p.to&&!p.legs.length){if(active){active=false;serial++;dirty=false;last='';retryAt=0;put('BEAT',0).catch(()=>{})}return}
+  if(!active||key!==last||accepted!==ack){
+   active=true;last=key;accepted=ack;serial=Math.max(now,serial+1);when=now+(ack?0:650);dirty=true;retryAt=0;nextBeat=0;
+   put('SERIAL',serial).catch(()=>{});
+  }
+  if(now>=nextBeat){nextBeat=now+1500;put('BEAT',now).catch(()=>{})}
+  if(!writing&&retryAt&&now>=retryAt){retryAt=0;dirty=true}
+  if(!writing&&dirty&&now>=when){writing=true;dirty=false;publish(serial,p,ack)}
+ };
+}
+function readFms(io,cache){
+ const get=k=>io.read('L:RR17_D1_5_'+k,'number'),stamp=k=>get(k+'HI')*1000000+get(k==='CDU_'?'CDU_LO':k);
+ const id=stamp('SERIAL'),age=Date.now()-stamp('BEAT');
+ const valid=()=>id>0&&get('STATE')===2&&get('CDU_VALID')===2&&stamp('CDU_')===id&&stamp('COMMIT')===id&&stamp('SERIAL')===id;
+ if(age>6000||age< -5000||!valid())return null;
+ if(cache&&cache.serial===id&&(cache.revision||0)===(get('CDU_REV')||0))return cache;
+ const size=get('CDU_SIZE');if(!Number.isInteger(size)||size<10||size>16384)return null;
+ let raw='';
+ for(let i=0;i<size;i+=4){
+  const v=get('CDU_D'+i/4);if(!Number.isInteger(v)||v<0||v>=268435456)return null;
+  raw+=String.fromCharCode(v>>21,(v>>14)&127,(v>>7)&127,v&127)
+ }
+ if(!valid())return null;
+ try{
+  const data=JSON.parse(raw.slice(0,size));
+  if(!data.from||!data.to||!Array.isArray(data.legs))return null;
+  data.serial=id;return data
+ }catch(_){return null}
+}
+class RRDisplay extends BaseInstrument {
+ get templateID(){return 'RR17_'+tag}
+ get isInteractive(){return true}
+ get IsGlassCockpit(){return true}
+ connectedCallback(){super.connectedCallback();this.boot();if(this.recover==null&&typeof setInterval==='function')this.recover=setInterval(()=>this.refresh(),350)}
+ refresh(){const node=this.querySelector('.rr17');if(!node)return;if(!this.root)this.boot();else if(this.root!==node){this.root=node;this.signature='';this.paint()}else if(Date.now()-(this.last||0)>340)this.paint()}
+ Init(){super.Init();this.boot()}
+ disconnectedCallback(){if(this.recover!=null)clearInterval(this.recover);this.recover=null;this.session=(this.session||0)+1;this.root=null;if(super.disconnectedCallback)super.disconnectedCallback()}
+ boot(){
+  if(this.root)return;
+  this.root=this.querySelector('.rr17');if(!this.root)return;
+  this.io=createIO(typeof SimVar==='undefined'?window.SimVar:SimVar);this.nav=navService(window);this.link=rrRouteTools(window);this.ack=null;this.transfer=null;this.navReady=false;this.plan=blankPlan();this.sec=blankPlan();
+  this.page=head===3?'PROG':head===4?'COMM':'IDX';this.start=this.page;
+  this.pageNo=0;this.scratch='';this.msg='';this.busy=false;this.efb=[];this.readyRoute=null;this.session=1;
+  this.power=false;this.paint();
+ }
+ Update(){
+  super.Update();
+  if(!this.root||this.root.isConnected===false)this.refresh();
+  if(!this.root||Date.now()-(this.last||0)<180)return;
+  this.paint();
+ }
+ target(){return this.io.powered(paired)?(this.io.yes(focusName)?side+2:side):head}
+ onInteractionEvent(args){
+  const e=decodeEvent(typeof args==='string'?args:args&&args[0]);
+  if(!e||!this.root||!this.io.powered(head))return;
+  if(e.head&&e.head!==head||e.seat&&e.seat!==side)return;
+  if(e.mcp){if(this.page==='MAP')this.paint();return}
+  if(e.seat&&this.target()!==head)return;
+  if(this.busy)return;
+  return this.press(e.key);
+ }
+ syncFms(){
+  const old=this.shared;this.shared=readFms(this.io,old);
+  if(this.shared!==old){
+   if(this.page==='ALEGS'||this.page==='AFPL')this.pageNo=0;
+  }
+ }
+ async candidates(id,plan,j){
+  const ids=await this.nav.lookup(id,false,{choices:true}),list=[];
+  for(let i=0;i<ids.length;i+=6){
+   const part=await Promise.all(ids.slice(i,i+6).map(q=>this.nav.facility(q).catch(()=>null)));
+   for(const f of part)if(f)list.push(f)
+  }
+  if(!list.length)throw Error(id+' NOT LOADED');
+  if(list.length!==ids.length)throw Error(id+' RETRY SEARCH');
+  if(list.length>1){
+   let ref=j&&plan.legs[j-1]&&plan.legs[j-1].hint;
+   if(!ref&&plan.from)try{ref=await this.nav.lookup(plan.from,true)}catch(_){}
+   if(!ref)ref={lat:this.io.read('PLANE LATITUDE','degrees'),lon:this.io.read('PLANE LONGITUDE','degrees')};
+   if(Number.isFinite(ref.lat)&&Number.isFinite(ref.lon)){
+    const r=Math.PI/180,dist=f=>Math.acos(Math.min(1,Math.max(-1,Math.sin(ref.lat*r)*Math.sin(f.lat*r)+Math.cos(ref.lat*r)*Math.cos(f.lat*r)*Math.cos((ref.lon-f.lon)*r))));
+    list.sort((a,b)=>dist(a)-dist(b))
+   }
+  }
+  return list
+ }
+ primary(k){
+  this.syncFms();this.goto(this.shared&&['FPL','LEGS'].includes(k)?'A'+k:k)
+ }
+ goto(p){this.d6hold=false;this.rrSelect=false;this.rrInsert=false;this.gpsLoad=false;this.page=p;this.pageNo=0;this.readyRoute=null}
+ fail(t){this.msg=t}
+ activePlan(){return this.page==='SEC'||this.page==='SLEGS'?this.sec:this.plan}
+ async run(message,fn,success){
+  const token=this.session;this.busy=true;this.msg=message;this.paint();
+  try{
+   const value=await fn();
+   if(token===this.session&&this.io.powered(head)){this.msg='';success(value)}
+  }catch(e){if(token===this.session)this.msg=e&&/^[A-Z0-9 .]+$/.test(e.message)?trim(e.message,18):'DATA UNAVAILABLE'}
+  finally{if(token===this.session){this.busy=false;this.paint()}}
+ }
+ async d6(op,index,arg){
+  const f=this.shared,io=this.io;if(!f)return this.fail('NO FMS PLAN');
+  const base='L:RR17_D6_'+head+'_',get=k=>io.read(base+k,'number'),put=(k,v)=>io.put(base+k,'number',v);
+  await this.run('FMS REQUEST',async()=>{
+   const when=Date.now(),id=((get('REQ')||0)+1)%999999+1,txt=arg||'';
+   await Promise.all([put('SER',f.serial%1e6),put('SERHI',Math.floor(f.serial/1e6)),put('TIMEHI',Math.floor(when/1e6)),put('TIMELO',when%1e6),put('REV',f.revision||0),put('IDX',index||0),put('OP',op)].concat(Array.from({length:18},(_,i)=>put('C'+i,txt.charCodeAt(i)||0))));
+   await put('REQ',id);
+   while(Date.now()-when<7000){
+    await new Promise(ok=>setTimeout(ok,100));
+    if(get('ACK')===id){
+     if(get('RESULT')!==1)throw Error(Array.from({length:18},(_,i)=>String.fromCharCode(get('E'+i)||32)).join('').trim());
+     return
+    }
+   }
+   throw Error('CHECK FMS STATE')
+  },()=>{this.scratch='';this.syncFms();this.goto(op===14?'LINK':op>=12?'VNAV':op>=6&&op<=8?'LINK':'ALEGS');this.msg=op===14?'NAV HOLD ON':op>=12?(op===12?'CHECK VS MODE':'CHECK AP MODE'):op===4?'EXEC COMPLETE':op===5?'CANCELLED':op>=6&&op<=8?'CHECK GUIDANCE':'REVIEW MOD'})
+ }
+ async press(k){
+  if(!this.io.powered(head)||this.busy)return;
+  const prev=this.msg;this.msg='';
+  const x=this.scratch,p=this.page,plan=this.activePlan(),io=this.io;
+  if(k==='HOLD'&&!this.shared){this.fail('NO FMS PLAN');return this.paint()}
+  if(k==='HOLD'){this.goto('ALEGS');this.msg='COURSE L/R THEN L';this.d6hold=true;return this.paint()}
+  if(this.shared&&this.shared.mod&&k==='EXEC'&&['AFPL','ALEGS','AD'].includes(p))return this.d6(4);
+  if(p==='PROC'&&k==='EXEC'){
+   const route=this.readyRoute,token=this.session;
+   const live=()=>this.session===token&&this.io.powered(head)&&io.read('SIM ON GROUND','Bool')===1&&Number.isFinite(io.read('GROUND VELOCITY','knots'))&&Math.abs(io.read('GROUND VELOCITY','knots'))<1&&['AUTOPILOT MASTER','AUTOPILOT NAV1 LOCK','AUTOPILOT APPROACH HOLD','GPS IS ACTIVE FLIGHT PLAN','GPS IS ACTIVE WAY POINT','GPS IS DIRECTTO FLIGHTPLAN','GPS IS APPROACH ACTIVE'].every(n=>io.read(n,'Bool')===0);
+   if(!route||!this.transfer.proc)this.fail('CHECK PROC FIRST');
+   else if(!live())this.fail('PARK EMPTY GPS');
+   else {this.readyRoute=null;this.ack=null;await this.run('WAIT READBACK',async()=>{
+     if(JSON.stringify((this.rrSource||this.link).read())!==JSON.stringify(this.transfer))throw Error('RELOAD TABLET');
+     let initial=true;return this.nav.execute(route,()=>{if(initial){initial=false;return live()}return this.session===token&&this.io.powered(head)})
+    },m=>{this.goto('AFPL');this.msg=m});if(this.page==='PROC')this.goto('TABLET')}
+  }else if(p==='PROC'&&k==='L6')this.goto('TABLET');
+  else if(k==='EXEC'){
+   // The hardware EXEC key can commit only a previously reviewed draft.
+   if(p!=='REVIEW'||!this.readyRoute)this.fail(/ (AMBIGUOUS|POS DIFF|TRANS DIFF|NOT FOUND|LOG GAP)$/.test(prev)?prev:p==='TABLET'&&this.transfer&&this.transfer.only?(this.transfer.proc?'CHECK PROC FIRST':'GAPS NO EXEC'):'REVIEW RTE FIRST');
+   else if(this.pageNo!==this.pages()-1)this.fail('CHECK ALL PAGES');
+   else {
+    const route=this.readyRoute,token=this.session;this.readyRoute=null;this.ack=null;
+    await this.run('WAIT READBACK',()=>this.gpsLoad?this.nav.loadGps(route,()=>this.session===token&&io.powered(head),this.rrInsert,this.rrSelect):this.nav.execute(route,()=>this.session===token&&io.powered(head)),m=>{this.ack={route,gps:m==='GPS PLAN MATCH',first:this.nav.first(route),draft:JSON.stringify(this.plan)};this.goto(this.ack.gps?'FPL':'AFPL');this.msg=m});
+    if(this.page==='REVIEW'&&this.gpsLoad&&!this.rrSelect&&!this.rrInsert&&this.msg==='SELECT FIRST FIX'&&token===this.session&&io.powered(head)){
+     this.rrSelect=true;this.readyRoute=route;this.msg='EXEC SELECTS LEG';
+    }else if(this.page==='REVIEW'&&this.gpsLoad&&!this.rrInsert&&this.msg==='FIX MISSING'&&token===this.session&&io.powered(head)){
+     this.rrInsert=true;this.readyRoute=route;this.msg='EXEC TO INSERT';
+    }else if(this.page==='REVIEW')this.goto('FPL');
+   }
+  }else if(k==='DELETE'||k==='SIGN'){
+   if(p==='REVIEW'){this.goto('FPL');this.fail('REVIEW CANCELLED')}
+   else if(k==='DELETE')this.scratch='DELETE';
+   else if(x==='DELETE')this.scratch='';
+   else if(x.startsWith('-'))this.scratch=x.slice(1);
+   else if(x.length<18)this.scratch='-'+x;
+   else this.fail('ENTRY TOO LONG');
+  }else if(k==='FOCUS'||(p==='IDX'&&this.pageNo===1&&k==='L6')){
+   if(!io.powered(paired))this.fail('OTHER DU OFF');
+   else {const forward=!io.yes(focusName);await this.run('SELECT MCK',async()=>{
+    await io.put(focusName,'Bool',forward?1:0);
+    if(io.yes(focusName)!==forward)throw Error('MCK UNCONFIRMED');
+   },()=>this.msg=forward?'MCK FWD':'MCK AFT')}
+  }else if(k==='CLR'||k==='CLEAR'){
+   if(k==='CLEAR'||x==='DELETE')this.scratch='';else if(!prev)this.scratch=x.slice(0,-1);
+   if(p==='REVIEW')this.goto('FPL');
+  }else if(k==='IDX'||k==='INDEX')this.goto(k==='IDX'?'IDX':'MSN');
+  else if(['COMM','PROG','DIRECT','FPL','PERF','POS','SEC','TOLD','AD','LEGS','NAV','INIT','VNAV'].includes(k))this.primary(k);
+  else if(k==='NEXTPAGE'||k==='PREVPAGE'){
+   const max=this.pages();if(p==='REVIEW')this.pageNo=Math.min(max-1,Math.max(0,this.pageNo+(k==='NEXTPAGE'?1:-1)));
+   else this.pageNo=(this.pageNo+(k==='NEXTPAGE'?1:max-1))%max;
+  }else if(/^[A-Z0-9.+/-]$/.test(k)||k==='SPACE'){
+   if(p==='REVIEW'){this.goto('FPL');this.fail('REVIEW CANCELLED')}
+   else if(x==='DELETE')this.scratch=k==='SPACE'?'':k;
+   else if(x.length>=18)this.fail('ENTRY TOO LONG');
+   else this.scratch+=k==='SPACE'?' ':k;
+  }else if(/^[LR][1-6]$/.test(k)){
+   const n=k[0]==='L'?1:2;const row=Number(k[1]);
+if(p==='VNAV'&&this.shared&&['L5','R5'].includes(k))return this.d6(k==='L5'?12:13);
+   if(p==='ALEGS'&&this.shared&&row<=5){
+    const idx=this.pageNo*5+row-1;
+    if(!this.shared.legs[idx])return this.fail('SELECT FIX');
+    if(this.shared.mod)return this.fail('EXEC OR CANCEL');
+    if(n===2)return this.d6(3,idx,x);
+    if(this.d6hold)return this.d6(2,idx,x);
+    if(x&&x!=='DCT')return this.fail('USE DCT OR HOLD');
+    return this.d6(1,idx,'')
+   }else if(p==='ALEGS'&&this.shared&&this.shared.mod&&k==='R6')return this.d6(5);
+   else if(p==='AD'&&this.shared&&['L1','R1','R2'].includes(k)){
+    const op={L1:9,R1:10,R2:11}[k],f=this.shared;
+    if(x)return this.d6(op,0,x);
+    await this.run('READ PROCEDURES',async()=>{
+     const apt=await this.nav.lookup(op===9?f.from:f.to,true);
+     const list=op===9?apt.departures:op===10?apt.arrivals:apt.approaches;
+     if(!list||!list.length)throw Error('NO PROCEDURES');
+     return list
+    },list=>{this.procs={op,list,serial:f.serial,revision:f.revision};this.goto('D6LIST')})
+   }else if(p==='D6LIST'){
+    const a=this.procs;
+    if(!a||!this.shared||a.serial!==this.shared.serial||a.revision!==this.shared.revision)return this.fail('PLAN CHANGED');
+    if(row===6){this.goto('AD');return this.paint()}
+    const selected=a.list[this.pageNo*5+row-1];
+    if(!selected)return this.fail('SELECT PROC');
+    const norm=v=>String(v||'').toUpperCase().replace(/[^A-Z0-9]/g,'');
+    const ts=selected.enRouteTransitions||selected.transitions||[];
+    if(!a.proc&&ts.length){
+     a.proc=norm(selected.name);a.list=[{name:'NONE'}].concat(ts);this.pageNo=0;return this.paint()
+    }
+    const text=a.proc?a.proc+(selected.name==='NONE'?'':'/'+norm(selected.name)):norm(selected.name);
+    if(text.length>18||!text||text.endsWith('/'))return this.fail('CHECK PROC NAME');
+    return this.d6(a.op,0,text)
+   }
+   else if((p==='AFPL'&&k==='R6'||p==='LINK'&&k==='R1')&&this.shared)return this.d6(14);
+   else if(p==='AFPL'&&k==='L5')this.goto('LINK');
+   else if(p==='LINK'&&this.shared&&['L3','L4','L5'].includes(k))return this.d6({L3:6,L4:7,L5:8}[k]);
+   else if(p==='LINK'&&this.shared&&['R3','R4'].includes(k)){
+    const q=t=>io.read('L:RR17_D1_5_'+t,'number');
+    if(!q('GUIDE')||!q('TRACK')||q('SUSP')||!io.yes('GPS OVERRIDDEN')||!io.yes('GPS IS ACTIVE WAY POINT')||io.yes('AUTOPILOT APPROACH HOLD'))this.fail('CHECK FMS GPS');
+    else if(k==='R3'&&!io.yes('GPS DRIVES NAV1')){
+     if(io.yes('AUTOPILOT NAV1 LOCK'))this.fail('DISENGAGE NAV');else await io.put('K:TOGGLE_GPS_DRIVES_NAV1','number',0)
+    }else if(k==='R4'){
+     if(!io.yes('GPS DRIVES NAV1')||(!io.yes('AUTOPILOT MASTER')&&!io.yes('AUTOPILOT FLIGHT DIRECTOR ACTIVE')))this.fail('CHECK AP OR FD');
+     else await io.put('K:AP_NAV1_HOLD_ON','number',0)
+    }
+   }
+   else if(p==='AFPL'&&k==='L3')this.goto('ALEGS');
+   else if(p==='AFPL'&&k==='R5')this.goto('FPL');
+   else if(p==='FPL'&&k==='R4'&&this.shared)this.goto('AFPL');
+   else if(p==='ALEGS'&&k==='L6')this.goto('AFPL');
+   else if((p==='AFPL'||p==='ALEGS')&&(k==='R6'||k==='L6'))this.goto('IDX');
+   else if(p==='ALEGS'||p==='AFPL'&&!['L2','R2','R3'].includes(k))this.fail('USE DRAFT');
+   else if(p==='AFPL'&&k==='R3')await this.loadRoute();
+   else if(p==='FIXLIST'){
+    const q=this.pick,leg=q.plan.legs[q.j],f=q.list[this.pageNo*5+row-1];
+    if(row===6){this.goto(q.page);this.pageNo=q.o}
+    else if(!f)this.fail('SELECT FIX');
+    else if(q.lookup){this.fix=f;this.goto('DIRECT');this.msg='FIX FOUND'}
+    else if(!leg||JSON.stringify(leg)!==q.original||this.session!==q.session)this.fail('LEG CHANGED');
+    else{
+     const hint={lat:f.lat,lon:f.lon,type:f.icaoStruct.type,selected:f.icaoStruct};
+     if(q.via)q.plan.legs.splice(q.j+1,0,{id:f.icaoStruct.ident,via:q.via,hint});else leg.hint=hint;
+     this.ack=null;this.goto(q.page);this.pageNo=q.o;this.msg='REVIEW REQUIRED'
+    }
+   }else if((p==='FPL'||p==='AFPL')&&k==='L2'){
+    if(!/^[1-9][0-9]{0,9}$/.test(x))this.fail('ENTER PILOT ID');
+    else {
+     this.scratch='';this.transfer=null;this.rrSource=null;
+     await this.run('SB REQUEST',async()=>{
+      if(typeof window.fetch!=='function')throw Error('USE TABLET');
+      const ofp=await this.link.fetchOFP(x);let raw='';
+      const local=rrRouteTools({GetStoredData:()=>raw,SetStoredData:(k,v)=>{raw=v}});
+      local.publish(ofp);return {source:local,transfer:local.read()}
+     },v=>{this.rrSource=v.source;this.transfer=v.transfer;this.goto('TABLET')})
+    }
+   }else if((p==='IDX'&&this.pageNo===1&&k==='L4')||((p==='FPL'||p==='AFPL')&&k==='R2')){
+    this.rrSource=null;
+    try{if(!window.GetStoredData&&window.document)await rr17Include(window,'/JS/dataStorage.js');this.transfer=(this.rrSource||this.link).read();this.goto('TABLET')}catch(e){this.transfer=null;this.fail(e.message==='NO TABLET DRAFT'?'NO TABLET DRAFT':e.message==='DRAFT EXPIRED'?'DRAFT EXPIRED':'CHECK TRANSFER')}
+   }else if(p==='TABLET'){
+    if(k==='L6'){this.transfer=null;this.goto('IDX')}
+    else if(k==='R6'&&this.pageNo<this.pages()-1)this.pageNo++;
+    else if(k==='R6'&&this.transfer.only&&this.transfer.proc){
+     await this.run('CHECK PROCEDURES',async()=>{if(JSON.stringify((this.rrSource||this.link).read())!==JSON.stringify(this.transfer))throw Error('RELOAD TABLET');return this.nav.rrProcedure(this.transfer)},r=>{this.goto('PROC');this.readyRoute=r})
+    }else if(this.transfer.only)this.fail(this.transfer.reason);else if(k==='R6'&&this.pageNo===this.pages()-1)this.goto('LOADTAB');
+    else this.fail('CHECK ALL PAGES');
+   }else if(p==='LOADTAB'){
+    if(k==='L1'){try{const pending=(this.rrSource||this.link).read();if(JSON.stringify(pending)!==JSON.stringify(this.transfer))throw Error();
+     if(pending.only||pending.plan.preview)throw Error();this.plan=pending.plan;this.ack=null;this.scratch='';this.transfer=null;this.goto('FPL');this.msg='DRAFT ONLY'
+    }catch(_){this.transfer=null;this.goto('IDX');this.fail('RELOAD TABLET')}}
+    else if(k==='R1'||k==='L6'){this.transfer=null;this.goto('IDX')}else this.fail('NOT AVAILABLE')
+   }else if(p==='AP'&&(k==='L6'||k==='L5')){this.goto('LINK')}
+   else if(p==='LINK'&&['R3','R4'].includes(k)){
+    if(!this.ack||this.ack.draft!==JSON.stringify(this.plan))this.fail('CHECK EXEC');
+    else await this.run('CHECK GPS LEG',()=>rrLink(this,k==='R3'?'SOURCE':'TRACK'),m=>this.msg=m)
+   }else if(p==='MSN'){
+    const target=(this.pageNo?{L1:'NAV',L2:'MFD',R1:'PERF',R3:'DATABASE',R6:'IDX'}:
+     {L1:'FPL',L2:'POS',L3:'LEGS',L4:'WEIGHT',L5:'FUEL',L6:'PROG',R1:'TOLD',R2:'APP',R3:'AD',R4:'AP',R5:'NAV',R6:'IDX'})[k];
+    if(target)this.primary(target);else this.fail('NOT AVAILABLE');
+   }else if(p==='IDX'){
+    const target=(this.pageNo?{L1:'AP',L2:'CFG',L3:'ENGINE',R1:'MFD',R2:'MAP',R3:'PERF',R6:'IDX'}:
+     {L1:'FPL',L2:'POS',L3:'LEGS',L4:'EFB',L5:'PROG',L6:'RADIO',R1:'COMM',R2:'NAV',R3:'AP',R4:'CFG',R5:'MFD',R6:'MAP'})[k];
+    if(target==='EFB')await this.loadRoute();
+    else if(target)this.primary(target);else this.fail('NOT AVAILABLE');
+   }else if(p==='EFB'&&k==='R6'&&this.efb.rrImport&&this.pageNo===this.pages()-1){
+    this.goto('EFBLOAD')
+   }else if(p==='EFBLOAD'&&k==='L1'){
+    await this.run('RECHECK EFB',async()=>{
+     const fresh=(await this.nav.current()).rrImport;
+     if(!fresh||fresh.signature!==this.efb.rrImport.signature)throw Error('RELOAD EFB');
+     return this.link.validate(fresh.candidate)
+    },plan=>{this.ack=null;this.plan=plan;this.scratch='';this.goto('FPL');this.msg='LATERAL DRAFT'})
+   }else if(p==='EFBLOAD'&&(k==='R1'||k==='L6'))this.goto('EFB');
+   else if(k==='R6'&&!['RADIO','IDX','REVIEW','FPL','SEC'].includes(p))this.goto('IDX');
+   else if(p==='COMM'){
+    if(k==='L1'||k==='R1')this.goto('RADIO');else this.fail('NOT AVAILABLE');
+   }else if(p==='RADIO'){
+    if(k==='R6')this.goto('IDX');
+    else if(k==='L6')this.goto('COMM');
+    else if(row===1||row===2){
+     const com=io.radio(n);
+     if(!com)this.fail('COM UNAVAILABLE');
+     else if(row===1&&!x)this.scratch=mhz(com.stby);
+     else if(row===2&&x)this.fail('CLEAR ENTRY');
+     else await this.run('VERIFY COM '+n,()=>io.command(head,n,row===2,x),s=>{this.scratch='';this.msg=s});
+    }else this.fail('NOT AVAILABLE');
+   }else if(p==='FPL'||p==='SEC'){
+    if(row===1){
+     const field=n===1?'from':'to';
+     if(!x)this.scratch=plan[field];
+     else if(x==='DELETE'){plan[field]='';this.scratch=''}
+     else if(!/^[A-Z][A-Z0-9]{3}$/.test(x))this.fail('CHECK AIRPORT');
+     else {plan[field]=x;this.scratch='';this.msg='DRAFT ONLY'}
+    }else if(k==='L3')this.goto(p==='SEC'?'SLEGS':'LEGS');
+    else if(k==='R3')await this.loadRoute();
+    else if(k==='L5'){this.goto(p==='SEC'?'ERASESEC':'ERASE')}
+    else if(k==='R5'&&p==='SEC'){this.goto('COPY')}
+    else if(k==='L6')this.goto('IDX');
+    else if((k==='R6'||k==='R5'&&head===1)&&p==='FPL'){
+     if(x)this.fail('CLEAR ENTRY');
+     else await this.run('CHECK NAVDATA',()=>this.nav.prepare(plan),route=>{this.goto('REVIEW');this.readyRoute=route;this.gpsLoad=head===1&&k==='R5';if(this.gpsLoad)this.msg='EXEC LOADS GPS'});
+    }else this.fail('NOT AVAILABLE');
+   }else if(['ERASE','ERASESEC','COPY'].includes(p)){
+    if(k==='L1'){
+     if(p==='COPY')this.plan=JSON.parse(JSON.stringify(this.sec));
+     else if(p==='ERASESEC')this.sec=blankPlan();else this.plan=blankPlan();
+     this.scratch='';this.goto(p==='ERASESEC'?'SEC':'FPL');this.msg='LOCAL DRAFT';
+    }else if(k==='R1')this.goto(p==='ERASE'?'FPL':'SEC');else this.fail('NOT AVAILABLE');
+   }else if(p==='REVIEW'){
+    if(k==='L6')this.goto('FPL');
+    else if(k==='R6'&&head===1&&this.pageNo===this.pages()-1){this.msg='PRESS EXEC KEY'}else this.fail('PRESS EXEC KEY');
+   }else if(p==='LEGS'||p==='SLEGS'){
+    if(k==='L6')this.goto(p==='LEGS'?'FPL':'SEC');
+    else if(n===2&&row<=5){
+     const j=this.pageNo*5+row-1,leg=plan.legs[j];
+     if(x&&leg&&/^[A-Z0-9]{1,7}$/.test(x)){
+      if(plan.legs.length>=40)this.fail('ROUTE FULL');
+      else await this.run('CHECK AIRWAY',async()=>{
+       const entry=(await this.nav.lookup(leg.id,false,leg.hint)).icaoStruct;
+       const all=await this.nav.airwayPoints(entry,x);
+       const at=all.findIndex(f=>window.rr17sdk.ICAO.valueEquals(entry,f.icaoStruct));
+       if(at<0)throw Error('ENTRY NOT ON VIA');
+       const list=all.filter((f,i)=>i!==at&&Number.isFinite(f.lat)&&Number.isFinite(f.lon));
+       if(!list.length)throw Error('NO EXITS');return list
+      },list=>{this.scratch='';this.pick={via:x,list,plan,j,o:this.pageNo,page:p,session:this.session,original:JSON.stringify(leg)};this.goto('FIXLIST')})
+     }
+     else if(x)this.fail('CLEAR ENTRY');
+     else if(!leg)this.fail('ENTER FIX LEFT');
+     else if(!leg.id)this.fail('ENTER FIX LEFT');
+     else await this.run('SEARCH FIXES',async()=>{
+      return this.candidates(leg.id,plan,j)
+     },list=>{this.pick={list,plan,j,o:this.pageNo,page:p,session:this.session,original:JSON.stringify(leg)};this.goto('FIXLIST')})
+    }
+    else if(n===1&&row<=5){
+     const j=this.pageNo*5+row-1,old=plan.legs[j];
+     const m=/^(?:([A-Z0-9]{1,7})\/)?([A-Z0-9]{2,7})$/.exec(x);
+     if(!x&&old)this.scratch=(old.via?old.via+'/':'')+old.id;
+     else if(j>plan.legs.length)this.fail('USE FIRST EMPTY');
+     else if(x==='DELETE'&&old){plan.legs.splice(j,1);this.scratch='';this.pageNo=Math.min(this.pageNo,this.pages()-1)}
+     else if(!m)this.fail('FIX OR VIA/FIX');
+     else if(j===0&&m[1])this.fail('ENTER ENTRY FIX');
+     else if(j>=40)this.fail('ROUTE FULL');
+     else if([plan.legs[j-1],plan.legs[j+1]].some(v=>v&&v.id===m[2]))this.fail('DUPLICATE FIX');
+     else {const leg={id:m[2],via:m[1]||''};plan.legs[j]=leg;this.scratch='';this.ack=null;
+      await this.run('SEARCHING',async()=>{
+       return this.candidates(leg.id,plan,j)
+      },list=>{if(list.length===1){this.msg=leg.via?'VIA UNVERIFIED':'DRAFT ONLY';return}
+       this.pick={list,plan,j,o:this.pageNo,page:p,session:this.session,original:JSON.stringify(leg)};this.goto('FIXLIST')})
+     }
+    }else this.fail('NOT AVAILABLE');
+   }else if(p==='EFB'&&k==='L6')await this.loadRoute();
+   else if(p==='DATABASE'&&k==='L5')this.goto('DIRECT');
+   else if(p==='DIRECT'&&k==='R5'){
+    const f=this.fix,d=this.plan;
+    if(x||!f)return this.fail('SEARCH FIX FIRST');
+    const id=f.icaoStruct.ident;
+    if(d.legs.length>=40)return this.fail('ROUTE FULL');
+    if(d.legs.length&&d.legs[d.legs.length-1].id===id)return this.fail('DUPLICATE FIX');
+    d.legs.push({id,via:'',hint:{lat:f.lat,lon:f.lon,type:f.icaoStruct.type,selected:f.icaoStruct}});
+    this.ack=null;this.goto('LEGS');this.pageNo=Math.floor((d.legs.length-1)/5);this.msg='ADDED TO DRAFT'
+   }else if(p==='DIRECT'&&k==='L1'){
+    this.fix=null;
+    if(!/^[A-Z0-9]{2,7}$/.test(x))this.fail('ENTER FIX');
+    else await this.run('SEARCHING',async()=>{return this.candidates(x,this.plan,this.plan.legs.length)},list=>{this.scratch='';if(list.length===1){this.fix=list[0];this.msg='FIX FOUND'}else{this.pick={lookup:true,list,j:0,plan:{legs:[{id:x}]},page:p,o:0};this.goto('FIXLIST')}});
+   }else if(p==='MAP'){
+    if(k==='L6'){
+     const gv='L:RR17_'+seat+'_WX_GAIN';
+     await io.put(gv,'number',((io.read(gv,'number')||0)+1)%3);return this.paint()
+    }
+    const item={L1:'CRS1',R1:'CRS2',L2:'CDI',R2:'PFP',L3:'FPL',R3:'DATA',L4:'NVAD',R4:'ARPT',L5:'DCLT',R5:'RANGE'}[k];
+    if(!item)this.fail('USE MAP KEYS');
+    else await this.run('MAP SET',async()=>{
+     const range=item==='RANGE',apt=item==='ARPT',unit=apt||range?'enum':'Bool';
+     const slot=apt?'L:MFDX'+(side+1)+' MAP mode':'L:RR17_'+seat+'_'+item;
+     const value=io.read(slot,unit);
+     if(!Number.isInteger(value)||value<0||value>(range?6:apt?3:1))throw Error('MAP DATA UNAVAIL');
+     const next=range?(value+1)%7:apt?(value^1):1-value;
+     await io.put(slot,unit,next);
+     return range?[5,10,20,40,80,160,320][next]+' NM':''
+    },m=>this.msg=m)
+   }else if(p==='MFD'&&k==='L5')this.goto('SELECTMFD');
+   else if(p==='SELECTMFD'){
+    if(k==='L6')this.goto('MFD');
+    else if(row<=4){
+     const d=(side===1?0:2)+n,slot='L:RR17_D2_MFD'+d,raw=io.read(slot,'number');
+     const prev=raw>0?raw-1:[0,0,3,6,0][d];
+     const mode=row===1?0:row===2?(prev===2?1:prev===1?7:2):row===3?(prev===3?4:prev===4?5:3):6;
+     await this.run('SELECT MFD',async()=>{
+      await io.put(slot,'number',mode+1);
+      await io.put('L:MFDX'+d+' mode','enum',mode);
+      return 'MFD '+d+' REQUEST'
+     },m=>this.msg=m)
+    }else this.fail('SELECT ROW 1 TO 4');
+   }else if(p==='MFD'&&k==='L1')this.goto('ENGINE');
+   else if(p==='NAV'&&k==='L1')this.goto('POS');
+   else if(p==='NAV'&&k==='L2')await this.loadRoute();
+   else this.fail('NOT AVAILABLE');
+  }else this.fail('NOT AVAILABLE');
+  this.paint();
+ }
+ async loadRoute(){this.navReady=false;await this.run('READ EFB ROUTE',()=>this.nav.current(),rows=>{this.navReady=true;this.efb=rows;this.goto('EFB')})}
+ pages(){
+  if(this.page==='D6LIST'&&this.procs)return Math.max(1,Math.ceil(this.procs.list.length/5));
+  if(this.page==='ALEGS'&&this.shared)return Math.max(1,Math.ceil(this.shared.legs.length/5));
+  if(this.page==='FIXLIST')return Math.ceil(this.pick.list.length/5);
+  if(this.page==='IDX'||this.page==='MSN')return 2;
+  if(this.page==='TABLET')return Math.max(1,Math.ceil((this.transfer.plan.legs.length-(this.transfer.only?2:0))/4));
+  if(this.page==='EFB')return Math.max(1,Math.ceil(this.efb.length/5));
+  if(this.page==='REVIEW')return Math.max(1,Math.ceil(this.plan.legs.length/4));
+  if(this.page==='LEGS'||this.page==='SLEGS')return Math.min(8,1+Math.floor(this.activePlan().legs.length/5));
+  return 1;
+ }
+ model(){
+  const p=this.page,o=this.pageNo,plan=this.activePlan(),io=this.io,r=io.read;
+  const number=(n,u,d)=>fmt(r(n,u),d);
+  const flag=n=>r(n,'Bool')===1?'ON':r(n,'Bool')===0?'OFF':'---';
+  const simPos=(n,u,d)=>number('GPS POSITION '+n,u,d);
+  const next=trim(r('GPS WP NEXT ID','string')),mfd=side+1;
+  const flight=io.yes('GPS IS ACTIVE FLIGHT PLAN')&&next;
+  const rr=k=>flag('L:RR17_'+seat+'_'+k);
+  const end=['','INDEX>'];
+  let title='',rows=[];
+  if(p==='D6LIST'&&this.procs){
+   const a=this.procs;title=a.proc?'TRANSITION':a.op===9?'SELECT SID':a.op===10?'SELECT STAR':'APPROACH';
+   for(let i=0;i<5;i++){const q=a.list[o*5+i];rows.push(q?['<'+String(q.name||'---').slice(0,16),q.runway||'']:[])}
+   rows.push(['<DEP ARR','RETURN>'])
+  }else if(p==='AFPL'||p==='ALEGS'){
+   const f=this.shared;
+   if(!f){title='FMS PLAN';rows=[['SYNC PENDING'],[],[],[],p==='AFPL'?['','DRAFT>']:[],['<INDEX','INDEX>']]}
+   else if(p==='AFPL'){
+    title=f.mod?'MOD FLT PLN':'ACT FLT PLN';
+    rows=[[f.from+' '+f.dep,f.to+' '+f.arr,'FROM','TO'],['<SB RECALL','TABLET>'],['<LEGS','EFB ROUTE>'],[f.sid||'----',f.star||'----','SID','STAR'],['<GUIDANCE','DRAFT>'],['<INDEX','FOLLOW>']]
+   }else{
+    title=f.mod?'MOD LEGS EXEC':this.d6hold?'HOLD 090R':'ACT LEGS';
+    for(let i=0;i<5;i++){
+     const j=o*5+i,l=f.legs[j];if(!l){rows.push([]);continue}
+     rows.push(l[0]==='DISCONT'?['DISCONTINUITY']:[l[0],l[2]||l[3]?(l[3]||'---')+'/'+(l[2]||'----'):l[1],(!f.mod&&r('L:RR17_D1_5_LEG','number')===j+1?'ACT ':'')+String(j+1),l[0]===f.exit?'SID EXIT':l[0]===f.entry?'STAR ENTRY':''])
+    }
+    rows.push(['<FLT PLN',f.mod?'CANCEL>':'INDEX>'])
+   }
+  }else if(p==='FIXLIST'){
+   const q=this.pick;title=q.via?q.via+' EXIT':'SELECT '+q.plan.legs[q.j].id;
+   for(let i=0;i<5;i++){
+    const f=q.list[o*5+i];if(!f){rows.push([]);continue}
+    const c=f.icaoStruct,kind={V:'VOR',W:'FIX',N:'NDB',A:'APT'}[c.type];
+    rows.push(q.via?['<'+c.ident,c.region,kind,f.lat.toFixed(2)+' '+f.lon.toFixed(2)]:['<'+f.lat.toFixed(4),f.lon.toFixed(4),kind+' '+c.region,c.airport||''])
+   }
+   rows.push(['<CANCEL',q.lookup?'SEARCH>':'LEGS>'])
+  }else if(p==='PROC'){
+   title='PROCEDURE REVIEW';const w=this.transfer.proc;rows=[[this.transfer.plan.from+' '+w.dep,this.transfer.plan.to+' '+w.arr,'FROM','TO'],[w.sid,w.star,'SID','STAR'],[w.fixes[0],w.fixes[w.fixes.length-1],'EXIT','ENTRY'],['MSFS AVIONICS'],['NO GPS LOAD'],['<CANCEL','USE EXEC']];
+  }else if(p==='TABLET'){
+   title=this.transfer.only?(this.transfer.proc?'CHECK SID / STAR':'PREVIEW / GAPS'):'SIMBRIEF REVIEW';const x=this.transfer.plan;rows=[[x.from,x.to,'DEP','ARR']];
+   for(let j=0;j<4;j++){
+    const i=o*4+j+(this.transfer.only?1:0),v=this.transfer.only&&i>=x.legs.length-1?null:x.legs[i];
+    let label=v&&v.via||'DCT';const proc=this.transfer.proc;
+    if(v&&proc&&label==='GAP'){
+     const first=x.legs.findIndex(l=>l.id===proc.fixes[0]),last=x.legs.findIndex(l=>l.id===proc.fixes[proc.fixes.length-1]);
+     if(first>0&&i<=first)label=proc.sid;
+     else if(last>=first&&last>0&&i>=last)label=proc.star;
+    }
+    rows.push(v?[v.id,label]:[])
+   }
+   rows.push(['<CANCEL',o===this.pages()-1?(this.transfer.only?(this.transfer.proc?'CHECK PROC>':'NO EXEC'):'LOAD>'):'NEXT PAGE']);
+  }else if(p==='LOADTAB'){title='REPLACE FLT DRAFT?';rows=[['<YES','NO>'],[this.transfer.plan.from,this.transfer.plan.to],[],[],['LOCAL ONLY'],['<CANCEL']];
+  }else if(p==='LINK'&&this.shared){
+   const v=t=>r('L:RR17_D1_5_'+t,'number');
+   title='FMS GUIDANCE';rows=[[v('TRACK')?'TRACKING':'NO TRACK',v('SUSP')?'SUSP':'FOLLOW>'],[v('GUIDE')?'GPS OUT ON':'GPS OUT OFF',flag('AUTOPILOT NAV1 LOCK'),'FMS','NAV HOLD'],['<GPS OUT','USE GPS>'],['<RELEASE','NAV HOLD>'],['<RESUME',next||'-----'],end]
+  }else if(p==='AD'&&this.shared){
+   const f=this.shared;title='DEP / ARR';rows=[['<'+(f.sid||'SID'),(f.star||'STAR')+'>'],['', (f.app||'APPROACH')+'>'],['PRESS FOR LIST'],['USE ACT RWY'],['REVIEW LEGS'],end]
+  }else if(p==='VNAV'&&this.shared){
+   const v=t=>r('L:RR17_D1_5_'+t,'number');
+   const state=v('VSTATE')||0;
+   title=state===2?'VNAV AUTO VS':state===1?'VNAV ARM':'VNAV ADVISORY';rows=[[v('ALT')||'----',v('SPD')||'---','AT FT','IAS KT'],[v('DIST')?v('DIST').toFixed(1):'---',v('VS')||'---','DIST NM','REQ FPM'],[number('INDICATED ALTITUDE','feet'),number('AUTOPILOT ALTITUDE LOCK VAR','feet'),'ALT FT','ALT SEL'],[['OFF','ARMING','ACTIVE','ALT HOLD','CHECK AP','NO CAPTURE','CAPTURING'][state]||'---',number('AUTOPILOT VERTICAL HOLD VAR','feet per minute'),'AUTO VS','SEL FPM'],['<AUTO VS','CANCEL>'],end]
+  }else if(p==='LINK'){
+   const valid=!!(this.ack&&this.ack.gps&&this.ack.draft===JSON.stringify(this.plan)&&(!this.ack.gps||this.nav.gpsActive(this.ack.route)));
+   const gps=flag('GPS DRIVES NAV1'),isGps=gps==='ON';
+   title='GPS / LNAV';rows=[[valid?'MATCHED':'NO MATCH',flight||'-----','AVIONICS','GPS NEXT'],
+    [isGps?'GPS':gps==='OFF'?'NAV1':'---',flag('AUTOPILOT NAV1 LOCK'),'SOURCE','NAV HOLD'],
+    [flag('AUTOPILOT MASTER'),'USE GPS>','AP MASTER','',0,!valid||!flight],
+    [flag('AUTOPILOT FLIGHT DIRECTOR ACTIVE'),'NAV HOLD>','FD','',0,!valid||!flight||!isGps],
+    ['SIM GPS',flag('GPS IS ACTIVE FLIGHT PLAN')],end];
+  }else if(p==='INIT'){
+   title='INIT REF';rows=[[simPos('LAT','degrees',5),simPos('LON','degrees',5),'GPS LAT','GPS LONG'],[plan.from||'----',plan.to||'----','DRAFT FROM','DRAFT TO'],[number('TOTAL WEIGHT','pounds'),number('FUEL TOTAL QUANTITY WEIGHT','pounds'),'GROSS LB','FUEL LB'],[],['READ ONLY',''],end];
+  }else if(p==='VNAV'){
+   title='VERTICAL DATA';rows=[[number('INDICATED ALTITUDE','feet'),number('AUTOPILOT ALTITUDE LOCK VAR','feet'),'ALT FT','ALT SEL'],[number('VERTICAL SPEED','feet per minute'),number('AUTOPILOT VERTICAL HOLD VAR','feet per minute'),'VS FPM','VS SEL'],[flag('AUTOPILOT ALTITUDE LOCK'),flag('AUTOPILOT VERTICAL HOLD'),'ALT HOLD','VS HOLD'],[],['READ ONLY',''],end];
+  }else if(p==='MSN'){
+   title='MSN INDEX '+(o+1);
+   rows=o?[['<NAV DATA','PERF>'],['<MFD MODE',''],['','DATABASE>'],[],[],['','RETURN>']]:
+    [['<FLT PLN','TOLD MENU>'],['<NAV SENSOR','APPROACH>'],['<ROUTE DATA','A/D MENU>'],['<WT-CG','AUTOPILOT>'],['<FUEL PLAN','NAV DATA>'],['<PROGRESS','INDEX>']];
+  }else if(p==='WEIGHT'){
+   title='WEIGHT / CG';rows=[[number('TOTAL WEIGHT','pounds'),number('CG PERCENT','percent',1),'GROSS LB','CG PCT'],[number('FUEL TOTAL QUANTITY WEIGHT','pounds'),'','FUEL LB'],[],[],[],end];
+  }else if(p==='FUEL'){
+   const ff=[1,2,3,4].map(j=>r('TURB ENG FUEL FLOW PPH:'+j,'pounds per hour'));
+   const total=ff.every(Number.isFinite)?ff.reduce((a,b)=>a+b,0):null;
+   title='FUEL DATA';rows=[[number('FUEL TOTAL QUANTITY WEIGHT','pounds'),fmt(total),'FUEL LB','FLOW LB/H'],[fmt(ff[0]),fmt(ff[1]),'ENG 1','ENG 2'],[fmt(ff[2]),fmt(ff[3]),'ENG 3','ENG 4'],[],['DATA ONLY',''],end];
+  }else if(p==='APP'){
+   title='APPROACH DATA';rows=[[number('NAV ACTIVE FREQUENCY:1','MHz',2),number('NAV OBS:1','degrees'),'NAV 1','CRS 1'],[flag('NAV HAS LOCALIZER:1'),flag('NAV HAS GLIDE SLOPE:1'),'LOC','GS'],[flag('AUTOPILOT APPROACH HOLD'),number('L:C17_Alt_Set_'+seat,'feet'),'APP HOLD','MIN FT'],[],['DATA ONLY',''],end];
+  }else if(p==='AD'){
+   title='ARR / DEP DATA';rows=[[plan.from||'----',plan.to||'----','DRAFT DEP','DRAFT ARR'],[flight||'-----','','GPS NEXT'],[],[],['DATA ONLY',''],end];
+  }else if(p==='DATABASE'){
+   let navdate='';try{navdate=String(SimVar.GetGameVarValue('FLIGHT NAVDATA DATE RANGE','string')||'').trim().toUpperCase()}catch(_){}
+   if(!this.dbInit&&!(Date.now()<this.dbRetry)){this.dbInit=true;this.nav.ready().catch(()=>{this.dbInit=false;this.dbRetry=Date.now()+10000})}
+   let cycle;try{const u=window.rr17sdk&&window.rr17sdk.AiracUtils;if(u&&navdate)cycle=u.parseFacilitiesCycle(navdate)}catch(_){}
+   title='DATABASE';rows=[[cycle&&/^\d{4}$/.test(cycle.ident)?cycle.ident:'----',trim(navdate,13)||'UNAVAILABLE','AIRAC','SIM DATE'],[this.navReady?'READ OK':'UNCHECKED',this.nav.routesAvailable()?'LOADED':'MISSING','EFB','ROUTE SDK'],[this.nav.status(),window.rr17sdk?'2.3.3':'---','FACILITY','BUNDLE'],[flag('GPS IS ACTIVE FLIGHT PLAN'),flight||'-----','GPS PLAN','GPS NEXT'],['<SEARCH'],end];
+  }else if(p==='IDX'){
+   title='INDEX '+(o+1);
+   rows=o?[['<AUTOPILOT','MFD MODE>'],['<CONFIG','MAP DATA>'],['<ENGINES','PERF>'],['<TABLET',''],[],[this.target()===side?'<MCK FWD':'<MCK AFT','RETURN>']]:
+    [['<FLT PLN','COMM>'],['<NAV SENSOR','NAV>'],['<ROUTE DATA','AUTOPILOT>'],['<EFB ROUTE','CONFIG>','','',!this.nav.routesAvailable()],['<PROGRESS','MFD MODE>'],['<VHF RADIO','MAP DATA>']];
+  }else if(p==='COMM'){
+   title='COMM INDEX 1';rows=[['<VHF RADIOS','RADIOS>'],[],[],[],[],end];
+  }else if(p==='RADIO'){
+   const a=io.radio(1),b=io.radio(2),spacing=x=>!x?'OFF / N/A':x.spacing===0?'25 KHZ':x.spacing===1?'8.33 KHZ':'---';
+   title='VHF RADIOS';rows=[[mhz(a&&a.stby),mhz(b&&b.stby),'COM1 STBY','COM2 STBY'],['<XFER','XFER>'],[mhz(a&&a.active),mhz(b&&b.active),'COM1 ACT','COM2 ACT'],[spacing(a),spacing(b)],[],['<COMM','INDEX>']];
+  }else if(p==='FPL'||p==='SEC'){
+   const matched=p==='FPL'&&this.ack&&this.ack.draft===JSON.stringify(plan)&&(!this.ack.gps||this.nav.gpsActive(this.ack.route));
+   title=p==='SEC'?'SEC PLN DRAFT':matched?'FLT PLN REVIEW':'FLT PLN DRAFT';
+   rows=[[plan.from||'----',plan.to||'----','FROM','TO'],p==='FPL'?['<SB RECALL','TABLET>','PILOT ID','']:[],['<LEGS','EFB ROUTE>','','',0,!this.nav.routesAvailable()],[plan.legs.length+' FIXES',p==='FPL'&&this.shared?'ACTIVE>':matched?(this.ack.gps?'GPS LEG':'AVIONICS'):this.ack&&p==='FPL'&&this.ack.draft===JSON.stringify(plan)?'CHECK GPS':'LOCAL'],['<ERASE',p==='SEC'?'COPY>':head===1?'GPS LOAD>':''],['<INDEX',p==='SEC'?'':'REVIEW>']];
+  }else if(p==='REVIEW'){
+   title=this.rrSelect?'SELECT '+plan.legs[0].id+'?':this.rrInsert?'INSERT '+plan.legs[0].id+'?':this.gpsLoad?'LOAD SIM GPS?':'REVIEW DRAFT';rows=[[plan.from,plan.to,'FROM','TO']];
+   for(let j=0;j<4;j++){const q=plan.legs[o*4+j];rows.push(q?[q.id,q.via||'']:[])}
+   if(this.rrInsert||this.rrSelect){rows[2]=['GPS NOW',plan.to];rows[3]=['NEW NEXT',plan.legs[0].id];rows[4]=['KEEP ENDPOINTS']}
+   rows.push(['<CANCEL',o===this.pages()-1?'USE EXEC':'NEXT PAGE']);
+  }else if(['ERASE','COPY','ERASESEC'].includes(p)){
+   title=p==='COPY'?'REPLACE FLT DRAFT?':'ERASE DRAFT?';rows=[['<YES','NO>'],[],[],[],[],end];
+  }else if(p==='EFBLOAD'){
+   const v=this.efb.rrImport.candidate;title='REPLACE FLT DRAFT?';
+   rows=[['<YES','NO>'],[v.from,v.to,'FROM','TO'],[v.legs.length+' FIXES'],['LATERAL ONLY'],['NO ALT OR SPEED'],['<CANCEL','INDEX>']];
+  }else if(p==='LEGS'||p==='SLEGS'||p==='EFB'){
+   title=p==='EFB'?(this.efb.rrImport?'EFB LATERAL':'EFB READ ONLY'):p==='LEGS'?'LEGS DRAFT':'SEC LEGS DRAFT';
+   for(let i=0;i<5;i++){
+    const j=o*5+i,l=plan.legs[j];
+    rows.push(p==='EFB'?this.efb[j]||[]:l?[l.id,'SELECT>',l.via||'',l.hint&&l.hint.selected?l.hint.type+' '+l.hint.selected.region:'']:j===plan.legs.length&&j<40?['-----','']:[]);
+   }
+   rows.push([p==='EFB'?'<RELOAD':p==='LEGS'?'<FLT PLN':'<SEC PLN',p==='EFB'&&this.efb.rrImport&&o===this.pages()-1?'LOAD>':'INDEX>']);
+  }else if(p==='PROG'){
+   title='PROGRESS';rows=[[flight||'-----',flight?number('GPS WP DISTANCE','nautical miles',1)+' NM':'---','NEXT','DISTANCE'],[number('GROUND VELOCITY','knots'),number('GPS GROUND MAGNETIC TRACK','degrees'),'GS KT','TRK MAG'],[number('INDICATED ALTITUDE','feet'),number('VERTICAL SPEED','feet per minute'),'ALT FT','VS FPM'],[number('FUEL TOTAL QUANTITY WEIGHT','pounds'),'','FUEL LB'],[],end];
+  }else if(p==='POS'){
+   title='POSITION';rows=[[simPos('LAT','degrees',5),simPos('LON','degrees',5),'LAT','LONG'],[simPos('ALT','feet'),number('PLANE HEADING DEGREES MAGNETIC','degrees'),'GPS ALT FT','HDG MAG'],[],[],[],end];
+  }else if(p==='NAV'){
+   title='NAV DATA';rows=[['<POSITION',flight||'-----','','NEXT'],['<EFB ROUTE','','','',!this.nav.routesAvailable()],[number('NAV OBS:1','degrees'),number('NAV OBS:2','degrees'),'1 CRS','2 CRS'],[number('NAV ACTIVE FREQUENCY:1','MHz',2),number('NAV ACTIVE FREQUENCY:2','MHz',2),'NAV 1','NAV 2'],[],end];
+  }else if(p==='DIRECT'){
+   title='NAVDATA SEARCH';const q=this.fix,c=q&&q.icaoStruct;
+   rows=[['<IDENT',q?trim(c.ident):'-----'],[q?fmt(q.lat,5):'---',q?fmt(q.lon,5):'---','LAT','LONG'],
+    q?[{A:'AIRPORT',V:'VOR',W:'FIX',N:'NDB'}[c.type],c.region||'--','TYPE','REGION']:[],
+    q&&q.freqMHz?[String(q.freqMHz),c.type==='N'?'KHZ':'MHZ','FREQ','']:[],
+    q?['','ADD DRAFT>']:['APT FIX VOR NDB',''],end];
+  }else if(p==='MAP'){
+   title='MAP SELECT';const a=r('L:MFDX'+mfd+' MAP mode','enum');
+   rows=[[rr('CRS1'),rr('CRS2'),'1 CRS','2 CRS'],[rr('CDI'),rr('PFP'),'CDI','1 MIN'],[rr('FPL'),rr('DATA'),'FLT PLN','DATA'],[rr('NVAD'),a===null?'---':a%2?'OFF':'ON','NVAD','ARPT'],[rr('DCLT'),fmt([5,10,20,40,80,160,320][r('L:RR17_'+seat+'_RANGE','enum')]),'DCLT','RANGE NM'],['<WX '+(['NORM','HIGH','LOW'][r('L:RR17_'+seat+'_WX_GAIN','number')]||'NORM'),'INDEX>']];
+  }else if(p==='SELECTMFD'){
+   const d=side===1?1:3,names=['PFD','CMP','MAP','ENG','EXP','OIL','CFG','CHT','TFC','SKE','WXR'];
+   const state=i=>{
+    const slot=r('L:RR17_D2_MFD'+i,'number'),shown=r('L:RR17_D3_SHOWN_'+i,'number'),age=(Math.floor(Date.now()/1000)%1000000-r('L:RR17_D3_LIVE_'+i,'number')+1000000)%1000000;
+    const cmd=slot>0?slot-1:[0,0,3,6,0][i];
+    return names[cmd]+'/'+(age>4?'---':shown===0?'OFF':names[shown-1]||'ERR')
+   };
+   title='MFD '+d+'      MFD '+(d+1);
+   rows=[['<PFD','PFD>'],['<ND','ND>'],['<ENG','ENG>'],['<CFG','CFG>'],[state(d),state(d+1),'CMD/DRAW','CMD/DRAW'],['<BACK','INDEX>']];
+  }else if(p==='MFD'){
+   const slot=r('L:RR17_D2_MFD'+mfd,'number'),z=slot>0?slot-1:(mfd===2?3:6),off=!io.yes('CIRCUIT GENERAL PANEL ON')||io.yes('L:MFDX'+mfd+' on');
+   title='MFD '+mfd+' STATUS';rows=[['<ENG DATA',off?'OFF':['PFD','COMPASS','MAP','ENG NORM','ENG EXP','ENG OIL','CONFIG','ROUTE CHART','TRAFFIC','SKE','WX RADAR'][z]||'---'],[number('L:C17_Alt_Set_'+seat,'feet'),['BARO','RA'][r('L:C17_Alt_RaBARO_'+seat)]||'---','MIN FT','SOURCE'],[['MDA','MKR','DH'][r('L:C17_Alt_Ref_'+seat)]||'---','','ALT REF'],[],['<SELECT','D5 NAV'],end];
+  }else if(p==='AP'){
+   title='AP STATUS';rows=[[flag('AUTOPILOT MASTER'),flag('AUTOPILOT FLIGHT DIRECTOR ACTIVE'),'AP','FD'],[number('AUTOPILOT HEADING LOCK DIR','degrees'),flag('AUTOPILOT HEADING LOCK'),'HDG SEL','HDG HOLD'],[number('AUTOPILOT ALTITUDE LOCK VAR','feet'),flag('AUTOPILOT ALTITUDE LOCK'),'ALT SEL','ALT HOLD'],[flag('AUTOPILOT NAV1 LOCK'),flag('AUTOPILOT APPROACH HOLD'),'NAV','APP'],[number('AUTOPILOT AIRSPEED HOLD VAR','knots'),number('AUTOPILOT VERTICAL HOLD VAR','feet per minute'),'IAS SEL','VS SEL'],['<GPS LINK',flight||'-----']];
+  }else if(p==='CFG'||p==='TOLD'||p==='PERF'){
+   title=p==='CFG'?'CONFIGURATION':p==='PERF'?'PERF DATA':'T/O LDG DATA';
+   rows=[[number('TOTAL WEIGHT','pounds'),number('FUEL TOTAL QUANTITY WEIGHT','pounds'),'GROSS LB','FUEL LB'],[number('FLAPS HANDLE INDEX','number'),number('GEAR TOTAL PCT EXTENDED','percent'),'FLAP INDEX','GEAR PCT'],[number('ELEVATOR POSITION','percent'),number('RUDDER POSITION','percent'),'ELEV PCT','RUD PCT'],[number('AILERON POSITION','percent'),number('SPOILERS HANDLE POSITION','percent'),'AIL PCT','SPLR PCT'],[flag('BRAKE PARKING POSITION'),p==='CFG'?'':'NO CALC','PARK BRK'],end];
+  }else if(p==='ENGINE'){
+   title='ENGINE DATA';rows=[['N1 PCT','EGT C']];
+   for(let j=1;j<=4;j++)rows.push([j+' '+number('TURB ENG N1:'+j,'percent',1),number('GENERAL ENG EXHAUST GAS TEMPERATURE:'+j,'celsius')]);
+   rows.push(end);
+  }
+  return {title,rows,count:(o+1)+'/'+this.pages(),scratch:this.scratch,message:this.msg};
+ }
+ paint(){
+  if(!this.root)return;
+  this.last=Date.now();
+  const power=this.io.powered(head);
+  try{if(!this.d1)this.d1=rrPreview(this);this.d1(power)}catch(_){/* Optional map output cannot block CDU draw. */}
+  if(!power){
+   if(this.power){this.session++;this.rrSource=null;this.ack=null;this.transfer=null;this.msg='';this.scratch='';this.busy=false;this.readyRoute=null;this.goto(this.start)}
+   this.power=false;this.signature='';this.root.style.visibility='hidden';this.root.innerHTML='';return;
+  }
+  this.power=true;
+  try{this.syncFms()}catch(_){this.shared=null}
+  // Delta controls the material brightness separately on each DU. Do not dim it twice.
+  try{
+   const v=this.model();v.focus=this.io.yes(focusName)&&this.target()===head;const key=JSON.stringify(v);
+   if(key!==this.signature){this.root.innerHTML=drawPanel(v);this.signature=key}
+   this.root.style.visibility='visible';
+  }catch(e){this.root.textContent='MCD DATA UNAVAILABLE';this.signature='';this.root.style.visibility='visible'}
+ }
+}
+registerInstrument('rr17-'+tag.toLowerCase().replace(/_/g,'-')+'-element',RRDisplay);
+
+})();
+
+})();

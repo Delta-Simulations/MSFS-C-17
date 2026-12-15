@@ -1,0 +1,486 @@
+(function(){
+"use strict";
+async function rr5Libraries(){
+ const base='/Pages/VCockpit/Instruments/C17/';
+ async function include(path){
+  await new Promise((ok,no)=>{
+   const tag=document.createElement('script');
+   const timer=setTimeout(()=>no(Error('TIMEOUT '+path)),15000);
+   tag.onload=()=>{clearTimeout(timer);ok()};
+   tag.onerror=()=>{clearTimeout(timer);no(Error('IMPORT '+path))};
+   tag.async=false;tag.src=path;(document.head||document.body).appendChild(tag)
+  })
+ }
+ if(!window.Avionics)await include('/JS/Avionics.js');
+ if(!window.rr17sdk)await include(base+'RR_CENTER_01/C2SDK.js');
+ if(!window.rr17sdk)throw Error(window.rr17sdkError||'SDK OFFLINE');
+ window.msfssdk=window.rr17sdk;
+ if(!window.wtlinesdk)await include(base+'RR17_D5/wtlinesdk-iife.js');
+ if(!window.wtlinesdk)throw Error('WTLINE OFFLINE');
+}
+function rrProof(r){
+ const airport=q=>q&&q.ident||'',runway=q=>q&&q.number?String(Number(q.number))+(q.designator||''):'';
+ return JSON.stringify([airport(r.departureAirport),airport(r.destinationAirport),runway(r.departureRunway),runway(r.destinationRunway),r.departure||'',r.departureTransition||'',r.arrival||'',r.arrivalTransition||'',r.enroute.map(e=>{const f=e.fixIcao||{};return [f.type,f.region||'',f.airport||'',f.ident,e.via||'']})])
+}
+function rr5Match(a,b){
+ const text=v=>String(v||'').trim().toUpperCase();
+ const id=q=>text(q&&q.ident);
+ const rw=q=>{const n=q&&(q.number||q.runwayNumber);return n?String(Number(n))+text(q.designator):''};
+ if(!a||!b||!Array.isArray(a.enroute)||!Array.isArray(b.enroute))return false;
+ for(const field of ['departureAirport','destinationAirport'])if(!id(a[field])||id(a[field])!==id(b[field]))return false;
+ for(const field of ['departureRunway','destinationRunway'])if(rw(a[field])!==rw(b[field]))return false;
+ for(const field of ['departure','arrival','departureTransition','arrivalTransition'])if(text(a[field])!==text(b[field]))return false;
+ const ids=r=>r.enroute.map(e=>id(e&&e.fixIcao));
+ const left=ids(a),right=ids(b);
+ if(left.some(x=>!x)||right.some(x=>!x))return false;
+ if(left.length>right.length&&left[left.length-1]===text(a.arrivalTransition)&&right[right.length-1]!==left[left.length-1])left.pop();
+ // Some serializers repeat a boundary already specified by the named transition.
+ if(right.length>left.length&&right[0]===text(a.departureTransition)&&left[0]!==right[0])right.shift();
+ if(right.length>left.length&&right[right.length-1]===text(a.arrivalTransition)&&left[left.length-1]!==right[right.length-1])right.pop();
+ return left.length===right.length&&left.every((x,i)=>x===right[i]);
+}
+(function(){
+'use strict';
+const prefix='L:RR17_D1_5_';
+const write=(k,v)=>SimVar.SetSimVarValue(prefix+k,'number',v);
+const split=(k,v)=>Promise.all([write(k+'HI',Math.floor(v/1000000)),write(k,v%1000000)]);
+function report(state,detail){
+ window.RR17D5.status=state;
+ console.log('[RR17 D5]',state,detail||'');
+}
+function geometry(s,plan,origin,dest){
+ const rows=[],point=new s.GeoPoint(0,0),circle=new s.GeoCircle(new Float64Array([0,0,1]),Math.PI/2);
+ let gap=false;
+ function add(lat,lon,id,type){
+  if(!Number.isFinite(lat)||!Number.isFinite(lon)||Math.abs(lat)>90||Math.abs(lon)>180)throw Error('INVALID PATH POINT');
+  const prev=rows[rows.length-1],name=String(id||'').toUpperCase().replace(/[^A-Z0-9]/g,'').slice(0,6);
+  if(!gap&&prev&&Math.abs(lat-prev.lat)+Math.abs(lon-prev.lon)<.00001){
+   if(name){prev.name=name;prev.type=(prev.type>=10?10:0)+type}
+   return
+  }
+  rows.push({name:name||'X',lat,lon,type:(name?type:9)+(gap?10:0)});gap=false
+ }
+ add(origin.lat,origin.lon,origin.icaoStruct.ident,1);
+ for(const def of plan.legs()){
+  const leg=def.leg,c=def.calculated;
+  if(leg.type===s.LegType.Discontinuity||leg.type===s.LegType.ThruDiscontinuity){gap=true;continue}
+  if(!c){throw Error('UNCALCULATED '+def.name)}
+  const vectors=(c.ingress||[]).concat(c.ingressToEgress&&c.ingressToEgress.length?c.ingressToEgress:(!c.ingress.length&&!c.egress.length?c.flightPath:[]),c.egress||[]);
+  for(const v of vectors){
+   add(v.startLat,v.startLon,'',9);
+   if(Math.abs(v.radius-Math.PI/2)>.00001){
+    s.FlightPathUtils.setGeoCircleFromVector(v,circle);
+    const count=Math.min(24,Math.ceil(v.distance/650));
+    const a=new s.GeoPoint(v.startLat,v.startLon);
+    for(let j=1;j<count;j++){
+     circle.offsetDistanceAlong(a,s.UnitType.METER.convertTo(v.distance*j/count,s.UnitType.GA_RADIAN),point,Math.PI);
+     add(point.lat,point.lon,'',9)
+    }
+   }
+   add(v.endLat,v.endLon,'',9)
+  }
+  const ident=leg.fixIcaoStruct&&leg.fixIcaoStruct.ident;
+  if(Number.isFinite(c.endLat)&&Number.isFinite(c.endLon)){
+   const last=rows[rows.length-1];
+   if(ident&&vectors.length&&last.type%10===9){last.name=ident;last.type=(last.type>=10?10:0)+(leg.fixIcaoStruct.type==='V'?3:2)}
+   else if(!vectors.length)add(c.endLat,c.endLon,ident,2)
+  }else if(!vectors.length)gap=true
+ }
+ add(dest.lat,dest.lon,dest.icaoStruct.ident,1);
+ if(rows.length<2)throw Error('NO CALCULATED PATH');
+ if(rows.length>512)throw Error('PATH TOO LONG');
+ return rows
+}
+async function publish(rows,owner){
+ const pack=x=>Array.from(x).reduce((v,c)=>37*v+parseInt(c,36)+1,0);
+ const now=Math.max(Date.now(),(owner.lastSerial||0)+1);owner.lastSerial=now;
+ await split('COMMIT',0);
+ await write('N',0);await write('STATE',0);
+ await split('SERIAL',now);
+ for(let i=0;i<rows.length;i+=16){
+  const batch=[];
+  rows.slice(i,i+16).forEach((p,j)=>[pack(p.name),p.lat,p.lon,p.type].forEach((v,k)=>batch.push(write('P'+(i+j)+'_'+k,v))));
+  await Promise.all(batch)
+ }
+ if(!owner.alive)throw Error('GAUGE CLOSED');
+ await Promise.all([write('N',rows.length),write('STATE',2)]);
+ await split('COMMIT',now);await split('BEAT',Date.now());owner.published=true
+}
+// Simulator-only vertical speed coupling to the next exact altitude constraint.
+// The pilot owns AP master, lateral mode and the altitude selector.
+function d6Vertical(read,write,send){
+ let armed=null,latest=null,reason=0,capture=0;
+ const yes=k=>!!read(k,'Bool'),ap=k=>yes('AUTOPILOT '+k);
+ const selected=()=>read('AUTOPILOT ALTITUDE LOCK VAR','feet');
+ const setpoint=()=>read('AUTOPILOT VERTICAL HOLD VAR','feet per minute');
+ function status(n){reason=n;write('VSTATE',n)}
+ function stop(n){armed=null;status(n||0)}
+ function check(x){
+  if(!x||!x.good||!x.owns||x.suspended||!yes('GPS DRIVES NAV1')||!ap('NAV1 LOCK'))return 'CHECK GPS NAV';
+  if(yes('SIM ON GROUND')||!ap('MASTER')||!Number.isFinite(x.gs)||x.gs<60)return 'CHECK AP AIRBORNE';
+  if(ap('APPROACH HOLD')||ap('GLIDESLOPE ARM')||ap('GLIDESLOPE ACTIVE')||ap('FLIGHT LEVEL CHANGE'))return 'CHECK AP MODE';
+  if(!x.target||![x.alt,x.vs,x.dist,x.target].every(Number.isFinite))return 'NO AT CONSTRAINT';
+  if(!Number.isFinite(selected())||Math.abs(selected()-x.target)>50)return 'SET ALT SEL';
+  return ''
+ }
+ function command(k,v){
+  const token=armed;
+  try{Promise.resolve(send(k,v)).catch(()=>{if(token&&token===armed)stop(5)})}catch(e){stop(5);throw e}
+ }
+ function arm(now){
+  const x=latest,err=check(x);if(err)throw Error(err);
+  if(armed)throw Error('ALREADY ACTIVE');
+  if(now-x.now>1200||now<x.now||x.dist<.5||Math.abs(x.alt-x.target)<100||!x.vs)throw Error('CHECK PATH');
+  if(Math.abs(x.vs)>3000)throw Error('PATH TOO STEEP');
+  armed={target:x.target,serial:x.serial,leg:x.leg,direction:Math.sign(x.target-x.alt),start:now,sent:0,rate:null};
+  status(1);
+  if(!ap('VERTICAL HOLD'))command('AP_PANEL_VS_ON',1)
+ }
+ function tick(x){
+  latest=x;
+  if(!armed){
+   if(reason===6){
+    if(ap('ALTITUDE LOCK')&&!ap('VERTICAL HOLD'))status(3);
+    else if(x.now-capture>2200)status(5)
+   }else if(reason===3&&!ap('ALTITUDE LOCK'))status(0);
+   return
+  }
+  const a=armed,t=x.now;
+  if(t<a.start||!ap('MASTER')||yes('SIM ON GROUND')||ap('APPROACH HOLD')||ap('GLIDESLOPE ACTIVE')||ap('GLIDESLOPE ARM'))return stop(4);
+  const remaining=(a.target-x.alt)*a.direction;
+  if(ap('ALTITUDE LOCK')&&!ap('VERTICAL HOLD')&&Math.abs(remaining)<100)return stop(3);
+  if(check(x)||a.serial!==x.serial||x.target!==a.target||x.leg!==a.leg)return stop(4);
+  if(!ap('VERTICAL HOLD')){
+   if(a.rate!==null||t-a.start>2200)stop(5);
+   return
+  }
+  if(a.rate!==null&&t-a.sent>900&&(!Number.isFinite(setpoint())||Math.abs(setpoint()-a.rate)>60))return stop(4);
+  if(remaining<=35){
+   capture=t;command('AP_ALT_HOLD_ON',1);stop(6);return
+  }
+  if(x.dist<=.2||Math.abs(x.vs)>3300||Math.sign(x.vs)!==a.direction)return stop(4);
+  const rate=a.direction*Math.min(3000,Math.max(100,Math.round(Math.abs(x.vs)/100)*100));
+  if(a.rate===null||(t-a.sent>=1000&&rate!==a.rate)){
+   command('AP_VS_VAR_SET_ENGLISH',rate);a.rate=rate;a.sent=t
+  }
+  if(reason===1&&t-a.sent>=250&&Math.abs(setpoint()-rate)<=60)status(2)
+ }
+ return {arm,tick,stop,active:()=>!!armed}
+}
+// D6. WTLine owns both the active and temporary plans. No automatic AP engagement.
+function d6Start(h,s,repo){
+ const {bus,planner,fac,fms}=h,read=(n,u)=>SimVar.GetSimVarValue(n,u||'number');
+ // Keep the SDK synchronizer isolated when the pilot releases GPS output.
+ const output=new s.EventBus(),out=output.getSubscriber();
+ const plans=Object.create(planner);plans.onEvent=k=>out.on(k);
+ const pub=(k,v)=>{bus.pub(k,v,false,true);if(owns)output.pub(k,v,false,true)},d={},mag=a=>(a+720)%360;
+ const sub=bus.getSubscriber(),subs=[];
+ for(const k of ['dtk','xtk','is_tracking','is_suspended','leg_distance_remaining','course_to_steer'])
+  subs.push(sub.on('lnav_'+k).handle(v=>d[k]=v));
+ const ln=new s.LNavComputer(0,bus,planner,undefined,{});
+ let gps=null,owns=false,lock=false,last=0,wp='',revision=-1;
+ const vertical=d6Vertical(read,write,(k,v)=>SimVar.SetSimVarValue('K:'+k,'number',v));
+ write('VSTATE',0);write('GUIDE',0);
+ const active=()=>planner.getFlightPlan(0);
+ function release(){
+  vertical.stop(0);
+  if(owns)SimVar.SetSimVarValue('GPS OVERRIDDEN','Bool',false);
+  owns=false;write('GUIDE',0)
+ }
+ function step(now){
+  if(!h.published||!h.alive)return;
+  const p=active(),lat=read('PLANE LATITUDE','degrees'),lon=read('PLANE LONGITUDE','degrees');
+  const gs=read('GPS GROUND SPEED','knots'),v=read('MAGVAR','degrees'),alt=read('INDICATED ALTITUDE','feet');
+  if(![lat,lon,gs,v,alt].every(Number.isFinite))return release();
+  pub('gps-position',{lat,long:lon,alt:alt*.3048});pub('magvar',v);pub('ground_speed',gs);
+  pub('hdg_deg_true',read('PLANE HEADING DEGREES TRUE','degrees'));pub('track_deg_true',read('GPS GROUND TRUE TRACK','degrees'));pub('zulu_time',read('ZULU TIME','seconds'));
+  if(!h.editingPlan)ln.update();
+  const i=p.activeLateralLeg,l=p.tryGetLeg(i),c=l&&l.calculated;
+  const good=!!(d.is_tracking&&c&&[d.dtk,d.xtk,d.leg_distance_remaining,c.endLat,c.endLon].every(Number.isFinite));
+  const dis=good?Math.max(0,d.leg_distance_remaining):0;
+  let total=dis,target=0,leg=-1,vs=0,dist=0,spd=0;
+  for(let j=i;good&&j<p.length;j++){
+   const a=p.getLeg(j),z=a.verticalData;
+   if([s.LegType.Discontinuity,s.LegType.ThruDiscontinuity,s.LegType.HM,s.LegType.VM,s.LegType.FM].includes(a.leg.type))break;
+   if(j>i)total+=((a.calculated&&a.calculated.distanceWithTransitions)||0)/1852;
+   if(!spd&&z.speedDesc&&z.speedUnit===s.SpeedUnit.IAS)spd=z.speed;
+   if(!target&&z.altDesc===s.AltitudeRestrictionType.At&&z.altitude1>0){
+    leg=j;target=Math.round(z.altitude1/.3048);dist=total;
+    if(total>.2&&gs>30)vs=Math.round((target-alt)*gs/total/60)
+   }
+  }
+  if(good){
+   pub('lnavdata_dtk_mag',mag(d.dtk-v));pub('lnavdata_xtk',d.xtk);pub('lnavdata_waypoint_distance',dis);
+   pub('lnavdata_waypoint_bearing_mag',mag(new s.GeoPoint(lat,lon).bearingTo(c.endLat,c.endLon)-v));
+   pub('lnavdata_destination_distance',total);pub('lnavdata_cdi_scale',1)
+  }
+  if(owns&&good){
+   output.pub('lnav_course_to_steer',d.course_to_steer,false,true);
+   gps.update();
+   if(revision!==h.lastSerial){revision=h.lastSerial;output.pub('fplSegmentChange',{},false,false);wp=''}
+   if(wp!==String(i)){wp=String(i);output.pub('fplActiveLegChange',{},false,false)}
+  }
+  if(owns&&!good&&!ln.isAwaitingCalculate)release();
+  vertical.tick({now,serial:h.lastSerial,leg,target,alt,dist,vs,gs,owns,good,suspended:d.is_suspended});
+  if(now-last>=250||now<last){
+   last=now;
+   const data={LEG:i+1,TRACK:+good,SUSP:+!!d.is_suspended,GUIDE:+owns,ALT:target,VS:vs,DIST:dist,SPD:spd,XTK:good?d.xtk:0};
+   for(const k of Object.keys(data))write(k,data[k])
+  }
+  h.d6Good=good
+ }
+ async function preview(rows){
+  await write('MODN',0);
+  if(!rows)return;
+  for(let i=0;i<rows.length;i+=24){
+   const batch=[];rows.slice(i,i+24).forEach((point,j)=>{
+    const k='MOD'+(i+j);batch.push(write(k+'A',point.lat),write(k+'B',point.lon),write(k+'G',+(point.type>=10)))
+   });
+   await Promise.all(batch)
+  }
+  await write('MODREV',(h.revision||0)+1);await write('MODN',rows.length)
+ }
+ async function action(op,index,arg){
+  const p=active(),a=h.airports[0],b=h.airports[1],mod=repo.planInMod.get();
+  if(op===13){vertical.stop(0);return}
+  if(op===12){if(mod)throw Error('CHECK MOD');vertical.arm(Date.now());return}
+  if(op===14){
+   const yes=k=>!!read(k,'Bool'),armed=()=>yes('AUTOPILOT NAV1 LOCK');
+   const guard=()=>{
+    if(!h.alive||!h.d6Good||d.is_suspended||repo.planInMod.get())throw Error('CHECK LEG');
+    if(yes('AUTOPILOT APPROACH HOLD')||yes('AUTOPILOT GLIDESLOPE ACTIVE'))throw Error('APPROACH ACTIVE');
+    if(!yes('AUTOPILOT MASTER'))throw Error('AP MASTER OFF');
+    if(yes('SIM ON GROUND'))throw Error('AIRBORNE ONLY')
+   };
+   const wait=async(fn,msg)=>{
+    for(let n=0;n<18;n++){guard();if(fn())return;await new Promise(ok=>setTimeout(ok,85))}
+    throw Error(msg)
+   };
+   const gpsSource=()=>yes('GPS DRIVES NAV1');
+   const valid=()=>{
+    const l=p.tryGetLeg(p.activeLateralLeg),c=l&&l.calculated;
+    if(!c||!l.name||!owns||!yes('GPS OVERRIDDEN')||!yes('GPS IS ACTIVE WAY POINT')||!yes('GPS IS ACTIVE FLIGHT PLAN'))return false;
+    const id=String(read('GPS WP NEXT ID','string')||'').trim().toUpperCase();
+    return id===String(l.name).toUpperCase()&&Math.abs(read('GPS WP NEXT LAT','degrees')-c.endLat)<.002&&Math.abs(read('GPS WP NEXT LON','degrees')-c.endLon)<.002
+   };
+   guard();
+   if(armed()&&(!gpsSource()||!owns))throw Error('DISENGAGE NAV');
+   if(!owns)await action(6);
+   await wait(valid,'CHECK GPS WP');
+   if(!gpsSource()){
+    if(armed())throw Error('DISENGAGE NAV');
+    await SimVar.SetSimVarValue('K:TOGGLE_GPS_DRIVES_NAV1','number',0);
+    await wait(gpsSource,'CHECK GPS SOURCE')
+   }
+   guard();if(!valid()||!gpsSource())throw Error('CHECK GPS WP');
+   if(!armed())await SimVar.SetSimVarValue('K:AP_NAV1_HOLD_ON','number',0);
+   await wait(()=>armed()&&gpsSource()&&valid(),'NAV UNCONFIRMED');
+   return
+  }
+  if(op===6){
+   if(!h.d6Good||d.is_suspended||mod||read('AUTOPILOT APPROACH HOLD','Bool'))throw Error('CHECK LEG');
+   if(!owns&&read('GPS OVERRIDDEN','Bool'))throw Error('GPS BUSY');
+   if(!gps)gps=new s.GpsSynchronizer(output,plans,fac);revision=-1;wp='';
+   owns=true;last=0;return
+  }
+  if(op===7){if(read('AUTOPILOT NAV1 LOCK','Bool')&&read('GPS DRIVES NAV1','Bool'))throw Error('DISENGAGE NAV');release();return}
+  if(op===8){if(!d.is_suspended)throw Error('NOT SUSPENDED');pub('suspend_sequencing',false);return}
+  if(op===4||op===5){
+   if(op===4&&vertical.active())throw Error('CANCEL VNAV');
+   if(!mod||!h.pending)throw Error('NO MOD');
+   await preview(null);
+   if(op===4){
+    const plan=fms.getPrimaryModFlightPlan();await plan.calculate(0);
+    const rows=geometry(s,plan,a,b);
+    fms.execModFlightPlan();h.path=rows;h.pending=null;await publish(rows,h)
+   }else{fms.cancelMod();h.pending=null}
+  }else{
+   if(mod)throw Error('EXEC OR CANCEL');
+   const l=p.tryGetLeg(index);
+   if(op<=3&&(!l||!l.leg.fixIcaoStruct.ident))throw Error('SELECT FIX');
+   const seg=l?p.getSegmentIndex(index):0,j=l?index-p.getSegment(seg).offset:0;
+   try{
+    if(op===1){
+     if(!fms.canDirectTo(seg,j))throw Error('INVALID DTO');
+     fms.createDirectTo(seg,j)
+    }else if(op===2){
+     const m=/^(\d{1,3})([LR])$/.exec(arg);
+     if(!m||+m[1]>360)throw Error('USE 090R');
+     const hold=s.FlightPlan.createLeg({type:s.LegType.HM,fixIcaoStruct:l.leg.fixIcaoStruct,course:+m[1],turnDirection:m[2]==='L'?s.LegTurnDirection.Left:s.LegTurnDirection.Right,distanceMinutes:true,distance:1});
+     if(!fms.insertHold(seg,j,hold))throw Error('HOLD REFUSED')
+    }else if(op===3){
+     const m=/^(\d{2,3})\/(\d{1,5})$/.exec(arg);
+     if(!m||+m[1]<60||+m[1]>450||+m[2]>50000)throw Error('USE 220/6000');
+     if(!fms.setUserConstraint(index,{altDesc:s.AltitudeRestrictionType.At,altitude1:+m[2]*.3048,speedDesc:s.SpeedRestrictionType.At,speed:+m[1],speedUnit:s.SpeedUnit.IAS}))throw Error('INVALID FIX')
+    }else if(op>=9&&op<=11){
+     const [name,tr]=arg.split('/'),norm=x=>String(x||'').toUpperCase().replace(/[^A-Z0-9]/g,'');
+     const apt=op===9?a:b,choices=op===9?a.departures:op===10?b.arrivals:b.approaches;
+     const find=(items,test)=>{const hits=items.map((x,i)=>test(x)?i:-1).filter(i=>i>=0);if(hits.length!==1)throw Error(hits.length?'AMBIGUOUS':'NO PROC MATCH');return hits[0]};
+     const idx=find(choices,x=>norm(x.name)===norm(name)),proc=choices[idx],ts=proc.enRouteTransitions||proc.transitions||[];
+     const ti=tr?find(ts,x=>norm(x.name)===norm(tr)):-1;
+     const rw=op===9?p.originRunway:p.destinationRunway;
+     if(op===11){
+      if(rw&&proc.runwayNumber&&norm(proc.runway)!==norm(rw.designation))throw Error('RUNWAY MISMATCH');
+      const inserted=await fms.insertApproach(b,idx,ti);
+      if(!inserted)throw Error('CHECK APPROACH')
+     }else{
+      const ri=rw&&proc.runwayTransitions.length?find(proc.runwayTransitions,x=>x.runwayNumber===rw.direction&&x.runwayDesignation===rw.runwayDesignator):-1;
+      if(op===9)fms.insertDeparture(a,idx,ri,ti,rw);else fms.insertArrival(b,idx,ri,ti,rw)
+     }
+    }else throw Error('UNKNOWN ACTION');
+    if(!repo.planInMod.get())throw Error('NO MOD');
+    const m=fms.getPrimaryModFlightPlan();await m.calculate(0);await preview(geometry(s,m,a,b));
+    h.pending={op,index,arg}
+   }catch(e){if(repo.planInMod.get())fms.cancelMod();throw e}
+  }
+  h.rrSent4=0;h.revision=(h.revision||0)+1
+ }
+ const key=(i,k)=>'L:RR17_D6_'+i+'_'+k;
+ async function poll(){
+  if(lock||!h.published||h.rrWriting||h.loading)return;
+  for(let i=1;i<=4;i++){
+   const get=k=>read(key(i,k)),id=get('REQ');
+   if(!id||id===get('ACK')||Math.abs(Date.now()-(get('TIMEHI')*1e6+get('TIMELO')))>6000)continue;
+   lock=true;h.editing=true;h.editingPlan=[1,2,3,4,5,9,10,11].includes(get('OP'));
+   let result=1;
+   try{
+    if(get('SERHI')*1e6+get('SER')!==h.lastSerial||get('REV')!==(h.revision||0))throw Error('STALE');
+    let arg='';for(let j=0;j<18;j++){const n=get('C'+j);if(!n)break;arg+=String.fromCharCode(n)}
+    await action(get('OP'),get('IDX'),arg)
+   }catch(e){h.lastError=String(e.stack||e);result=2;const msg=String(e.message).toUpperCase().slice(0,17);await Promise.all(Array.from({length:18},(_,j)=>SimVar.SetSimVarValue(key(i,'E'+j),'number',msg.charCodeAt(j)||0)))}
+   finally{lock=false;h.editing=false;h.editingPlan=false}
+   await SimVar.SetSimVarValue(key(i,'RESULT'),'number',result);await SimVar.SetSimVarValue(key(i,'ACK'),'number',id);break
+  }
+ }
+ h.d6={vertical,step,poll,action,ln,close(){if(owns)release();subs.forEach(x=>x.destroy())}};
+}
+async function boot(owner){
+ await rr5Libraries();
+ const s=window.rr17sdk,w=window.wtlinesdk;
+ if(!s||!w)throw Error('SDK LOAD FAILED '+window.rr17sdkError);
+ const bus=new s.EventBus(),fac=new s.FacilityLoader(s.FacilityRepository.getRepository(bus));
+ const calc=new s.FlightPathCalculator(fac,{defaultClimbRate:1800,defaultSpeed:220,bankAngle:25,holdBankAngle:null,courseReversalBankAngle:null,turnAnticipationBankAngle:null,maxBankAngle:25,airplaneSpeedMode:s.FlightPathAirplaneSpeedMode.Default,airplaneWindMode:s.FlightPathAirplaneWindMode.None,calculateDiscontinuityVectors:false},bus);
+ const planner=s.FlightPlanner.getPlanner(bus,calc,w.WTLineFmsUtils.buildWT21LegName);
+ const repo=new w.WTLineLegacyDefaultFlightPlanRepository(planner);
+ const fms=new w.WTLineFms(bus,fac,planner,new s.SmoothingPathCalculator(bus,planner,0),new w.WTLineFixInfoManager(bus,fac,0,planner),repo);
+ Object.assign(owner,{bus,fac,planner,fms});
+ await fms.initFlightPlans();
+ report('WAIT FACILITY');
+ await fac.awaitInitialization();
+ try{d6Start(owner,s,repo)}catch(e){owner.guidanceError=String(e.stack||e)}
+ const manager=await s.FlightPlanRouteManager.getManager();
+ class Loader extends w.WTLineFlightPlanRouteLoader{
+  setCruiseAltitude(){}
+  async loadFromRoute(op,route){
+   if(!route||!route.departureAirport||!route.departureAirport.ident||!route.destinationAirport||!route.destinationAirport.ident||!owner.alive)return false;
+   if(owner.pending||owner.editing||owner.loading||owner.published&&SimVar.GetSimVarValue(prefix+'GUIDE','number')===1)return false;
+   owner.loading=true;report('LOAD',route.departure+' '+route.arrival);
+   try{
+    const loaded=await w.WTLineFlightPlanRouteLoader.prototype.loadFromRoute.call(this,op,route,false);
+    if(!loaded)throw Error('WT LOAD REFUSED');
+    const mod=fms.getPrimaryModFlightPlan();
+    // WTLine can store an airport as metadata without a flyable terminal leg.
+    if(!route.arrival&&!(route.approach&&route.approach.type)&&mod.procedureDetails.approachIndex<0&&mod.procedureDetails.arrivalIndex<0){
+     const dest=route.destinationAirport,tail=mod.tryGetLeg(mod.length-1);
+     if(tail&&!s.ICAO.valueEquals(tail.leg.fixIcaoStruct,dest)&&!route.destinationRunway.number){
+      const end=mod.segmentCount;
+      mod.addSegment(end,s.FlightPlanSegmentType.Destination);
+      mod.addLeg(end,s.FlightPlan.createLeg({type:s.LegType.TF,fixIcaoStruct:dest}))
+     }
+    }
+    await mod.calculate(0);
+    const check=await w.WTLineFlightPlanRouteUtils.createRouteFromFlightPlan(fac,mod);
+    owner.readback=check;
+    if(!rr5Match(route,check))throw Error('MOD ROUTE DIFF');
+    const expectedLegs=Array.from(mod.legs(),l=>[l.leg.type,l.leg.fixIcao]);
+    const [a,b]=await Promise.all([route.departureAirport,route.destinationAirport].map(q=>fac.getFacility(s.FacilityType.Airport,q)));
+    const rows=geometry(s,mod,a,b);
+    if(!owner.alive||op!==this.loadOpId)return false;
+    fms.execModFlightPlan();
+    const committed=planner.getFlightPlan(0);
+    const actualLegs=Array.from(committed.legs(),l=>[l.leg.type,l.leg.fixIcao]);
+    if(JSON.stringify(expectedLegs)!==JSON.stringify(actualLegs))throw Error('EXEC LEGS DIFF');
+    owner.proof=rrProof(route);
+    await write('MODN',0);owner.airports=[a,b];owner.rrExecuted=check;
+    await publish(rows,owner);
+    owner.proofSerial=owner.lastSerial;owner.path=rows;report('ACTIVE',rows.length);return true
+   }catch(e){
+    report('REJECTED',e.stack||String(e));
+    if(repo.planInMod.get())fms.cancelMod();
+    return false
+   }finally{owner.loading=false}
+  }
+ }
+ if(!owner.alive)return;
+ const loader=new Loader(fms,0),sync=new w.WTLineFlightPlanRouteSyncManager(fms);
+ Object.assign(owner,{loader,sync,manager});
+ sync.init(manager,loader);sync.startAutoReply();sync.startAutoSync();report('READY')
+}
+class RR17D5 extends BaseInstrument{
+ get templateID(){return 'RR17_D5_CORE'}
+ connectedCallback(){
+  super.connectedCallback();if(this.alive)return;
+  this.alive=true;this.published=false;this.next=0;window.RR17D5=this;
+  this.ready=boot(this).catch(e=>report('BOOT FAILED',e.stack||String(e)))
+ }
+ Update(){
+  super.Update();const now=Date.now();
+  if(this.alive&&this.d6&&this.published&&!this.loading){
+   try{this.d6.step(now)}catch(e){this.guidanceError=String(e.stack||e)}
+   if(!this.pollAt||now>=this.pollAt){this.pollAt=now+200;this.d6.poll().catch(e=>this.lastError=String(e))}
+  }
+  if(this.alive&&this.published&&now>=this.next){this.next=now+1000;split('BEAT',now).catch(e=>report('BEAT FAILED',e))}
+ }
+ disconnectedCallback(){
+  this.alive=false;if(this.d6)this.d6.close();if(this.sync)this.sync.destroy();
+  if(super.disconnectedCallback)super.disconnectedCallback()
+ }
+}
+registerInstrument('rr17-d5-core-element',RR17D5);
+})();
+// Read the executed WTLine plan, never the temporary plan or map samples.
+(function(){
+ if(window.rrActiveTimer!=null)clearInterval(window.rrActiveTimer);
+ const put=(k,n)=>SimVar.SetSimVarValue('L:RR17_D1_5_CDU_'+k,'number',n);
+ async function send(h){
+  if(!h||!h.alive||!h.published||!h.lastSerial||h.editing||h.loading||h.rrWriting||h.rrSent4===h.lastSerial)return;
+  const serial=h.lastSerial;
+  const p=h.pending?h.fms.getPrimaryModFlightPlan():h.planner.getFlightPlan(0),r=h.rrExecuted||h.readback;
+  if(!r||!p)return;
+  const rw=a=>a&&a.number?a.number+(a.designator||''):'';
+  const legList=[];
+  for(const l of p.legs()){
+   const kind=window.rr17sdk.LegType[l.leg.type]||'';
+   const name=/discontinuity/i.test(kind)?'DISCONT':l.name||l.leg.fixIcaoStruct.ident||kind;
+   legList.push([String(name).slice(0,12),kind.length<=4?kind:'',l.verticalData.altDesc?Math.round(l.verticalData.altitude1/.3048):0,l.verticalData.speedDesc?l.verticalData.speed:0])
+  }
+  const data={from:r.departureAirport.ident,to:r.destinationAirport.ident,dep:rw(r.departureRunway),arr:rw(r.destinationRunway),sid:r.departure||'',star:r.arrival||'',exit:r.departureTransition||'',entry:r.arrivalTransition||'',legs:legList};
+  data.proof=!h.pending&&h.proofSerial===serial?h.proof:'';data.revision=h.revision||0;data.mod=h.pending||null;
+  if(h.airports){
+   const d=p.procedureDetails,A=h.airports[0],B=h.airports[1];
+   const dep=A.departures[d.departureIndex],arr=B.arrivals[d.arrivalIndex],app=B.approaches[d.approachIndex];
+   data.sid=dep?dep.name:'';data.star=arr?arr.name:'';data.app=app?app.name:'';
+   const t=dep&&dep.enRouteTransitions[d.departureTransitionIndex],u=arr&&arr.enRouteTransitions[d.arrivalTransitionIndex];data.exit=t?t.name:'';data.entry=u?u.name:'';
+  }
+  const s=JSON.stringify(data).replace(/[^ -~]/g,'?');
+  if(s.length>16384)throw Error('CDU plan exceeds capacity');
+  h.rrWriting=true;
+  try{
+   await put('VALID',0);
+   for(let i=0;i<s.length;i+=240){
+    const batch=[];
+    for(let j=i;j<Math.min(i+240,s.length);j+=4){
+     let v=0;for(let t=0;t<4;t++)v=v*128+(s.charCodeAt(j+t)||0);
+     batch.push(put('D'+j/4,v))
+    }
+    await Promise.all(batch);
+    if(h.lastSerial!==serial||!h.alive)return
+   }
+   await Promise.all([put('REV',data.revision),put('SIZE',s.length),put('HI',Math.floor(serial/1000000)),put('LO',serial%1000000)]);
+   await put('VALID',2);h.rrSent4=serial;h.rrPublishError=''
+  }finally{h.rrWriting=false}
+ }
+ function tick(){const h=window.RR17D5;send(h).catch(e=>{if(h)h.rrPublishError=String(e)})}
+ window.rrActiveTimer=setInterval(tick,500);tick()
+})();
+})();

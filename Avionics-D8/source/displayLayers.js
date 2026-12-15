@@ -1,0 +1,131 @@
+// Native terrain and weather are behind both alternating Coherent canvases.
+function rrLayers(canvas){
+ let root,component,weather,wxColors,gain=-1,colors,loading=false,dead=false,retry=0,last=0,page=-1,oldRange=0;
+ const state={status:'WAIT',traffic:null,at:0,frameAt:0,frames:0};let requested=0;
+ let listener,busy=false,query=0;
+ async function create(){
+  loading=true;
+  try{
+   if(typeof EWeatherRadar==='undefined'||typeof EBingMode==='undefined'||typeof EBingReference==='undefined'||typeof BingMapsFlags==='undefined'){
+    await rr17Include(window,'/JS/NetBingMap.js')
+   }
+   if(!window.rr17sdk){
+    if(!window.Avionics)await rr17Include(window,'/JS/Avionics.js');
+    await rr17Include(window,'/Pages/VCockpit/Instruments/C17/RR_CENTER_01/C2SDK.js')
+   }
+   if(dead)return;
+   const sdk=window.rr17sdk,F=sdk.FSComponent,B=sdk.BingComponent;
+   root=document.createElement('div');root.style.cssText='position:absolute;display:none;overflow:hidden;pointer-events:none;transform-origin:50% 50%';
+   canvas.parentNode.insertBefore(root,canvas);
+   const bands=['103f79','206048','327347','548547','86904c','af934e','ae7842','98623e','865039','774b3d','765c50','846e60','908074','a7998d','c1b7b0','d6d2ce','fbfbff'];
+   state.terrain=[B.hexaToRGBColor('#093a75')].concat(bands.slice(1).map(c=>B.hexaToRGBColor('#'+c)));
+   colors=sdk.ArraySubject.create(state.terrain);
+   weather=sdk.Subject.create({mode:EWeatherRadar.OFF,arcRadians:Math.PI/2});
+   wxColors=sdk.ArraySubject.create(Array.from(B.DEFAULT_WEATHER_COLORS));
+   const node=F.buildComponent(B,{id:'RR17_NATIVE_'+device,mode:EBingMode.PLANE,earthColors:colors,
+    earthColorsElevationRange:sdk.Vec2Subject.create(sdk.Vec2Math.create(0,15000)),wxrMode:weather,wxrColors:wxColors,
+    resolution:sdk.Vec2Subject.create(sdk.Vec2Math.create(1024,1024))});
+   component=node.instance;
+   // A bound image URL can survive page changes. Count simulator frames by UID.
+   const onFrame=component.onMapUpdate;
+   component.onMapUpdate=(uid,src)=>{
+    onFrame(uid,src);
+    if(!dead&&component&&component.uid===uid&&src&&component.isAwake()){
+     state.frames++;state.frameAt=Date.now()
+    }
+   };
+   F.render(node,root);component.sleep();state.status='BINDING'
+  }catch(e){state.status=String(e);retry=Date.now()+30000;if(root)root.remove();root=null;component=null}
+  finally{loading=false}
+ }
+ function hide(){if(root)root.style.display='none';if(component&&component.isAwake())component.sleep();page=-1}
+ function traffic(now){
+  if(typeof RegisterViewListener!=='function'||busy||now<query)return;
+  query=now+1000;
+  if(!listener){
+   busy=true;
+   try{listener=RegisterViewListener('JS_LISTENER_AIR_TRAFFIC',()=>{busy=false})}catch(e){busy=false}
+   return
+  }
+  busy=true;
+  Promise.race([Promise.resolve().then(()=>listener.call('GET_AIR_TRAFFIC')),new Promise(ok=>setTimeout(ok,1800))]).then(rows=>{
+   if(!dead&&Array.isArray(rows)){state.traffic=rows;state.at=Date.now()}
+  }).catch(()=>{}).then(()=>{busy=false})
+ }
+ state.update=(mode,read,side,now)=>{
+  state.visible=false;
+  try{
+   if(mode===8)traffic(now);
+   if(mode!==2&&mode!==7&&mode!==10){hide();return}
+   const lat=read('PLANE LATITUDE','degrees'),lon=read('PLANE LONGITUDE','degrees'),h=read('PLANE HEADING DEGREES TRUE','degrees');
+   if(typeof RegisterViewListener!=='function'||![lat,lon,h].every(Number.isFinite)||Math.abs(lat)>85){hide();return}
+   if(!component){if(!loading&&now>=retry)create();return}
+   const range=[5,10,20,40,80,160,320][read('L:RR17_'+side+'_RANGE','enum')]||20;
+   const radar=mode===10,chart=mode===7,scale=chart?310:radar?590:476,half=chart?520:radar?590:630,y=chart?390:radar?676:565;
+   const selected=read('L:RR17_'+side+'_WX_GAIN','number')||0;
+   if(radar&&gain!==selected){
+    const factor=[1,.55,1.8][selected]||1;
+    wxColors.set(window.rr17sdk.BingComponent.DEFAULT_WEATHER_COLORS.map(x=>[x[0],x[1]*factor]));
+    gain=selected;requested=now;state.frameAt=0
+   }
+   if(page!==mode||oldRange!==range){requested=now;state.frameAt=0}
+   if(page!==mode){
+    component.wake();
+    colors.set(radar?state.terrain.map(()=>0):state.terrain);
+    weather.set({mode:radar?EWeatherRadar.HORIZONTAL:EWeatherRadar.OFF,arcRadians:Math.PI/2});
+    Object.assign(root.style,{left:(92+(400-half)*1.045)+'px',top:(73+(y-half)*1.067)+'px',width:2*half*1.045+'px',height:2*half*1.067+'px',display:'block'});
+   }
+   if(page!==mode||oldRange!==range||now-last>=250||now<last){
+    component.setPositionRadius(new LatLong(lat,lon),range*1852*half/scale);last=now;oldRange=range
+   }
+   page=mode;root.style.transform=mode===2?'scale(1.045,1.067) rotate('+(-h)+'deg) scale('+1/1.045+','+1/1.067+')':'rotate(0deg)';
+   const img=root.querySelector('img');
+   state.age=now-(state.frameAt||requested);
+   state.visible=!!(state.frameAt&&state.age<6500&&img&&img.naturalWidth>0&&img.getAttribute('src'));
+   state.status=state.visible?'IMAGE':state.age>=6500?'STALE':'WAIT'
+  }catch(e){state.status=String(e);if(root)root.style.display='none'}
+ };
+ state.destroy=()=>{dead=true;if(component)component.destroy();if(root)root.remove()};
+ return state
+}
+function rrPpi(g,mode,read,side,layer){
+ const r=[5,10,20,40,80,160,320][read('L:RR17_'+side+'_RANGE','enum')]||20;
+ const white='#e4f1ff',blue='#56dfff',amber='#ffd056',hdg=read('PLANE HEADING DEGREES MAGNETIC','degrees'),h=read('PLANE HEADING DEGREES TRUE','degrees');
+ function text(s,x,y,c,n){g.font='bold '+(n||24)+'px Consolas,monospace';g.fillStyle=c||white;g.textAlign='center';g.fillText(s,x,y)}
+ function line(x,y,a,b){g.beginPath();g.moveTo(x,y);g.lineTo(a,b);g.stroke()}
+ const radar=mode===10,traffic=mode===8,Y=radar?676:375,R=radar?590:296;
+ g.save();g.translate(400,Y);g.strokeStyle='#97aec4';g.lineWidth=2;
+ if(radar){
+  if(layer.visible){g.save();g.beginPath();g.moveTo(0,0);g.arc(0,0,R,-3*Math.PI/4,-Math.PI/4);g.clip();g.clearRect(-400,-R,800,R);g.restore()}
+  line(0,0,-400,-400);line(0,0,400,-400)
+ }
+ for(let i=1;i<=4;i++){
+  g.setLineDash(i===4?[]:[16,11]);g.beginPath();g.arc(0,0,R*i/4,radar?-3*Math.PI/4:0,radar?-Math.PI/4:2*Math.PI);g.stroke();
+  text(String(r*i/4),-40,-R*i/4+21,white,18)
+ }
+ g.setLineDash([]);line(0,20,0,-26);line(-20,0,20,0);line(-8,12,8,12);
+ if(!radar)for(let i=0;i<36;i++){line(0,-R,0,-R+(i%3?8:17));g.rotate(Math.PI/18)}
+ if(traffic){
+  const pos={lat:read('PLANE LATITUDE','degrees'),lon:read('PLANE LONGITUDE','degrees')},alt=read('PLANE ALTITUDE','feet');
+  if(!layer.traffic||Date.now()-layer.at>4000)text('TRAFFIC UNAVAILABLE',0,150,amber);
+  else if(![pos.lat,pos.lon,h,alt].every(Number.isFinite))text('POS UNAVAILABLE',0,150,amber);
+  else{
+   const list=[];
+   for(const a of layer.traffic){
+    if(![a.lat,a.lon,a.alt].every(Number.isFinite))continue;
+    const p=rrProject(pos,a,h),d=Math.hypot(p[0],p[1]);
+    if(d<=r)list.push({p,d,z:Math.round((a.alt/0.3048-alt)/100)})
+   }
+   for(const t of list.sort((a,b)=>a.d-b.d).slice(0,32)){
+    g.save();g.translate(t.p[0]*R/r,t.p[1]*R/r);g.strokeStyle=blue;g.rotate(Math.PI/4);g.strokeRect(-7,-7,14,14);g.rotate(-Math.PI/4);
+    text((t.z>=0?'+':'')+t.z,0,t.z>=0?-15:28,blue,19);g.restore()
+   }
+  }
+ }else if(!radar)text('NO SKE SOURCE',0,150,amber);
+ else if(!layer.visible)text(layer.status==='STALE'?'WX STALE':layer.status==='WAIT'?'WX WAIT':'WX UNAVAILABLE',0,-180,amber);
+ g.restore();
+ text(traffic?'TRAFFIC':radar?'WX RADAR':'SKE',104,45,blue);
+ text(Number.isFinite(hdg)?('00'+(Math.round(hdg)%360||360)).slice(-3)+' M':'---',400,45);
+ text(r+' NM',695,45);text('GS '+Math.round(read('GPS GROUND SPEED','knots')),100,730);
+ text(traffic?'DISPLAY ONLY':radar?'90 DEG '+(['NORM','HIGH','LOW'][read('L:RR17_'+side+'_WX_GAIN','number')]||'NORM'):'STATION KEEPING',620,730,blue,21)
+}
