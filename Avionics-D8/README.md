@@ -3,16 +3,28 @@
 Experimental overlay for the installed Delta Simulations C-17 **4.7.0**. Use only with Microsoft Flight Simulator. **OFFLINE ONLY** for the TypeScript build. The [original D8 branch](https://github.com/Im561/MSFS-C-17/tree/avionics-d8/Avionics-D8) remains available for comparison. The overlay includes the preceding avionics work, so D7 is unnecessary.
 
 ## Install
-Download the Avionics-D8 folder, including its overlay subfolder. Use Node.js 24 on Windows. Close MSFS and run these commands from this directory, substituting the path to your installed aircraft folder containing manifest.json.
+Download the Avionics-D8 folder, including the overlay and source subfolders. Use Node.js 24 on Windows. Close MSFS and run these commands from this directory, substituting the path to your installed aircraft folder containing manifest.json.
 
     node install.cjs "D:\Community\deltasimulations-c17" --check
     node install.cjs "D:\Community\deltasimulations-c17"
 
-To verify an existing installation without changing it, run the command below. It compares all 44 overlay files byte for byte and checks each layout entry and file size. The installer --check command tests package compatibility only.
+To verify an existing installation without changing it, run the command below. It compares all 46 overlay files and the generated cockpit buffer byte for byte and checks each layout entry and file size. The --check option validates the original buffer and calculates the new display mapping in memory without writing to the aircraft. Installation creates a separate RR17Cockpit.bin from the local C17int.bin and leaves the original intact. Allow about 83 MB for this copy, plus backup space.
 
     node install.cjs "D:\Community\deltasimulations-c17" --verify
 
 Keep the backup printed by the installer. To restore with the sim closed, remove only files listed in the backup's added.json, then copy the backed-up SimObjects, html_ui and layout.json entries back to the aircraft folder. Alternatively reinstall the original aircraft.
+
+## Radio, NAV DISPLAY, SKE and clock checks
+
+**OFFLINE ONLY** for these controls. Verify physical click targets, brightness and legibility in a powered MSFS cockpit.
+
+- Each glareshield radio has its own OFF/BRT arrows. Step down to blank the display and up to bring it back. The arrows leave the radio tuned.
+- Turn either NAV DISPLAY knob to change that seat’s PFD and compass. MSN shows mission/GPS data. Positions 1 and 2 show the respective VOR/ILS receiver. The selector leaves autopilot guidance and radio tuning unchanged. Before the first selection, a coupled receiver can appear automatically.
+- Press SKE on any CDU. L3 selects the SKE page on MFD 2 for the pilot or MFD 3 for the copilot. R3 restores the previous MFD page from that CDU. L6 or SKE returns to the previous CDU page.
+- Each clock has separate SEL and CTRL targets on the lower bezel. SEL cycles UTC, local time and elapsed time. CTRL starts, stops and resets the elapsed timer.
+- DIST1 and DIST2 show NAV1 and NAV2 DME in nautical miles on both sides. Dashes mean the receiver has no valid distance. A valid zero reads 0.0.
+
+**NOT BUILT** — TAC, ETAC and SKE formation feeds. The selectors identify these positions without supplying synthetic guidance.
 
 ## SimBrief import
 

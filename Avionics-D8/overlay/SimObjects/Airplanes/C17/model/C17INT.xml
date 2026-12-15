@@ -1222,10 +1222,45 @@
 <EMISSIVE_CODE>1 (A:GLASSCOCKPIT AUTOMATIC BRIGHTNESS, number) +</EMISSIVE_CODE>
 </UseTemplate>
 </Component>
-<Component ID="Radio_Disp_1" Node="Radio_Disp_1">
+<Component ID="RR17_RADIO1_SCREEN" Node="RR17_RADIO1_SCREEN">
+  <UseTemplate Name="ASOBO_GT_Visibility">
+    <VISIBILITY_CODE>(L:RR17_RADIO1_BRT,number) -5 &gt;</VISIBILITY_CODE>
+  </UseTemplate>
   <UseTemplate Name="ASOBO_GT_Material_Emissive_Code">
-<EMISSIVE_CODE>1 (A:GLASSCOCKPIT AUTOMATIC BRIGHTNESS, number) +</EMISSIVE_CODE>
-</UseTemplate>
+    <EMISSIVE_CODE>(L:RR17_RADIO1_BRT,number) 5 + 0 max 8 min 5 / 1 (A:GLASSCOCKPIT AUTOMATIC BRIGHTNESS, number) + *</EMISSIVE_CODE>
+  </UseTemplate>
+</Component>
+<Component ID="RR17_RADIO1_DEC" Node="Cube.442">
+  <UseTemplate Name="ASOBO_GT_Interaction_LeftSingle_Code">
+    <TOOLTIPID>RADIO 1 DIM / OFF</TOOLTIPID>
+    <LEFT_SINGLE_CODE>(L:RR17_RADIO1_BRT,number) 1 - -5 max (&gt;L:RR17_RADIO1_BRT,number)</LEFT_SINGLE_CODE>
+  </UseTemplate>
+</Component>
+<Component ID="RR17_RADIO1_INC" Node="Cube.441">
+  <UseTemplate Name="ASOBO_GT_Interaction_LeftSingle_Code">
+    <TOOLTIPID>RADIO 1 BRT</TOOLTIPID>
+    <LEFT_SINGLE_CODE>(L:RR17_RADIO1_BRT,number) 1 + 3 min (&gt;L:RR17_RADIO1_BRT,number)</LEFT_SINGLE_CODE>
+  </UseTemplate>
+</Component>
+<Component ID="RR17_RADIO2_SCREEN" Node="RR17_RADIO2_SCREEN">
+  <UseTemplate Name="ASOBO_GT_Visibility">
+    <VISIBILITY_CODE>(L:RR17_RADIO2_BRT,number) -5 &gt;</VISIBILITY_CODE>
+  </UseTemplate>
+  <UseTemplate Name="ASOBO_GT_Material_Emissive_Code">
+    <EMISSIVE_CODE>(L:RR17_RADIO2_BRT,number) 5 + 0 max 8 min 5 / 1 (A:GLASSCOCKPIT AUTOMATIC BRIGHTNESS, number) + *</EMISSIVE_CODE>
+  </UseTemplate>
+</Component>
+<Component ID="RR17_RADIO2_DEC" Node="Cube.210">
+  <UseTemplate Name="ASOBO_GT_Interaction_LeftSingle_Code">
+    <TOOLTIPID>RADIO 2 DIM / OFF</TOOLTIPID>
+    <LEFT_SINGLE_CODE>(L:RR17_RADIO2_BRT,number) 1 - -5 max (&gt;L:RR17_RADIO2_BRT,number)</LEFT_SINGLE_CODE>
+  </UseTemplate>
+</Component>
+<Component ID="RR17_RADIO2_INC" Node="Cube.209">
+  <UseTemplate Name="ASOBO_GT_Interaction_LeftSingle_Code">
+    <TOOLTIPID>RADIO 2 BRT</TOOLTIPID>
+    <LEFT_SINGLE_CODE>(L:RR17_RADIO2_BRT,number) 1 + 3 min (&gt;L:RR17_RADIO2_BRT,number)</LEFT_SINGLE_CODE>
+  </UseTemplate>
 </Component>
 
 
@@ -1329,6 +1364,58 @@
     <LEFT_SINGLE_CODE>(L:RR17_MFD4_BRT,number) 1 - -4 max (&gt;L:RR17_MFD4_BRT,number)</LEFT_SINGLE_CODE>
   </UseTemplate>
 </Component>
+<!-- RR17 NAV DISPLAY -->
+<Component ID="RR17_P_NAV_DISPLAY" Node="Cylinder.138">
+  <UseTemplate Name="ASOBO_GT_Anim_Code">
+    <ANIM_NAME>RR17_P_NAV_DISPLAY_ROT</ANIM_NAME>
+    <ANIM_LENGTH>360</ANIM_LENGTH>
+    <ANIM_LAG>350</ANIM_LAG>
+    <ANIM_CODE>270 (L:RR17_P_NAV_DISPLAY,number) -3 max 2 min 0.5 + 35 * -</ANIM_CODE>
+  </UseTemplate>
+  <UseTemplate Name="ASOBO_GT_Interaction_WheelLeftSingle_Axis">
+    <AXIS>X</AXIS>
+    <TOOLTIPID>NAV DISPLAY</TOOLTIPID>
+    <POSITIVE_AXIS_CODE>(L:RR17_P_NAV_DISPLAY,number) -3 max 2 min 1 + 2 min (&gt;L:RR17_P_NAV_DISPLAY,number) 1 (&gt;L:RR17_P_NAV_DISPLAY_SET,bool)</POSITIVE_AXIS_CODE>
+    <NEGATIVE_AXIS_CODE>(L:RR17_P_NAV_DISPLAY,number) -3 max 2 min 1 - -3 max (&gt;L:RR17_P_NAV_DISPLAY,number) 1 (&gt;L:RR17_P_NAV_DISPLAY_SET,bool)</NEGATIVE_AXIS_CODE>
+  </UseTemplate>
+</Component>
+<Component ID="RR17_CP_NAV_DISPLAY" Node="Cylinder.146">
+  <UseTemplate Name="ASOBO_GT_Anim_Code">
+    <ANIM_NAME>RR17_CP_NAV_DISPLAY_ROT</ANIM_NAME>
+    <ANIM_LENGTH>360</ANIM_LENGTH>
+    <ANIM_LAG>350</ANIM_LAG>
+    <ANIM_CODE>270 (L:RR17_CP_NAV_DISPLAY,number) -3 max 2 min 0.5 + 35 * -</ANIM_CODE>
+  </UseTemplate>
+  <UseTemplate Name="ASOBO_GT_Interaction_WheelLeftSingle_Axis">
+    <AXIS>X</AXIS>
+    <TOOLTIPID>NAV DISPLAY</TOOLTIPID>
+    <POSITIVE_AXIS_CODE>(L:RR17_CP_NAV_DISPLAY,number) -3 max 2 min 1 + 2 min (&gt;L:RR17_CP_NAV_DISPLAY,number) 1 (&gt;L:RR17_CP_NAV_DISPLAY_SET,bool)</POSITIVE_AXIS_CODE>
+    <NEGATIVE_AXIS_CODE>(L:RR17_CP_NAV_DISPLAY,number) -3 max 2 min 1 - -3 max (&gt;L:RR17_CP_NAV_DISPLAY,number) 1 (&gt;L:RR17_CP_NAV_DISPLAY_SET,bool)</NEGATIVE_AXIS_CODE>
+  </UseTemplate>
+</Component>
+<!-- END RR17 NAV DISPLAY -->
+<!-- RR17 clock controls -->
+<Component ID="RR17_CLOCK_P_SEL" Node="RR17_CLOCK_P_SEL">
+<UseTemplate Name="ASOBO_GT_Interaction_LeftSingle_Code">
+<TOOLTIPID>SEL - UTC / LOCAL / ELAPSED</TOOLTIPID>
+<LEFT_SINGLE_CODE>(L:RR17_CLOCK_P_SEL,number) 1 + 3 % (&gt;L:RR17_CLOCK_P_SEL,number)</LEFT_SINGLE_CODE>
+</UseTemplate></Component>
+<Component ID="RR17_CLOCK_P_CTRL" Node="RR17_CLOCK_P_CTRL">
+<UseTemplate Name="ASOBO_GT_Interaction_LeftSingle_Code">
+<TOOLTIPID>CTRL - START / STOP / RESET</TOOLTIPID>
+<LEFT_SINGLE_CODE>(L:RR17_CLOCK_P_CTRL,number) 1 + 65536 % (&gt;L:RR17_CLOCK_P_CTRL,number)</LEFT_SINGLE_CODE>
+</UseTemplate></Component>
+<Component ID="RR17_CLOCK_CP_SEL" Node="RR17_CLOCK_CP_SEL">
+<UseTemplate Name="ASOBO_GT_Interaction_LeftSingle_Code">
+<TOOLTIPID>SEL - UTC / LOCAL / ELAPSED</TOOLTIPID>
+<LEFT_SINGLE_CODE>(L:RR17_CLOCK_CP_SEL,number) 1 + 3 % (&gt;L:RR17_CLOCK_CP_SEL,number)</LEFT_SINGLE_CODE>
+</UseTemplate></Component>
+<Component ID="RR17_CLOCK_CP_CTRL" Node="RR17_CLOCK_CP_CTRL">
+<UseTemplate Name="ASOBO_GT_Interaction_LeftSingle_Code">
+<TOOLTIPID>CTRL - START / STOP / RESET</TOOLTIPID>
+<LEFT_SINGLE_CODE>(L:RR17_CLOCK_CP_CTRL,number) 1 + 65536 % (&gt;L:RR17_CLOCK_CP_CTRL,number)</LEFT_SINGLE_CODE>
+</UseTemplate></Component>
+<!-- /RR17 clock controls -->
 <Component ID="RR17_D5_1_PPI" Node="PushButton_PFD_1_3">
  <UseTemplate Name="ASOBO_GT_Anim_Code"><ANIM_NAME>PushButton_PFD_1_3</ANIM_NAME><ANIM_LENGTH>100</ANIM_LENGTH><ANIM_LAG>1000</ANIM_LAG><ANIM_CODE>(O:RR17_DOWN,seconds) (P:Absolute time,seconds) &gt; 100 *</ANIM_CODE></UseTemplate>
  <UseTemplate Name="ASOBO_GT_Interaction_LeftSingle_Code"><TOOLTIPID>PPI</TOOLTIPID><LEFT_SINGLE_CODE>(P:Absolute time,seconds) 0.14 + (&gt;O:RR17_DOWN,seconds) (L:RR17_D2_MFD1,number) 9 == if{ 10 (&gt;L:RR17_D2_MFD1,number) (&gt;H:RR17_D2_1_9) } els{ (L:RR17_D2_MFD1,number) 10 == if{ 11 (&gt;L:RR17_D2_MFD1,number) (&gt;H:RR17_D2_1_10) } els{ 9 (&gt;L:RR17_D2_MFD1,number) (&gt;H:RR17_D2_1_8) } }</LEFT_SINGLE_CODE></UseTemplate>
@@ -4527,12 +4614,15 @@
 </Component>
     <Component ID="RR17_Cube_333" Node="Cube.333"><UseTemplate Name="ASOBO_GT_Interaction_LeftSingle_Code"><TOOLTIPID>COMM</TOOLTIPID><LEFT_SINGLE_CODE>(&gt;H:RR17_1_COMM)</LEFT_SINGLE_CODE></UseTemplate></Component>
     <Component ID="RR17_Cube_337" Node="Cube.337"><UseTemplate Name="ASOBO_GT_Interaction_LeftSingle_Code"><TOOLTIPID>INDEX</TOOLTIPID><LEFT_SINGLE_CODE>(&gt;H:RR17_1_INDEX)</LEFT_SINGLE_CODE></UseTemplate></Component>
+<Component ID="RR17_Cube_338" Node="Cube.338"><UseTemplate Name="ASOBO_GT_Interaction_LeftSingle_Code"><TOOLTIPID>SKE</TOOLTIPID><LEFT_SINGLE_CODE>(&gt;H:RR17_1_SKE)</LEFT_SINGLE_CODE></UseTemplate></Component>
     <Component ID="RR17_Cube_349" Node="Cube.349"><UseTemplate Name="ASOBO_GT_Interaction_LeftSingle_Code"><TOOLTIPID>IDX</TOOLTIPID><LEFT_SINGLE_CODE>(&gt;H:RR17_1_IDX)</LEFT_SINGLE_CODE></UseTemplate></Component>
     <Component ID="RR17_Cube_465" Node="Cube.465"><UseTemplate Name="ASOBO_GT_Interaction_LeftSingle_Code"><TOOLTIPID>COMM</TOOLTIPID><LEFT_SINGLE_CODE>(&gt;H:RR17_2_COMM)</LEFT_SINGLE_CODE></UseTemplate></Component>
     <Component ID="RR17_Cube_467" Node="Cube.467"><UseTemplate Name="ASOBO_GT_Interaction_LeftSingle_Code"><TOOLTIPID>INDEX</TOOLTIPID><LEFT_SINGLE_CODE>(&gt;H:RR17_2_INDEX)</LEFT_SINGLE_CODE></UseTemplate></Component>
+<Component ID="RR17_Cube_468" Node="Cube.468"><UseTemplate Name="ASOBO_GT_Interaction_LeftSingle_Code"><TOOLTIPID>SKE</TOOLTIPID><LEFT_SINGLE_CODE>(&gt;H:RR17_2_SKE)</LEFT_SINGLE_CODE></UseTemplate></Component>
     <Component ID="RR17_Cube_469" Node="Cube.469"><UseTemplate Name="ASOBO_GT_Interaction_LeftSingle_Code"><TOOLTIPID>IDX</TOOLTIPID><LEFT_SINGLE_CODE>(&gt;H:RR17_2_IDX)</LEFT_SINGLE_CODE></UseTemplate></Component>
     <Component ID="RR17_Cube_151" Node="Cube.151"><UseTemplate Name="ASOBO_GT_Interaction_LeftSingle_Code"><TOOLTIPID>COMM</TOOLTIPID><LEFT_SINGLE_CODE>(&gt;H:RR17_3_COMM)</LEFT_SINGLE_CODE></UseTemplate></Component>
     <Component ID="RR17_Cube_339" Node="Cube.339"><UseTemplate Name="ASOBO_GT_Interaction_LeftSingle_Code"><TOOLTIPID>INDEX</TOOLTIPID><LEFT_SINGLE_CODE>(&gt;H:RR17_3_INDEX)</LEFT_SINGLE_CODE></UseTemplate></Component>
+<Component ID="RR17_Cube_340" Node="Cube.340"><UseTemplate Name="ASOBO_GT_Interaction_LeftSingle_Code"><TOOLTIPID>SKE</TOOLTIPID><LEFT_SINGLE_CODE>(&gt;H:RR17_3_SKE)</LEFT_SINGLE_CODE></UseTemplate></Component>
     <Component ID="RR17_Cube_341" Node="Cube.341"><UseTemplate Name="ASOBO_GT_Interaction_LeftSingle_Code"><TOOLTIPID>IDX</TOOLTIPID><LEFT_SINGLE_CODE>(&gt;H:RR17_3_IDX)</LEFT_SINGLE_CODE></UseTemplate></Component>
     <Component ID="RR17_btn_CDU1_L_1_002" Node="btn_CDU1_L_1.002"><UseTemplate Name="ASOBO_GT_Interaction_LeftSingle_Code"><TOOLTIPID>L1</TOOLTIPID><LEFT_SINGLE_CODE>(&gt;H:RR17_3_L1)</LEFT_SINGLE_CODE></UseTemplate></Component>
     <Component ID="RR17_btn_CDU1_L_2_002" Node="btn_CDU1_L_2.002"><UseTemplate Name="ASOBO_GT_Interaction_LeftSingle_Code"><TOOLTIPID>L2</TOOLTIPID><LEFT_SINGLE_CODE>(&gt;H:RR17_3_L2)</LEFT_SINGLE_CODE></UseTemplate></Component>
@@ -4550,6 +4640,7 @@
     <Component ID="RR17_btn_CDU1_page_next_001" Node="btn_CDU1_page_next.001"><UseTemplate Name="ASOBO_GT_Interaction_LeftSingle_Code"><TOOLTIPID>NEXTPAGE</TOOLTIPID><LEFT_SINGLE_CODE>(&gt;H:RR17_3_NEXTPAGE)</LEFT_SINGLE_CODE></UseTemplate></Component>
     <Component ID="RR17_Cube_473" Node="Cube.473"><UseTemplate Name="ASOBO_GT_Interaction_LeftSingle_Code"><TOOLTIPID>COMM</TOOLTIPID><LEFT_SINGLE_CODE>(&gt;H:RR17_4_COMM)</LEFT_SINGLE_CODE></UseTemplate></Component>
     <Component ID="RR17_Cube_475" Node="Cube.475"><UseTemplate Name="ASOBO_GT_Interaction_LeftSingle_Code"><TOOLTIPID>INDEX</TOOLTIPID><LEFT_SINGLE_CODE>(&gt;H:RR17_4_INDEX)</LEFT_SINGLE_CODE></UseTemplate></Component>
+<Component ID="RR17_Cube_476" Node="Cube.476"><UseTemplate Name="ASOBO_GT_Interaction_LeftSingle_Code"><TOOLTIPID>SKE</TOOLTIPID><LEFT_SINGLE_CODE>(&gt;H:RR17_4_SKE)</LEFT_SINGLE_CODE></UseTemplate></Component>
     <Component ID="RR17_Cube_477" Node="Cube.477"><UseTemplate Name="ASOBO_GT_Interaction_LeftSingle_Code"><TOOLTIPID>IDX</TOOLTIPID><LEFT_SINGLE_CODE>(&gt;H:RR17_4_IDX)</LEFT_SINGLE_CODE></UseTemplate></Component>
     <Component ID="RR17_btn_CDU1_L_1_004" Node="btn_CDU1_L_1.004"><UseTemplate Name="ASOBO_GT_Interaction_LeftSingle_Code"><TOOLTIPID>L1</TOOLTIPID><LEFT_SINGLE_CODE>(&gt;H:RR17_4_L1)</LEFT_SINGLE_CODE></UseTemplate></Component>
     <Component ID="RR17_btn_CDU1_L_2_004" Node="btn_CDU1_L_2.004"><UseTemplate Name="ASOBO_GT_Interaction_LeftSingle_Code"><TOOLTIPID>L2</TOOLTIPID><LEFT_SINGLE_CODE>(&gt;H:RR17_4_L2)</LEFT_SINGLE_CODE></UseTemplate></Component>

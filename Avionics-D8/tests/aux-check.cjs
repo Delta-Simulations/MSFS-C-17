@@ -1,0 +1,157 @@
+'use strict';
+const assert = require('node:assert/strict'),
+  fs = require('node:fs'),
+  path = require('node:path');
+const { paint, PanelClock, distance, clockTime } = require('./load-ts.cjs')('clock/Display');
+const transform = require('../source/auxiliary.cjs');
+const model = path.resolve(__dirname, '../overlay/SimObjects/Airplanes/C17');
+const read = (f) => fs.readFileSync(path.join(model, f), 'utf8');
+const g = JSON.parse(read('model/C17int.gltf')),
+  xml = read('model/C17INT.xml');
+const before = JSON.stringify(g);
+assert.equal(transform(g, xml).xml, xml);
+assert.equal(JSON.stringify(g), before);
+assert.equal(g.buffers[0].uri, transform.uri);
+assert(read('Panel/panel.cfg').includes('texture=$RR17_AUX'));
+assert(read('Panel/panel.cfg').includes('htmlgauge00=C17/RR17_AUX/template.html,0,0,1024,1024'));
+for (const [side, name] of [
+  ['P', 'CLOCK'],
+  ['CP', 'CLOCK.001'],
+]) {
+  const housing = g.nodes.find((n) => n.name === name);
+  for (const key of ['SEL', 'CTRL']) {
+    const id = 'RR17_CLOCK_' + side + '_' + key;
+    const hit = housing.children.map((i) => g.nodes[i]).find((n) => n.name === id);
+    assert(hit);
+    assert.equal(hit.translation[2] > 0, key === 'SEL');
+    assert.equal(xml.split('Node="' + id + '"').length, 2);
+    assert(xml.includes('(&gt;L:' + id + ',number)'));
+  }
+}
+const state = {
+  'CIRCUIT GENERAL PANEL ON': 1,
+  'ZULU TIME': 86399,
+  'LOCAL TIME': 18001,
+  'ABSOLUTE TIME': 998234,
+  'NAV HAS DME:1': 1,
+  'NAV DME:1': 24.63,
+  'NAV HAS DME:2': 0,
+  'NAV DME:2': 156.4,
+};
+const readValue = (k) => (k in state ? state[k] : k.startsWith('L:') ? 0 : NaN);
+const clocks = [new PanelClock('P'), new PanelClock('CP')];
+const sample = () => {
+  const calls = [];
+  paint({ fillRect() {}, fillText: (s, x, y) => calls.push([s, x, y]) }, readValue, clocks);
+  return calls;
+};
+assert.equal(clockTime(86400), '00:00:00');
+assert.equal(clockTime(NaN), '--:--:--');
+assert.equal(clockTime(90062, true), '25:01:02');
+assert.deepEqual(
+  sample()
+    .slice(-2)
+    .map((c) => c[0]),
+  ['ET 00:00:00', '---']
+);
+assert.deepEqual(
+  sample().filter((c) => c[2] === 722),
+  [
+    ['24.6', 256, 722],
+    ['---', 768, 722],
+  ]
+);
+state['NAV HAS DME:2'] = 1;
+state['NAV DME:1'] = 0;
+assert.deepEqual(
+  sample().filter((c) => c[2] === 722),
+  [
+    ['0.0', 256, 722],
+    ['156', 768, 722],
+  ]
+);
+state['NAV DME:1'] = -1;
+assert.equal(distance(readValue, 1), '---');
+state['NAV DME:1'] = NaN;
+assert.equal(distance(readValue, 1), '---');
+state['L:RR17_CLOCK_P_SEL'] = 1;
+assert.deepEqual(
+  sample()
+    .filter((c) => c[2] === 226)
+    .map((c) => c[0]),
+  ['05:00:01', '23:59:59']
+);
+state['L:RR17_CLOCK_P_SEL'] = 2;
+state['L:RR17_CLOCK_P_CTRL'] = 1;
+sample();
+state['ABSOLUTE TIME'] += 70;
+state['ZULU TIME'] = 69;
+assert.deepEqual(
+  sample()
+    .filter((c) => c[2] === 226)
+    .map((c) => c[0]),
+  ['00:01:10', '00:01:09']
+);
+state['L:RR17_CLOCK_P_CTRL'] = 2;
+sample();
+state['ABSOLUTE TIME'] += 3600;
+assert.equal(clocks[0].sample(readValue).time, '00:01:10');
+state['L:RR17_CLOCK_P_CTRL'] = 3;
+assert.equal(clocks[0].sample(readValue).time, '00:00:00');
+state['CIRCUIT GENERAL PANEL ON'] = 0;
+assert.deepEqual(sample(), []);
+console.log(
+  'OFFLINE ONLY - clock controls, two independent timers, day rollover, DME validity and panel power'
+);
+
+// Optional read-only geometry verification against the owner's original 4.7.0 buffer.
+if (process.argv[2]) {
+  const source = fs.readFileSync(process.argv[2]);
+  const patched = transform.remap(g, source);
+  const data = new DataView(patched.buffer, patched.byteOffset, patched.length);
+  const restored = Buffer.from(patched);
+  let total = 0;
+  for (const [name, slot, cx] of [
+    ['Cylinder.052', 0, 256],
+    ['Cylinder.2436', 0, 768],
+    ['BDHI 1', 1, 0],
+    ['BDHI 1.002', 1, 0],
+  ]) {
+    const face = g.meshes[g.nodes.find((n) => n.name === name).mesh].primitives[slot];
+    const p = face.extras.ASOBO_primitive;
+    const accessor = (k) => g.accessors[k];
+    const start = (a) => (g.bufferViews[a.bufferView].byteOffset || 0) + (a.byteOffset || 0);
+    const idx = accessor(face.indices),
+      uv = accessor(face.attributes.TEXCOORD_0);
+    const seen = new Set();
+    for (let i = 0; i < p.PrimitiveCount * 3; i++) {
+      const vertex =
+        source.readUInt16LE(start(idx) + ((p.StartIndex || 0) + i) * 2) + (p.BaseVertexIndex || 0);
+      if (seen.has(vertex)) continue;
+      seen.add(vertex);
+      const at = start(uv) + vertex * g.bufferViews[uv.bufferView].byteStride;
+      const pos = start(accessor(face.attributes.POSITION)) + vertex * 36;
+      const x = source.readFloatLE(pos),
+        y = source.readFloatLE(pos + 4),
+        z = source.readFloatLE(pos + 8);
+      const u = data.getFloat16(at, true) * 1024,
+        v = data.getFloat16(at + 2, true) * 1024;
+      if (cx) {
+        assert(Math.abs(Math.hypot(u - cx, v - 256) - 238) < 1);
+        assert(Math.abs(z) < 0.001 || (u - cx) * z < 0);
+        assert(Math.abs(x) < 0.001 || (v - 256) * x > 0);
+      } else {
+        const center = x > 0 ? 256 : 768;
+        assert(Math.abs(u - center) < 221 && Math.abs(v - 720) < 124);
+        assert((y - 0.031262) * (v - 720) < 0);
+        assert((Math.abs(x) - 0.0155365) * (u - center) * Math.sign(x) < 0);
+      }
+      source.copy(restored, at, at, at + 4);
+    }
+    assert.equal(seen.size, p.VertexCount);
+    total += seen.size;
+  }
+  assert.equal(total, 124);
+  assert(restored.equals(source));
+  console.log('OFFLINE ONLY - validated all 124 display vertices. No other buffer bytes changed.');
+}

@@ -284,6 +284,93 @@
         g.restore();
     }
 
+    // Display choice is independent of both autopilot tuning and the opposite seat.
+    function rrNavDisplay(read, side, mission = rrNext(read)) {
+        const key = 'L:RR17_' + side + '_NAV_DISPLAY';
+        const drives = read('GPS DRIVES NAV1', 'Bool');
+        const rx = read('AUTOPILOT NAV SELECTED', 'number') === 2 ? 2 : 1;
+        const knob = read(key, 'number');
+        const manual = read(key + '_SET', 'Bool') === 1;
+        const auto = !manual &&
+            !knob &&
+            drives === 0 &&
+            ['NAV1 LOCK', 'APPROACH HOLD', 'GLIDESLOPE ARM', 'GLIDESLOPE ACTIVE'].some((k) => read('AUTOPILOT ' + k, 'Bool') === 1);
+        const pos = auto ? rx : knob || 0;
+        const finite = (n) => (typeof n === 'number' && Number.isFinite(n) ? n : null);
+        const miles = (d) => (d >= 0 ? finite(d) : null);
+        const empty = {
+            name: '',
+            supported: true,
+            gps: false,
+            selected: false,
+            valid: false,
+            loc: false,
+            ident: '',
+            course: null,
+            distance: null,
+            cdi: null,
+            gsi: null,
+        };
+        if (pos === 1 || pos === 2) {
+            const nav = (name, unit = 'Bool') => read('NAV ' + name + ':' + pos, unit);
+            const valid = nav('HAS NAV') === 1;
+            const dme = nav('HAS DME') === 1;
+            const loc = nav('HAS LOCALIZER') === 1;
+            const selected = drives === 0 && pos === rx;
+            let gsi = null;
+            if (valid && loc && nav('HAS GLIDE SLOPE') === 1) {
+                gsi = finite(nav('GSI', 'number'));
+                if (gsi === null && selected && read('HSI GSI NEEDLE VALID', 'Bool') === 1)
+                    gsi = finite(read('HSI GSI NEEDLE', 'number'));
+            }
+            return Object.assign(Object.assign({}, empty), { name: (loc ? 'LOC ' : 'VOR ') + pos, valid,
+                selected,
+                loc, ident: valid || dme ? nav('IDENT', 'string') || '' : '', course: valid ? finite(nav('OBS', 'degrees')) : null, distance: dme ? miles(nav('DME', 'nautical miles')) : null, cdi: valid ? finite(nav('CDI', 'number')) : null, gsi });
+        }
+        if (pos !== 0)
+            return Object.assign(Object.assign({}, empty), { name: ['TAC', 'ETAC', 'SKE'][pos + 3] || 'NAV', supported: false });
+        const active = read('GPS IS ACTIVE WAY POINT', 'Bool') === 1;
+        const id = active ? read('GPS WP NEXT ID', 'string') || '' : '';
+        const selected = drives === 1;
+        // If the hidden FMS is tracking a route without owning the simulator GPS,
+        // never pair its fix with the course or deviation from an unrelated GPS leg.
+        if (mission && read('L:RR17_D1_5_GUIDE', 'number') !== 1 && (!active || id !== mission)) {
+            return Object.assign(Object.assign({}, empty), { name: 'MSN', gps: true, valid: true, ident: mission, distance: miles(read('L:RR17_D1_5_NEXTDIST', 'number')) });
+        }
+        let cdi = null;
+        if (active && selected)
+            cdi = finite(read('HSI CDI NEEDLE', 'number'));
+        if (active && cdi === null) {
+            const scale = finite(read('GPS CDI SCALING', 'meters'));
+            const xtk = finite(read('GPS WP CROSS TRK', 'meters'));
+            if (scale !== null && scale > 0 && xtk !== null)
+                cdi = (127 * xtk) / scale;
+        }
+        return Object.assign(Object.assign({}, empty), { name: 'MSN GPS', gps: true, selected, valid: active, ident: id || mission, course: active ? finite(read('GPS WP DESIRED TRACK', 'degrees')) : null, distance: active ? miles(read('GPS WP DISTANCE', 'nautical miles')) : null, cdi });
+    }
+    function rrNext(read) {
+        const val = (k) => read('L:RR17_D1_5_' + k, 'number');
+        const age = Date.now() - (val('BEATHI') * 1000000 + val('BEAT'));
+        if (!Number.isFinite(age) ||
+            age > 6000 ||
+            age < -5000 ||
+            val('STATE') !== 2 ||
+            val('TRACK') !== 1 ||
+            val('SUSP'))
+            return '';
+        let code = val('NEXT'), name = '';
+        if (!Number.isSafeInteger(code) || code <= 0 || code >= Math.pow(37, 7))
+            return '';
+        while (code) {
+            const n = code % 37;
+            if (!n)
+                return '';
+            name = (n - 1).toString(36).toUpperCase() + name;
+            code = Math.floor(code / 37);
+        }
+        return name;
+    }
+
     function rrPfd(g, read, bg, side) {
         const W = '#ffffff', H = '#ffffff', G = '#00ff11', C = '#00ffff', M = '#ff00ff', A = '#ffdc38', R = '#ff5050', B = '#010308';
         const D = Math.PI / 180, rad = 229, ky = 12.65, cy = 324, cx = 400, trim = (v, l, h) => Math.min(h, Math.max(l, v));
@@ -340,14 +427,14 @@
         const vs = on('PARTIAL PANEL VERTICAL VELOCITY') ? null : get('VERTICAL SPEED', 'feet per minute');
         const ra = ft('RADIO HEIGHT'), mach = get('AIRSPEED MACH', 'mach'), hdg = deg('PLANE HEADING DEGREES GYRO');
         const fd = ap('FLIGHT DIRECTOR ACTIVE'), master = ap('MASTER'), nav = ap('NAV1 LOCK'), gps = get('GPS DRIVES NAV1', 'Bool');
-        const loc = on('HSI HAS LOCALIZER'), gsi = on('HSI GSI NEEDLE VALID'), ils = ap('APPROACH HOLD');
+        const loc = on('HSI HAS LOCALIZER'), ils = ap('APPROACH HOLD');
         const speedSet = get('AUTOPILOT AIRSPEED HOLD VAR', 'knots'), altSet = ft('AUTOPILOT ALTITUDE LOCK VAR');
         const hdgSet = deg('AUTOPILOT HEADING LOCK DIR'), iasMode = ap('AIRSPEED HOLD'), altMode = ap('ALTITUDE LOCK'), hdgMode = ap('HEADING LOCK');
         const rx = get('AUTOPILOT NAV SELECTED', 'number') === 2 ? 2 : 1;
         const navId = gps === 1 ? 'GPS' : gps === 0 ? (loc ? 'I' : 'V') + rx : '';
-        const sourceValid = gps === 1 ? on('GPS IS ACTIVE WAY POINT') : gps === 0 && on('NAV HAS NAV:' + rx);
+        const source = rrNavDisplay(read, side);
         const gs = get('GROUND VELOCITY', 'knots'), hdgTrue = deg('PLANE HEADING DEGREES TRUE'), track = deg('GPS GROUND TRUE TRACK');
-        const navCol = nav ? G : C;
+        const navCol = nav && source.selected ? G : C;
         g.save();
         try {
             g.lineCap = 'butt';
@@ -501,7 +588,7 @@
                 chevron(146, cy + (speedSet - speed) * 4.7, -1, iasMode ? G : C);
             if (ok(alt) && ok(altSet))
                 chevron(637, cy + ordinate(alt) - ordinate(altSet), 1, altMode ? G : C);
-            // Deviation scales use the simulator's active HSI indications.
+            // The scales follow this seat's NAV DISPLAY selector. The FMA below stays on the coupled source.
             function deviation(x, y, vertical, n) {
                 g.save();
                 g.translate(x, y);
@@ -511,7 +598,7 @@
                     circle(i * 50, 0, 5, W);
                 if (ok(n)) {
                     frame(-5, -10, 10, 20, W);
-                    let u = trim(n / 127, -1.1, 1.1) * 100;
+                    let u = trim(n / (vertical ? 119 : 127), -1.1, 1.1) * 100;
                     line(M, 4, [u - 12, 0, u, -12, u + 12, 0, u, 12, u - 12, 0]);
                 }
                 else {
@@ -520,10 +607,10 @@
                 }
                 g.restore();
             }
-            if (navId)
-                deviation(400, 575, false, sourceValid ? get('HSI CDI NEEDLE', 'number') : null);
-            if (gps === 0 && (gsi || loc))
-                deviation(617, cy, true, gsi ? get('HSI GSI NEEDLE', 'number') : null);
+            if (source.supported)
+                deviation(400, 575, false, source.cdi);
+            if (source.loc)
+                deviation(617, cy, true, source.gsi);
             // Bottom magnetic heading strip, 5 degree ticks, shortest-turn parking.
             if (ok(hdg) && !on('PARTIAL PANEL HEADING')) {
                 for (let i = Math.ceil((hdg - 25) / 5) * 5; i <= hdg + 25; i += 5) {
@@ -536,14 +623,8 @@
                 t('M', 592, 711, 23, W);
                 if (ok(hdgSet))
                     frame(389 + trim(delta(hdgSet - hdg), -25, 25) * 6.3, 622, 22, 21, hdgMode ? G : C);
-                const crs = gps === 1
-                    ? sourceValid
-                        ? deg('GPS WP DESIRED TRACK')
-                        : null
-                    : gps === 0
-                        ? deg('NAV OBS:' + rx)
-                        : null;
-                if (ok(crs) && Math.abs(delta(crs - hdg)) <= 25) {
+                const crs = source.course;
+                if (crs !== null && ok(crs) && Math.abs(delta(crs - hdg)) <= 25) {
                     const x = 400 + delta(crs - hdg) * 6.3;
                     line(navCol, 3, [x - 10, 671, x + 10, 671]);
                     line(navCol, 3, [x, 661, x, 681]);
@@ -558,17 +639,16 @@
             t(ok(ra) ? Math.round(Math.max(0, ra)) : '---', 786, 599, 26, raClr, 'right');
             if (ok(mach) && ok(speed))
                 t('M ' + mach.toFixed(2), 15, 599, 25, G, 'left');
-            if (navId)
-                t(navId, 159, 566, 24, navCol, 'left');
-            const dist = gps === 1
-                ? sourceValid
-                    ? get('GPS WP DISTANCE', 'nautical miles')
-                    : null
-                : gps === 0 && on('NAV HAS DME:' + rx)
-                    ? get('NAV DME:' + rx, 'nautical miles')
-                    : null;
-            if (ok(dist) && dist >= 0)
-                t('D' + (dist < 100 ? dist.toFixed(1) : Math.round(dist)), 159, 600, 24, navCol, 'left');
+            t(source.name, 150, 566, 22, source.supported ? navCol : A, 'left');
+            if (!source.supported)
+                t('NOT BUILT', 150, 599, 20, A, 'left');
+            else {
+                if (source.ident)
+                    t(source.ident.slice(0, 8), 150, 596, 20, navCol, 'left');
+                const dist = source.distance;
+                if (dist !== null)
+                    t('D' + (dist < 100 ? dist.toFixed(1) : Math.round(dist)), 150, 624, 22, navCol, 'left');
+            }
             const baro = get('KOHLSMAN SETTING HG:' + (copilot ? '2' : '1'), 'inches of mercury');
             if (ok(baro) && baro > 0)
                 t(baro.toFixed(2), 785, 635, 23, G, 'right');
@@ -1087,28 +1167,6 @@
         }
         return result;
     }
-    function rrNext(read) {
-        const val = (k) => read('L:RR17_D1_5_' + k, 'number');
-        const age = Date.now() - (val('BEATHI') * 1000000 + val('BEAT'));
-        if (!Number.isFinite(age) ||
-            age > 6000 ||
-            age < -5000 ||
-            val('STATE') !== 2 ||
-            val('TRACK') !== 1 ||
-            val('SUSP'))
-            return '';
-        let code = val('NEXT'), name = '';
-        if (!Number.isSafeInteger(code) || code <= 0 || code >= Math.pow(37, 7))
-            return '';
-        while (code) {
-            const n = code % 37;
-            if (!n)
-                return '';
-            name = (n - 1).toString(36).toUpperCase() + name;
-            code = Math.floor(code / 37);
-        }
-        return name;
-    }
     function rrNav(g, mode, read, side, route, near, nativeMap) {
         const fmsNext = rrNext(read);
         const white = '#f3f6ff', grey = '#929eab', green = '#51ff76', cyan = '#26e9ff', mag = '#ff51fa', warn = '#ffd654';
@@ -1244,17 +1302,18 @@
                 : route.status || (!route.points.length ? 'NO CDU PLAN' : route.state === 2 ? 'ACTIVE' : 'PREVIEW'), 400, 735, route.state === 2 ? mag : warn, 22);
             return;
         }
-        const gps = read('GPS DRIVES NAV1', 'Bool') === 1, rx = read('AUTOPILOT NAV SELECTED', 'number') === 2 ? 2 : 1;
-        const nav = (k) => read('NAV ' + k + ':' + rx, k === 'HAS NAV' || k === 'HAS DME'
-            ? 'Bool'
-            : k === 'DME'
-                ? 'nautical miles'
-                : k === 'CDI'
-                    ? 'number'
-                    : 'degrees');
-        const obs = gps ? read('GPS WP DESIRED TRACK', 'degrees') : nav('OBS');
-        const good = gps ? read('GPS IS ACTIVE WAY POINT', 'Bool') === 1 : nav('HAS NAV') === 1;
-        const dist = gps ? read('GPS WP DISTANCE', 'nautical miles') : nav('DME');
+        const source = map ? null : rrNavDisplay(read, side, fmsNext);
+        const gps = source ? source.gps : read('GPS DRIVES NAV1', 'Bool') === 1, rx = read('AUTOPILOT NAV SELECTED', 'number') === 2 ? 2 : 1;
+        const obs = source
+            ? source.course
+            : gps
+                ? read('GPS WP DESIRED TRACK', 'degrees')
+                : read('NAV OBS:' + rx, 'degrees');
+        const good = source
+            ? source.valid
+            : gps
+                ? read('GPS IS ACTIVE WAY POINT', 'Bool') === 1
+                : read('NAV HAS NAV:' + rx, 'Bool') === 1;
         if (map) {
             tx('RNG ' + range, 48, 43, white, 25, 'left');
             if (flag('FPL'))
@@ -1288,8 +1347,9 @@
         box(fmt(hdg), 400, 40, 98);
         tx('M', 468, 42, white, 22);
         line(white, 3, [400, 62, 400, y - r + 13]);
-        if (!map) {
-            box(Number.isFinite(dist) && dist >= 0 && (gps ? good : nav('HAS DME') === 1) ? dist.toFixed(1) : '---', 111, 46, 133);
+        if (source) {
+            const dist = source.distance;
+            box(dist !== null ? dist.toFixed(1) : '---', 111, 46, 133);
             tx('DIST', 111, 92, white, 23);
             box(good ? fmt(obs) : '---', 689, 46, 108);
             tx(gps ? 'DTK' : 'CRS', 689, 92, white, 23);
@@ -1506,9 +1566,9 @@
                 line(c, 4, [0, 89, 0, 210]);
                 for (const j of [-2, -1, 1, 2])
                     arc(j * 43, 0, 5, white, 2);
-                const raw = gps ? read('HSI CDI NEEDLE', 'number') : nav('CDI');
+                const raw = source && source.cdi;
                 const fs = 127;
-                if (Number.isFinite(raw) && fs > 0) {
+                if (raw !== null && Number.isFinite(raw) && fs > 0) {
                     const off = Math.max(-1, Math.min(1, raw / fs)) * 86;
                     line(c, 5, [off, -77, off, 77]);
                 }
@@ -1519,6 +1579,16 @@
         line(white, 4, [x - 10, y + 19, x + 10, y + 19]);
         tx('GS ' + (Number.isFinite(gs) ? Math.round(gs) : '---'), 38, 702, green, 26, 'left');
         tx('DA ' + (gs > 2 && Number.isFinite(track) ? Math.round(diff(track - hdg)) : '---'), 38, 666, white, 23, 'left');
+        if (source) {
+            tx(source.name, 757, 658, source.supported ? (gps ? mag : green) : warn, 23, 'right');
+            if (!source.supported)
+                tx('NOT BUILT', 757, 691, warn, 22, 'right');
+            else {
+                tx(source.ident || '---', 757, 691, green, 25, 'right');
+                tx('C ' + fmt(source.course), 757, 724, white, 22, 'right');
+            }
+            return;
+        }
         tx(gps ? 'GPS' : (read('NAV HAS LOCALIZER:' + rx, 'Bool') === 1 ? 'LOC ' : 'VOR ') + rx, 757, 658, gps ? mag : green, 23, 'right');
         tx(good
             ? (gps

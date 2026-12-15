@@ -10,19 +10,26 @@ assert.equal(manifest.title,'Deltasimulations-C17');
 assert.equal(fs.statSync(dest('SimObjects/Airplanes/C17/model/C17int.bin')).size,82805512);
 const layout=JSON.parse(fs.readFileSync(dest('layout.json'),'utf8'),(k,v,c)=>k==='date'?JSON.rawJSON(c.source):v);
 const files=fs.readdirSync(src,{recursive:true,withFileTypes:true}).filter(f=>f.isFile()).map(f=>path.relative(src,path.join(f.parentPath,f.name)).replaceAll('\\','/'));
-assert.equal(files.length,44);
+assert.equal(files.length,46);
+const auxiliary=require('./source/auxiliary.cjs');
+const model='SimObjects/Airplanes/C17/model/';
+const localBuffer=model+auxiliary.uri;
+const gltf=JSON.parse(fs.readFileSync(path.join(src,model+'C17int.gltf'),'utf8'));
+const panelBuffer=auxiliary.remap(gltf,fs.readFileSync(dest(model+'C17int.bin')));
+files.push(localBuffer);
+const payload=p=>p===localBuffer?panelBuffer:fs.readFileSync(path.join(src,p));
 const mode=process.argv[3];
 assert(process.argv.length<=4&&[undefined,'--check','--verify'].includes(mode),'Expected --check, --verify or no flag to install');
 if(mode==='--verify'){
  const mismatches=[];
  for(const p of files){
-  const expected=fs.readFileSync(path.join(src,p));
+  const expected=payload(p);
   const rows=layout.content.filter(x=>x.path.toLowerCase()===p.toLowerCase());
   if(rows.length!==1||rows[0].size!==expected.length)mismatches.push('Layout entry mismatch for '+p);
   if(!fs.existsSync(dest(p))||!fs.readFileSync(dest(p)).equals(expected))mismatches.push('File mismatch for '+p);
  }
  if(mismatches.length){console.error(mismatches.join('\n'));process.exitCode=1}
- else console.log('OFFLINE ONLY - all 44 installed files match the overlay and have unique layout entries with matching sizes.');
+ else console.log('OFFLINE ONLY - all 47 installed files match the build and have unique layout entries with matching sizes.');
  return;
 }
 const jobs=files.map(p=>{
@@ -30,13 +37,13 @@ const jobs=files.map(p=>{
  assert(rows.length<=1);
  const row=rows[0]||{path:p};
  if(!rows.length)layout.content.push(row);
- const buf=fs.readFileSync(path.join(src,p));
+ const buf=payload(p);
  row.size=buf.length;
  row.date=JSON.rawJSON(String(BigInt(Date.now())*10000n+116444736000000000n));
  return [p,buf]
 });
 jobs.push(['layout.json',Buffer.from(JSON.stringify(layout))]);
-if(process.argv[3]==='--check'){console.log('Compatible package. 44 overlay files.');process.exit()}
+if(process.argv[3]==='--check'){console.log('Compatible package. 46 overlay files and 1 locally generated cockpit buffer.');process.exit()}
 closed();
 const backup=fs.mkdtempSync(path.join(require('node:os').homedir(),'C17-before-D8-'));
 const existed=new Set(),touched=[];
@@ -62,4 +69,4 @@ try{
  for(const p of touched.reverse())if(existed.has(p))fs.copyFileSync(path.join(backup,p),dest(p));else fs.rmSync(dest(p),{force:true});
  throw err;
 }
-console.log('Verified 44 files and layout.');
+console.log('Verified 47 files and layout.');

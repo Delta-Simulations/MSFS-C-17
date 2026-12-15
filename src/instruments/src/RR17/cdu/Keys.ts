@@ -1,7 +1,7 @@
 // Delta 4.7.0 cockpit profile. Match the installed MCK legends in the A1 screenshot.
 export function decodeEvent(e: unknown) {
   if (typeof e !== 'string') return null;
-  let m = /^RR17_([1-4])_(L[1-6]|R[1-6]|PREVPAGE|NEXTPAGE|IDX|COMM|INDEX)$/.exec(e);
+  let m = /^RR17_([1-4])_(L[1-6]|R[1-6]|PREVPAGE|NEXTPAGE|IDX|COMM|INDEX|SKE)$/.exec(e);
   if (m) return { head: +m[1], key: m[2] };
   m = /^RR17_MCP_([12])_(CDI|CRS1|CRS2|FPL|PFP|DATA|NVAD|ARPT|DCLT)$/.exec(e);
   if (m) return { seat: +m[1], mcp: true, key: m[2] };

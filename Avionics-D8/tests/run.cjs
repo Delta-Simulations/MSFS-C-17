@@ -12,6 +12,10 @@ function run(test, settings = {}) {
   if (result.status !== 0) process.exit(result.status || 1);
 }
 run('entry-check');
+run('radio-check');
+run('ske-check');
+run('nav-display-check');
+run('aux-check');
 run('simbrief-check');
 run('display-check');
 run('tcas-check');

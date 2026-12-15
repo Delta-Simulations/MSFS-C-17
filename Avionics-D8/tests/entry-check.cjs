@@ -19,9 +19,10 @@ for (const [index, tag] of ['LWR_P', 'LWR_CP', 'UPR_P', 'UPR_CP'].entries()) {
   gauge('RR_CENTER_01/' + tag, 'rr17-' + tag.toLowerCase().replace(/_/g, '-') + '-element');
   gauge('RR17_D1/MFD' + (index + 1), 'rr17-d1-mfd' + (index + 1) + '-element');
 }
+gauge('RR17_AUX/template', 'rr17-aux-element');
 gauge('LegacyHUD/template', 'legacy-hud-element');
 gauge('RR_CENTER_01/Mount', 'rr17-mount-element');
 gauge('RR17_D5/core', 'rr17-d5-core-element');
 gauge('RR_CENTER_01/H1Map', 'rr17OpenMap', true);
 gauge('RR_CENTER_01/H1Routes', 'rr17OpenRoutes', true);
-console.log('OFFLINE ONLY — 11 gauge registrations and 2 EFB entry points');
+console.log('OFFLINE ONLY — 12 gauge registrations and 2 EFB entry points');

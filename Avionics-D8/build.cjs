@@ -14,6 +14,7 @@ const entries = [
   ['efb/Routes', 'RR_CENTER_01/H1Routes'],
   ['fms/index', 'RR17_D5/core'],
   ['hud/index', 'LegacyHUD/template'],
+  ['clock/index', 'RR17_AUX/template'],
 ];
 for (const [index, tag] of ['LWR_P', 'LWR_CP', 'UPR_P', 'UPR_CP'].entries()) {
   entries.push(
@@ -110,6 +111,10 @@ function verifyPedestal() {
   );
   model = require('./source/rockers.cjs')(model.g, model.xml);
   model = require('./source/radar-controls.cjs')(model.g, model.xml);
+  model = require('./source/radio.cjs')(model.g, model.xml);
+  model = require('./source/nav-display.cjs')(model.g, model.xml);
+  model = require('./source/ske.cjs')(model.g, model.xml);
+  model = require('./source/auxiliary.cjs')(model.g, model.xml);
   for (const [name, content] of [
     [gltf, JSON.stringify(model.g)],
     [xml, model.xml],

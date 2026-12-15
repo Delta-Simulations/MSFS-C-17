@@ -1,4 +1,5 @@
 import type { Side, SimRead } from '../shared/Types';
+import { rrNavDisplay } from '../shared/NavDisplay';
 export function rrPfd(g: CanvasRenderingContext2D, read: SimRead, bg: number, side: Side) {
   const W = '#ffffff',
     H = '#ffffff',
@@ -76,7 +77,6 @@ export function rrPfd(g: CanvasRenderingContext2D, read: SimRead, bg: number, si
     nav = ap('NAV1 LOCK'),
     gps = get('GPS DRIVES NAV1', 'Bool');
   const loc = on('HSI HAS LOCALIZER'),
-    gsi = on('HSI GSI NEEDLE VALID'),
     ils = ap('APPROACH HOLD');
   const speedSet = get('AUTOPILOT AIRSPEED HOLD VAR', 'knots'),
     altSet = ft('AUTOPILOT ALTITUDE LOCK VAR');
@@ -86,11 +86,11 @@ export function rrPfd(g: CanvasRenderingContext2D, read: SimRead, bg: number, si
     hdgMode = ap('HEADING LOCK');
   const rx = get('AUTOPILOT NAV SELECTED', 'number') === 2 ? 2 : 1;
   const navId = gps === 1 ? 'GPS' : gps === 0 ? (loc ? 'I' : 'V') + rx : '';
-  const sourceValid = gps === 1 ? on('GPS IS ACTIVE WAY POINT') : gps === 0 && on('NAV HAS NAV:' + rx);
+  const source = rrNavDisplay(read, side);
   const gs = get('GROUND VELOCITY', 'knots'),
     hdgTrue = deg('PLANE HEADING DEGREES TRUE'),
     track = deg('GPS GROUND TRUE TRACK');
-  const navCol = nav ? G : C;
+  const navCol = nav && source.selected ? G : C;
   g.save();
   try {
     g.lineCap = 'butt';
@@ -259,7 +259,7 @@ export function rrPfd(g: CanvasRenderingContext2D, read: SimRead, bg: number, si
     if (ok(speed) && speedSet > 0 && !ap('MACH HOLD'))
       chevron(146, cy + (speedSet - speed) * 4.7, -1, iasMode ? G : C);
     if (ok(alt) && ok(altSet)) chevron(637, cy + ordinate(alt) - ordinate(altSet), 1, altMode ? G : C);
-    // Deviation scales use the simulator's active HSI indications.
+    // The scales follow this seat's NAV DISPLAY selector. The FMA below stays on the coupled source.
     function deviation(x, y, vertical, n) {
       g.save();
       g.translate(x, y);
@@ -267,7 +267,7 @@ export function rrPfd(g: CanvasRenderingContext2D, read: SimRead, bg: number, si
       for (const i of [-2, -1, 1, 2]) circle(i * 50, 0, 5, W);
       if (ok(n)) {
         frame(-5, -10, 10, 20, W);
-        let u = trim(n / 127, -1.1, 1.1) * 100;
+        let u = trim(n / (vertical ? 119 : 127), -1.1, 1.1) * 100;
         line(M, 4, [u - 12, 0, u, -12, u + 12, 0, u, 12, u - 12, 0]);
       } else {
         frame(-11, -10, 22, 20, A);
@@ -275,8 +275,8 @@ export function rrPfd(g: CanvasRenderingContext2D, read: SimRead, bg: number, si
       }
       g.restore();
     }
-    if (navId) deviation(400, 575, false, sourceValid ? get('HSI CDI NEEDLE', 'number') : null);
-    if (gps === 0 && (gsi || loc)) deviation(617, cy, true, gsi ? get('HSI GSI NEEDLE', 'number') : null);
+    if (source.supported) deviation(400, 575, false, source.cdi);
+    if (source.loc) deviation(617, cy, true, source.gsi);
     // Bottom magnetic heading strip, 5 degree ticks, shortest-turn parking.
     if (ok(hdg) && !on('PARTIAL PANEL HEADING')) {
       for (let i = Math.ceil((hdg - 25) / 5) * 5; i <= hdg + 25; i += 5) {
@@ -287,15 +287,8 @@ export function rrPfd(g: CanvasRenderingContext2D, read: SimRead, bg: number, si
       line(G, 3, [390, 651, 410, 651, 400, 682], B);
       t('M', 592, 711, 23, W);
       if (ok(hdgSet)) frame(389 + trim(delta(hdgSet - hdg), -25, 25) * 6.3, 622, 22, 21, hdgMode ? G : C);
-      const crs =
-        gps === 1
-          ? sourceValid
-            ? deg('GPS WP DESIRED TRACK')
-            : null
-          : gps === 0
-            ? deg('NAV OBS:' + rx)
-            : null;
-      if (ok(crs) && Math.abs(delta(crs - hdg)) <= 25) {
+      const crs = source.course;
+      if (crs !== null && ok(crs) && Math.abs(delta(crs - hdg)) <= 25) {
         const x = 400 + delta(crs - hdg) * 6.3;
         line(navCol, 3, [x - 10, 671, x + 10, 671]);
         line(navCol, 3, [x, 661, x, 681]);
@@ -307,17 +300,14 @@ export function rrPfd(g: CanvasRenderingContext2D, read: SimRead, bg: number, si
     t('RA', 619, 599, 25, raClr, 'left');
     t(ok(ra) ? Math.round(Math.max(0, ra)) : '---', 786, 599, 26, raClr, 'right');
     if (ok(mach) && ok(speed)) t('M ' + mach.toFixed(2), 15, 599, 25, G, 'left');
-    if (navId) t(navId, 159, 566, 24, navCol, 'left');
-    const dist =
-      gps === 1
-        ? sourceValid
-          ? get('GPS WP DISTANCE', 'nautical miles')
-          : null
-        : gps === 0 && on('NAV HAS DME:' + rx)
-          ? get('NAV DME:' + rx, 'nautical miles')
-          : null;
-    if (ok(dist) && dist >= 0)
-      t('D' + (dist < 100 ? dist.toFixed(1) : Math.round(dist)), 159, 600, 24, navCol, 'left');
+    t(source.name, 150, 566, 22, source.supported ? navCol : A, 'left');
+    if (!source.supported) t('NOT BUILT', 150, 599, 20, A, 'left');
+    else {
+      if (source.ident) t(source.ident.slice(0, 8), 150, 596, 20, navCol, 'left');
+      const dist = source.distance;
+      if (dist !== null)
+        t('D' + (dist < 100 ? dist.toFixed(1) : Math.round(dist)), 150, 624, 22, navCol, 'left');
+    }
     const baro = get('KOHLSMAN SETTING HG:' + (copilot ? '2' : '1'), 'inches of mercury');
     if (ok(baro) && baro > 0) t(baro.toFixed(2), 785, 635, 23, G, 'right');
     const force = get('G FORCE', 'G Force');

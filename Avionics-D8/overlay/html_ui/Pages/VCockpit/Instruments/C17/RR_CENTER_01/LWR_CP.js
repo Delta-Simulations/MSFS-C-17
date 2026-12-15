@@ -37,7 +37,7 @@
     function decodeEvent(e) {
         if (typeof e !== 'string')
             return null;
-        let m = /^RR17_([1-4])_(L[1-6]|R[1-6]|PREVPAGE|NEXTPAGE|IDX|COMM|INDEX)$/.exec(e);
+        let m = /^RR17_([1-4])_(L[1-6]|R[1-6]|PREVPAGE|NEXTPAGE|IDX|COMM|INDEX|SKE)$/.exec(e);
         if (m)
             return { head: +m[1], key: m[2] };
         m = /^RR17_MCP_([12])_(CDI|CRS1|CRS2|FPL|PFP|DATA|NVAD|ARPT|DCLT)$/.exec(e);
@@ -2145,6 +2145,7 @@
                 this.goto(this.shared && ['FPL', 'LEGS'].includes(k) ? 'A' + k : k);
             }
             goto(p) {
+                this.skeReturn = undefined;
                 this.d6hold = false;
                 this.rrSelect = false;
                 this.rrInsert = false;
@@ -2230,12 +2231,51 @@
                                             : 'REVIEW MOD';
                 });
             }
+            // The on-side inner MFD reports its actual format independently of the requested page.
+            skeDisplay() {
+                const mfd = side + 1, r = this.io.read;
+                const slot = 'L:RR17_D2_MFD' + mfd;
+                const live = r('L:RR17_D3_LIVE_' + mfd, 'number');
+                const age = ((Math.floor(Date.now() / 1000) % 1000000) - live + 1000000) % 1000000;
+                const shown = Number.isFinite(live) && age <= 4 ? r('L:RR17_D3_SHOWN_' + mfd, 'number') : null;
+                const request = r(slot, 'number');
+                const current = request > 0 ? request : shown;
+                return { mfd, slot, shown, current };
+            }
+            async selectSke(restore) {
+                const { mfd, slot, current } = this.skeDisplay();
+                if (restore && (!this.skeRestore || current !== 10))
+                    return this.fail('NO RESTORE');
+                if (!restore && current === 10)
+                    return;
+                const mode = restore ? this.skeRestore : 10;
+                await this.run('SELECT MFD', async () => {
+                    await this.io.put(slot, 'number', mode);
+                    await this.io.put('L:MFDX' + mfd + ' mode', 'enum', mode - 1);
+                }, () => {
+                    this.skeRestore = !restore && current >= 1 && current <= 11 ? current : undefined;
+                });
+            }
             async press(k) {
                 if (!this.io.powered(head) || this.busy)
                     return;
                 const prev = this.msg;
                 this.msg = '';
                 const x = this.scratch, p = this.page, plan = this.activePlan(), io = this.io;
+                if (k === 'SKE' || (p === 'SKE' && k === 'L6')) {
+                    // Visit the status page without forfeiting a draft, its review position or scratchpad.
+                    if (p === 'SKE' && this.skeReturn) {
+                        this.page = this.skeReturn.page;
+                        this.pageNo = Math.min(this.skeReturn.pageNo, Math.max(0, this.pages() - 1));
+                        this.skeReturn = undefined;
+                    }
+                    else {
+                        this.skeReturn = { page: p, pageNo: this.pageNo };
+                        this.page = 'SKE';
+                        this.pageNo = 0;
+                    }
+                    return this.paint();
+                }
                 if (k === 'AD' && (!this.shared || ['FPL', 'LEGS', 'DRAFTLIST', 'DRAFTAD'].includes(p))) {
                     this.goto('DRAFTAD');
                     return this.paint();
@@ -2430,6 +2470,15 @@
                 else if (/^[LR][1-6]$/.test(k)) {
                     const n = k[0] === 'L' ? 1 : 2;
                     const row = Number(k[1]);
+                    if (p === 'SKE') {
+                        if (k === 'L3' || k === 'R3')
+                            await this.selectSke(k === 'R3');
+                        else if (k === 'R6')
+                            this.goto('IDX');
+                        else
+                            this.fail('USE SHOW SKE');
+                        return this.paint();
+                    }
                     if (p === 'DRAFTLIST') {
                         this.draftPick(row);
                         return this.paint();
@@ -3753,6 +3802,19 @@
                         ],
                     ];
                 }
+                else if (p === 'SKE') {
+                    const { mfd, shown, current } = this.skeDisplay();
+                    const names = ['OFF', 'PFD', 'CMP', 'MAP', 'ENG', 'EXP', 'OIL', 'CFG', 'CHT', 'TFC', 'SKE', 'WXR'];
+                    title = 'STATION KEEPING';
+                    rows = [
+                        ['NOT BUILT', '', 'SKE SOURCE'],
+                        ['MFD ' + mfd, shown === null ? 'NO REPORT' : names[shown] || 'ERR', 'ON SIDE', 'DISPLAY'],
+                        ['<SHOW SKE', this.skeRestore && current === 10 ? 'RESTORE>' : ''],
+                        [],
+                        [],
+                        ['<RETURN', 'INDEX>'],
+                    ];
+                }
                 else if (p === 'SELECTMFD') {
                     const d = side === 1 ? 1 : 3, names = ['PFD', 'CMP', 'MAP', 'ENG', 'EXP', 'OIL', 'CFG', 'CHT', 'TFC', 'SKE', 'WXR'];
                     const state = (i) => {
@@ -3891,6 +3953,7 @@
                     if (this.power) {
                         this.session++;
                         this.rrSource = null;
+                        this.skeRestore = undefined;
                         this.ack = null;
                         this.transfer = null;
                         this.msg = '';

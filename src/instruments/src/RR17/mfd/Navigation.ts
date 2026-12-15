@@ -1,4 +1,5 @@
 import type { Coordinates, DisplayRoute, SimRead, Side } from '../shared/Types';
+import { rrNavDisplay, rrNext } from '../shared/NavDisplay';
 import { rrProject } from './Projection';
 import { rr17Include } from '../shared/LoadScript';
 function rrMod(read: SimRead, route: DisplayRoute) {
@@ -74,29 +75,6 @@ function rrSamples(points: (Coordinates & { gap: boolean })[]) {
     result.push(points[i]);
   }
   return result;
-}
-function rrNext(read) {
-  const val = (k) => read('L:RR17_D1_5_' + k, 'number');
-  const age = Date.now() - (val('BEATHI') * 1000000 + val('BEAT'));
-  if (
-    !Number.isFinite(age) ||
-    age > 6000 ||
-    age < -5000 ||
-    val('STATE') !== 2 ||
-    val('TRACK') !== 1 ||
-    val('SUSP')
-  )
-    return '';
-  let code = val('NEXT'),
-    name = '';
-  if (!Number.isSafeInteger(code) || code <= 0 || code >= Math.pow(37, 7)) return '';
-  while (code) {
-    const n = code % 37;
-    if (!n) return '';
-    name = (n - 1).toString(36).toUpperCase() + name;
-    code = Math.floor(code / 37);
-  }
-  return name;
 }
 export function rrNav(
   g: CanvasRenderingContext2D,
@@ -256,22 +234,19 @@ export function rrNav(
     );
     return;
   }
-  const gps = read('GPS DRIVES NAV1', 'Bool') === 1,
+  const source = map ? null : rrNavDisplay(read, side, fmsNext);
+  const gps = source ? source.gps : read('GPS DRIVES NAV1', 'Bool') === 1,
     rx = read('AUTOPILOT NAV SELECTED', 'number') === 2 ? 2 : 1;
-  const nav = (k) =>
-    read(
-      'NAV ' + k + ':' + rx,
-      k === 'HAS NAV' || k === 'HAS DME'
-        ? 'Bool'
-        : k === 'DME'
-          ? 'nautical miles'
-          : k === 'CDI'
-            ? 'number'
-            : 'degrees'
-    );
-  const obs = gps ? read('GPS WP DESIRED TRACK', 'degrees') : nav('OBS');
-  const good = gps ? read('GPS IS ACTIVE WAY POINT', 'Bool') === 1 : nav('HAS NAV') === 1;
-  const dist = gps ? read('GPS WP DISTANCE', 'nautical miles') : nav('DME');
+  const obs = source
+    ? source.course
+    : gps
+      ? read('GPS WP DESIRED TRACK', 'degrees')
+      : read('NAV OBS:' + rx, 'degrees');
+  const good = source
+    ? source.valid
+    : gps
+      ? read('GPS IS ACTIVE WAY POINT', 'Bool') === 1
+      : read('NAV HAS NAV:' + rx, 'Bool') === 1;
   if (map) {
     tx('RNG ' + range, 48, 43, white, 25, 'left');
     if (flag('FPL')) tx('FPL', 48, 77, mag, 23, 'left');
@@ -303,13 +278,9 @@ export function rrNav(
   box(fmt(hdg), 400, 40, 98);
   tx('M', 468, 42, white, 22);
   line(white, 3, [400, 62, 400, y - r + 13]);
-  if (!map) {
-    box(
-      Number.isFinite(dist) && dist >= 0 && (gps ? good : nav('HAS DME') === 1) ? dist.toFixed(1) : '---',
-      111,
-      46,
-      133
-    );
+  if (source) {
+    const dist = source.distance;
+    box(dist !== null ? dist.toFixed(1) : '---', 111, 46, 133);
     tx('DIST', 111, 92, white, 23);
     box(good ? fmt(obs) : '---', 689, 46, 108);
     tx(gps ? 'DTK' : 'CRS', 689, 92, white, 23);
@@ -526,9 +497,9 @@ export function rrNav(
       line(c, 4, [-15, -177, 0, -205, 15, -177]);
       line(c, 4, [0, 89, 0, 210]);
       for (const j of [-2, -1, 1, 2]) arc(j * 43, 0, 5, white, 2);
-      const raw = gps ? read('HSI CDI NEEDLE', 'number') : nav('CDI');
+      const raw = source && source.cdi;
       const fs = 127;
-      if (Number.isFinite(raw) && fs > 0) {
+      if (raw !== null && Number.isFinite(raw) && fs > 0) {
         const off = Math.max(-1, Math.min(1, raw / fs)) * 86;
         line(c, 5, [off, -77, off, 77]);
       }
@@ -546,6 +517,15 @@ export function rrNav(
     23,
     'left'
   );
+  if (source) {
+    tx(source.name, 757, 658, source.supported ? (gps ? mag : green) : warn, 23, 'right');
+    if (!source.supported) tx('NOT BUILT', 757, 691, warn, 22, 'right');
+    else {
+      tx(source.ident || '---', 757, 691, green, 25, 'right');
+      tx('C ' + fmt(source.course), 757, 724, white, 22, 'right');
+    }
+    return;
+  }
   tx(
     gps ? 'GPS' : (read('NAV HAS LOCALIZER:' + rx, 'Bool') === 1 ? 'LOC ' : 'VOR ') + rx,
     757,
