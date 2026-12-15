@@ -104,10 +104,12 @@ function verifyPedestal() {
   const mdl = path.join(__dirname, 'overlay', 'SimObjects', 'Airplanes', 'C17', 'model');
   const gltf = path.join(mdl, 'C17int.gltf'),
     xml = path.join(mdl, 'C17INT.xml');
-  const model = require('./source/pedestal.cjs')(
+  let model = require('./source/pedestal.cjs')(
     JSON.parse(fs.readFileSync(gltf, 'utf8')),
     fs.readFileSync(xml, 'utf8')
   );
+  model = require('./source/rockers.cjs')(model.g, model.xml);
+  model = require('./source/radar-controls.cjs')(model.g, model.xml);
   for (const [name, content] of [
     [gltf, JSON.stringify(model.g)],
     [xml, model.xml],

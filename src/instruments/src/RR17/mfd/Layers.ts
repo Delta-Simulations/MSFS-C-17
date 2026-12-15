@@ -1,3 +1,4 @@
+import { rrVideo, Video } from './Controls';
 import type { Side, SimRead } from '../shared/Types';
 import { rrProject } from './Projection';
 import { rr17Include } from '../shared/LoadScript';
@@ -50,6 +51,7 @@ export function rrLayers(canvas, device: number) {
     frames: number;
     uid?: number | null;
     wxMode?: number;
+    video?: Video;
     visible?: boolean;
     texture?: boolean;
     attempt?: number;
@@ -244,7 +246,11 @@ export function rrLayers(canvas, device: number) {
     state.visible = false;
     try {
       if (mode === 8) traffic(now);
-      if (mode !== 2 && mode !== 7 && mode !== 10) {
+      const video = rrVideo(mode, read, side);
+      const changed = page !== mode || state.video !== video;
+      state.video = video;
+      if (video === 'OFF') {
+        state.status = 'OFF';
         hide();
         return;
       }
@@ -273,12 +279,16 @@ export function rrLayers(canvas, device: number) {
         if (component.gameStateSub) component.gameStateSub.destroy();
         component.registerListener();
       }
-      const range = [5, 10, 20, 40, 80, 160, 320][read('L:RR17_' + side + '_RANGE', 'enum')] || 20;
-      const radar = mode === 10,
+      const range =
+        [5, 10, 20, 40, 80, 160, 320][
+          read('L:RR17_' + side + (mode === 10 ? '_RADAR_RANGE' : '_RANGE'), 'enum')
+        ] || 20;
+      const radar = video === 'WX',
+        ppi = mode === 10,
         chart = mode === 7,
-        scale = chart ? 310 : radar ? 590 : 476,
-        half = chart ? 520 : radar ? 590 : 630,
-        y = chart ? 390 : radar ? 676 : 565;
+        scale = chart ? 310 : ppi ? 590 : 476,
+        half = chart ? 520 : ppi ? 590 : radar ? 476 : 630,
+        y = chart ? 390 : ppi ? 676 : 565;
       const selected = read('L:RR17_' + side + '_WX_GAIN', 'number') || 0;
       if (radar && gain !== selected) {
         const factor = [1, 0.55, 1.8][selected] || 1;
@@ -287,11 +297,11 @@ export function rrLayers(canvas, device: number) {
         requested = now;
         state.frameAt = 0;
       }
-      if (page !== mode || oldRange !== range) {
+      if (changed || oldRange !== range) {
         requested = now;
         state.frameAt = 0;
       }
-      if (page !== mode) {
+      if (changed) {
         component.wake();
         state.frameAt = 0;
         colors.set(radar ? state.terrain!.map(() => 0) : state.terrain);
@@ -308,7 +318,7 @@ export function rrLayers(canvas, device: number) {
           display: 'block',
         });
       }
-      if (page !== mode || oldRange !== range || now - last >= 250 || now < last) {
+      if (changed || oldRange !== range || now - last >= 250 || now < last) {
         component.setPositionRadius(new LatLong(lat, lon), (range * 1852 * half) / scale);
         last = now;
         oldRange = range;
@@ -317,7 +327,7 @@ export function rrLayers(canvas, device: number) {
       }
       page = mode;
       root.style.transform =
-        mode === 2
+        !radar && (mode === 2 || ppi)
           ? 'scale(1.045,1.067) rotate(' + -h + 'deg) scale(' + 1 / 1.045 + ',' + 1 / 1.067 + ')'
           : 'rotate(0deg)';
       const img = root.querySelector('img');
@@ -378,7 +388,10 @@ export function rrPpi(
   side: Side,
   layer: ReturnType<typeof rrLayers>
 ) {
-  const r = [5, 10, 20, 40, 80, 160, 320][read('L:RR17_' + side + '_RANGE', 'enum')] || 20;
+  const r =
+    [5, 10, 20, 40, 80, 160, 320][
+      read('L:RR17_' + side + (mode === 10 ? '_RADAR_RANGE' : '_RANGE'), 'enum')
+    ] || 20;
   const white = '#e4f1ff',
     blue = '#56dfff',
     amber = '#ffd056',
@@ -397,6 +410,7 @@ export function rrPpi(
     g.stroke();
   }
   const radar = mode === 10,
+    terrain = layer.video === 'TERR',
     traffic = mode === 8,
     Y = radar ? 676 : 375,
     R = radar ? 590 : 296;
@@ -460,13 +474,18 @@ export function rrPpi(
   } else if (!radar) text('NO SKE SOURCE', 0, 150, amber);
   else if (!layer.visible)
     text(
-      layer.status === 'STALE' ? 'WX STALE' : layer.status === 'WAIT' ? 'WX WAIT' : 'WX UNAVAILABLE',
+      (terrain ? 'TERR ' : 'WX ') +
+        (layer.status === 'STALE'
+          ? 'STALE'
+          : layer.status === 'WAIT' || layer.status === 'BINDING' || layer.status === 'LOADING'
+            ? 'WAIT'
+            : 'UNAVAILABLE'),
       0,
       -180,
       amber
     );
   g.restore();
-  text(traffic ? 'TRAFFIC' : radar ? 'WX RADAR' : 'SKE', 104, 45, blue);
+  text(traffic ? 'TRAFFIC' : radar ? (terrain ? 'TERR MSL' : 'WX RADAR') : 'SKE', 104, 45, blue);
   text(Number.isFinite(hdg) ? ('00' + (Math.round(hdg) % 360 || 360)).slice(-3) + ' M' : '---', 400, 45);
   text(r + ' NM', 695, 45);
   text('GS ' + Math.round(read('GPS GROUND SPEED', 'knots')), 100, 730);
@@ -474,7 +493,9 @@ export function rrPpi(
     traffic
       ? 'DISPLAY ONLY'
       : radar
-        ? '90 DEG ' + (['NORM', 'HIGH', 'LOW'][read('L:RR17_' + side + '_WX_GAIN', 'number')] || 'NORM')
+        ? terrain
+          ? '90 DEG MSL'
+          : '90 DEG ' + (['NORM', 'HIGH', 'LOW'][read('L:RR17_' + side + '_WX_GAIN', 'number')] || 'NORM')
         : 'STATION KEEPING',
     620,
     730,

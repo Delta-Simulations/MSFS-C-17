@@ -1233,6 +1233,102 @@
       <!-- PFD CONTROLS -->
 
 
+<Component ID="RR17_MFD1_BKGND_INC" Node="RR17_MFD1_BKGND_INC">
+  <UseTemplate Name="ASOBO_GT_Interaction_LeftSingle_Code">
+    <TOOLTIPID>MFD 1 BKGND INCREASE</TOOLTIPID>
+    <LEFT_SINGLE_CODE>(L:RR17_MFD1_BKGND,number) 1 + 4 min (&gt;L:RR17_MFD1_BKGND,number)</LEFT_SINGLE_CODE>
+  </UseTemplate>
+</Component>
+<Component ID="RR17_MFD1_BKGND_DEC" Node="RR17_MFD1_BKGND_DEC">
+  <UseTemplate Name="ASOBO_GT_Interaction_LeftSingle_Code">
+    <TOOLTIPID>MFD 1 BKGND DECREASE</TOOLTIPID>
+    <LEFT_SINGLE_CODE>(L:RR17_MFD1_BKGND,number) 1 - -4 max (&gt;L:RR17_MFD1_BKGND,number)</LEFT_SINGLE_CODE>
+  </UseTemplate>
+</Component>
+<Component ID="RR17_MFD1_BRT_INC" Node="RR17_MFD1_BRT_INC">
+  <UseTemplate Name="ASOBO_GT_Interaction_LeftSingle_Code">
+    <TOOLTIPID>MFD 1 BRT INCREASE</TOOLTIPID>
+    <LEFT_SINGLE_CODE>(L:RR17_MFD1_BRT,number) 1 + 4 min (&gt;L:RR17_MFD1_BRT,number)</LEFT_SINGLE_CODE>
+  </UseTemplate>
+</Component>
+<Component ID="RR17_MFD1_BRT_DEC" Node="RR17_MFD1_BRT_DEC">
+  <UseTemplate Name="ASOBO_GT_Interaction_LeftSingle_Code">
+    <TOOLTIPID>MFD 1 BRT DECREASE</TOOLTIPID>
+    <LEFT_SINGLE_CODE>(L:RR17_MFD1_BRT,number) 1 - -4 max (&gt;L:RR17_MFD1_BRT,number)</LEFT_SINGLE_CODE>
+  </UseTemplate>
+</Component>
+<Component ID="RR17_MFD2_BKGND_INC" Node="RR17_MFD2_BKGND_INC">
+  <UseTemplate Name="ASOBO_GT_Interaction_LeftSingle_Code">
+    <TOOLTIPID>MFD 2 BKGND INCREASE</TOOLTIPID>
+    <LEFT_SINGLE_CODE>(L:RR17_MFD2_BKGND,number) 1 + 4 min (&gt;L:RR17_MFD2_BKGND,number)</LEFT_SINGLE_CODE>
+  </UseTemplate>
+</Component>
+<Component ID="RR17_MFD2_BKGND_DEC" Node="RR17_MFD2_BKGND_DEC">
+  <UseTemplate Name="ASOBO_GT_Interaction_LeftSingle_Code">
+    <TOOLTIPID>MFD 2 BKGND DECREASE</TOOLTIPID>
+    <LEFT_SINGLE_CODE>(L:RR17_MFD2_BKGND,number) 1 - -4 max (&gt;L:RR17_MFD2_BKGND,number)</LEFT_SINGLE_CODE>
+  </UseTemplate>
+</Component>
+<Component ID="RR17_MFD2_BRT_INC" Node="RR17_MFD2_BRT_INC">
+  <UseTemplate Name="ASOBO_GT_Interaction_LeftSingle_Code">
+    <TOOLTIPID>MFD 2 BRT INCREASE</TOOLTIPID>
+    <LEFT_SINGLE_CODE>(L:RR17_MFD2_BRT,number) 1 + 4 min (&gt;L:RR17_MFD2_BRT,number)</LEFT_SINGLE_CODE>
+  </UseTemplate>
+</Component>
+<Component ID="RR17_MFD2_BRT_DEC" Node="RR17_MFD2_BRT_DEC">
+  <UseTemplate Name="ASOBO_GT_Interaction_LeftSingle_Code">
+    <TOOLTIPID>MFD 2 BRT DECREASE</TOOLTIPID>
+    <LEFT_SINGLE_CODE>(L:RR17_MFD2_BRT,number) 1 - -4 max (&gt;L:RR17_MFD2_BRT,number)</LEFT_SINGLE_CODE>
+  </UseTemplate>
+</Component>
+<Component ID="RR17_MFD3_BKGND_INC" Node="RR17_MFD3_BKGND_INC">
+  <UseTemplate Name="ASOBO_GT_Interaction_LeftSingle_Code">
+    <TOOLTIPID>MFD 3 BKGND INCREASE</TOOLTIPID>
+    <LEFT_SINGLE_CODE>(L:RR17_MFD3_BKGND,number) 1 + 4 min (&gt;L:RR17_MFD3_BKGND,number)</LEFT_SINGLE_CODE>
+  </UseTemplate>
+</Component>
+<Component ID="RR17_MFD3_BKGND_DEC" Node="RR17_MFD3_BKGND_DEC">
+  <UseTemplate Name="ASOBO_GT_Interaction_LeftSingle_Code">
+    <TOOLTIPID>MFD 3 BKGND DECREASE</TOOLTIPID>
+    <LEFT_SINGLE_CODE>(L:RR17_MFD3_BKGND,number) 1 - -4 max (&gt;L:RR17_MFD3_BKGND,number)</LEFT_SINGLE_CODE>
+  </UseTemplate>
+</Component>
+<Component ID="RR17_MFD3_BRT_INC" Node="RR17_MFD3_BRT_INC">
+  <UseTemplate Name="ASOBO_GT_Interaction_LeftSingle_Code">
+    <TOOLTIPID>MFD 3 BRT INCREASE</TOOLTIPID>
+    <LEFT_SINGLE_CODE>(L:RR17_MFD3_BRT,number) 1 + 4 min (&gt;L:RR17_MFD3_BRT,number)</LEFT_SINGLE_CODE>
+  </UseTemplate>
+</Component>
+<Component ID="RR17_MFD3_BRT_DEC" Node="RR17_MFD3_BRT_DEC">
+  <UseTemplate Name="ASOBO_GT_Interaction_LeftSingle_Code">
+    <TOOLTIPID>MFD 3 BRT DECREASE</TOOLTIPID>
+    <LEFT_SINGLE_CODE>(L:RR17_MFD3_BRT,number) 1 - -4 max (&gt;L:RR17_MFD3_BRT,number)</LEFT_SINGLE_CODE>
+  </UseTemplate>
+</Component>
+<Component ID="RR17_MFD4_BKGND_INC" Node="RR17_MFD4_BKGND_INC">
+  <UseTemplate Name="ASOBO_GT_Interaction_LeftSingle_Code">
+    <TOOLTIPID>MFD 4 BKGND INCREASE</TOOLTIPID>
+    <LEFT_SINGLE_CODE>(L:RR17_MFD4_BKGND,number) 1 + 4 min (&gt;L:RR17_MFD4_BKGND,number)</LEFT_SINGLE_CODE>
+  </UseTemplate>
+</Component>
+<Component ID="RR17_MFD4_BKGND_DEC" Node="RR17_MFD4_BKGND_DEC">
+  <UseTemplate Name="ASOBO_GT_Interaction_LeftSingle_Code">
+    <TOOLTIPID>MFD 4 BKGND DECREASE</TOOLTIPID>
+    <LEFT_SINGLE_CODE>(L:RR17_MFD4_BKGND,number) 1 - -4 max (&gt;L:RR17_MFD4_BKGND,number)</LEFT_SINGLE_CODE>
+  </UseTemplate>
+</Component>
+<Component ID="RR17_MFD4_BRT_INC" Node="RR17_MFD4_BRT_INC">
+  <UseTemplate Name="ASOBO_GT_Interaction_LeftSingle_Code">
+    <TOOLTIPID>MFD 4 BRT INCREASE</TOOLTIPID>
+    <LEFT_SINGLE_CODE>(L:RR17_MFD4_BRT,number) 1 + 4 min (&gt;L:RR17_MFD4_BRT,number)</LEFT_SINGLE_CODE>
+  </UseTemplate>
+</Component>
+<Component ID="RR17_MFD4_BRT_DEC" Node="RR17_MFD4_BRT_DEC">
+  <UseTemplate Name="ASOBO_GT_Interaction_LeftSingle_Code">
+    <TOOLTIPID>MFD 4 BRT DECREASE</TOOLTIPID>
+    <LEFT_SINGLE_CODE>(L:RR17_MFD4_BRT,number) 1 - -4 max (&gt;L:RR17_MFD4_BRT,number)</LEFT_SINGLE_CODE>
+  </UseTemplate>
+</Component>
 <Component ID="RR17_D5_1_PPI" Node="PushButton_PFD_1_3">
  <UseTemplate Name="ASOBO_GT_Anim_Code"><ANIM_NAME>PushButton_PFD_1_3</ANIM_NAME><ANIM_LENGTH>100</ANIM_LENGTH><ANIM_LAG>1000</ANIM_LAG><ANIM_CODE>(O:RR17_DOWN,seconds) (P:Absolute time,seconds) &gt; 100 *</ANIM_CODE></UseTemplate>
  <UseTemplate Name="ASOBO_GT_Interaction_LeftSingle_Code"><TOOLTIPID>PPI</TOOLTIPID><LEFT_SINGLE_CODE>(P:Absolute time,seconds) 0.14 + (&gt;O:RR17_DOWN,seconds) (L:RR17_D2_MFD1,number) 9 == if{ 10 (&gt;L:RR17_D2_MFD1,number) (&gt;H:RR17_D2_1_9) } els{ (L:RR17_D2_MFD1,number) 10 == if{ 11 (&gt;L:RR17_D2_MFD1,number) (&gt;H:RR17_D2_1_10) } els{ 9 (&gt;L:RR17_D2_MFD1,number) (&gt;H:RR17_D2_1_8) } }</LEFT_SINGLE_CODE></UseTemplate>
@@ -4478,7 +4574,17 @@
     <Component ID="RR17_RR17_P_NVAD" Node="RR17_P_NVAD"><UseTemplate Name="ASOBO_GT_Interaction_LeftSingle_Code"><TOOLTIPID>NVAD</TOOLTIPID><LEFT_SINGLE_CODE>(A:CIRCUIT GENERAL PANEL ON,Bool) (L:MFDX2 on,bool) ! and if{ (L:RR17_P_NVAD,bool) ! (&gt;L:RR17_P_NVAD,bool) (&gt;H:RR17_MCP_1_NVAD) }</LEFT_SINGLE_CODE></UseTemplate></Component>
     <Component ID="RR17_RR17_P_ARPT" Node="RR17_P_ARPT"><UseTemplate Name="ASOBO_GT_Interaction_LeftSingle_Code"><TOOLTIPID>ARPT</TOOLTIPID><LEFT_SINGLE_CODE>(A:CIRCUIT GENERAL PANEL ON,Bool) (L:MFDX2 on,bool) ! and if{ (L:MFDX2 MAP mode,enum) 1 == (L:MFDX2 MAP mode,enum) 3 == or if{ (L:MFDX2 MAP mode,enum) 1 - } els{ (L:MFDX2 MAP mode,enum) 1 + } (&gt;L:MFDX2 MAP mode,enum) (&gt;H:RR17_MCP_1_ARPT) }</LEFT_SINGLE_CODE></UseTemplate></Component>
     <Component ID="RR17_Cube_155" Node="Cube.155"><UseTemplate Name="ASOBO_GT_Interaction_LeftSingle_Code"><TOOLTIPID>DCLT</TOOLTIPID><LEFT_SINGLE_CODE>(A:CIRCUIT GENERAL PANEL ON,Bool) (L:MFDX2 on,bool) ! and if{ (L:RR17_P_DCLT,bool) ! (&gt;L:RR17_P_DCLT,bool) (&gt;H:RR17_MCP_1_DCLT) }</LEFT_SINGLE_CODE></UseTemplate></Component>
-<Component ID="RR17_RANGE_P" Node="Cylinder.306"><UseTemplate Name="ASOBO_GT_Interaction_WheelLeftSingle_Axis"><AXIS>X</AXIS><TOOLTIPID>MAP RANGE</TOOLTIPID><POSITIVE_AXIS_CODE>(A:CIRCUIT GENERAL PANEL ON,Bool) (L:MFDX2 on,bool) ! and if{ (L:RR17_P_RANGE,enum) 1 + 6 min (&gt;L:RR17_P_RANGE,enum) }</POSITIVE_AXIS_CODE><NEGATIVE_AXIS_CODE>(A:CIRCUIT GENERAL PANEL ON,Bool) (L:MFDX2 on,bool) ! and if{ (L:RR17_P_RANGE,enum) 1 - 0 max (&gt;L:RR17_P_RANGE,enum) }</NEGATIVE_AXIS_CODE></UseTemplate></Component>
+<!-- RR17 RDR P -->
+<Component ID="RR17_P_RDR" Node="RR17_P_RDR"><UseTemplate Name="ASOBO_GT_Interaction_LeftSingle_Code"><TOOLTIPID>RDR / TERR</TOOLTIPID><LEFT_SINGLE_CODE>(A:CIRCUIT GENERAL PANEL ON,Bool) if{ (L:RR17_P_VIDEO,number) 1 + 3 % (&gt;L:RR17_P_VIDEO,number) (L:RR17_P_PPI_TERR,bool) ! (&gt;L:RR17_P_PPI_TERR,bool) }</LEFT_SINGLE_CODE></UseTemplate></Component>
+<Component ID="RR17_RANGE_P" Node="Cylinder.307">
+  <UseTemplate Name="ASOBO_GT_Anim_Code"><ANIM_NAME>RR17_P_RANGE_ROT</ANIM_NAME><ANIM_LENGTH>100</ANIM_LENGTH><ANIM_LAG>160</ANIM_LAG><ANIM_CODE>(L:RR17_P_RANGE,enum) 0 max 6 min 100 * 6 /</ANIM_CODE></UseTemplate>
+  <UseTemplate Name="ASOBO_GT_Interaction_WheelLeftSingle_Axis"><AXIS>X</AXIS><TOOLTIPID>MAP RANGE</TOOLTIPID><POSITIVE_AXIS_CODE>(A:CIRCUIT GENERAL PANEL ON,Bool) if{ (L:RR17_P_RANGE,enum) 1 + 6 min (&gt;L:RR17_P_RANGE,enum) }</POSITIVE_AXIS_CODE><NEGATIVE_AXIS_CODE>(A:CIRCUIT GENERAL PANEL ON,Bool) if{ (L:RR17_P_RANGE,enum) 1 - 0 max (&gt;L:RR17_P_RANGE,enum) }</NEGATIVE_AXIS_CODE></UseTemplate>
+</Component>
+<Component ID="RR17_RADAR_RANGE_P" Node="Cylinder.306">
+  <UseTemplate Name="ASOBO_GT_Anim_Code"><ANIM_NAME>RR17_P_RADAR_RANGE_ROT</ANIM_NAME><ANIM_LENGTH>100</ANIM_LENGTH><ANIM_LAG>160</ANIM_LAG><ANIM_CODE>(L:RR17_P_RADAR_RANGE,enum) 0 max 6 min 100 * 6 /</ANIM_CODE></UseTemplate>
+  <UseTemplate Name="ASOBO_GT_Interaction_WheelLeftSingle_Axis"><AXIS>X</AXIS><TOOLTIPID>RADAR RANGE</TOOLTIPID><POSITIVE_AXIS_CODE>(A:CIRCUIT GENERAL PANEL ON,Bool) if{ (L:RR17_P_RADAR_RANGE,enum) 1 + 6 min (&gt;L:RR17_P_RADAR_RANGE,enum) }</POSITIVE_AXIS_CODE><NEGATIVE_AXIS_CODE>(A:CIRCUIT GENERAL PANEL ON,Bool) if{ (L:RR17_P_RADAR_RANGE,enum) 1 - 0 max (&gt;L:RR17_P_RADAR_RANGE,enum) }</NEGATIVE_AXIS_CODE></UseTemplate>
+</Component>
+<!-- END RR17 RDR P -->
     <Component ID="RR17_RR17_CP_CDI" Node="RR17_CP_CDI"><UseTemplate Name="ASOBO_GT_Interaction_LeftSingle_Code"><TOOLTIPID>CDI</TOOLTIPID><LEFT_SINGLE_CODE>(A:CIRCUIT GENERAL PANEL ON,Bool) (L:MFDX3 on,bool) ! and if{ (L:RR17_CP_CDI,bool) ! (&gt;L:RR17_CP_CDI,bool) (&gt;H:RR17_MCP_2_CDI) }</LEFT_SINGLE_CODE></UseTemplate></Component>
     <Component ID="RR17_RR17_CP_CRS1" Node="RR17_CP_CRS1"><UseTemplate Name="ASOBO_GT_Interaction_LeftSingle_Code"><TOOLTIPID>CRS1</TOOLTIPID><LEFT_SINGLE_CODE>(A:CIRCUIT GENERAL PANEL ON,Bool) (L:MFDX3 on,bool) ! and if{ (L:RR17_CP_CRS1,bool) ! (&gt;L:RR17_CP_CRS1,bool) (&gt;H:RR17_MCP_2_CRS1) }</LEFT_SINGLE_CODE></UseTemplate></Component>
     <Component ID="RR17_RR17_CP_CRS2" Node="RR17_CP_CRS2"><UseTemplate Name="ASOBO_GT_Interaction_LeftSingle_Code"><TOOLTIPID>CRS2</TOOLTIPID><LEFT_SINGLE_CODE>(A:CIRCUIT GENERAL PANEL ON,Bool) (L:MFDX3 on,bool) ! and if{ (L:RR17_CP_CRS2,bool) ! (&gt;L:RR17_CP_CRS2,bool) (&gt;H:RR17_MCP_2_CRS2) }</LEFT_SINGLE_CODE></UseTemplate></Component>
@@ -4488,7 +4594,17 @@
     <Component ID="RR17_RR17_CP_NVAD" Node="RR17_CP_NVAD"><UseTemplate Name="ASOBO_GT_Interaction_LeftSingle_Code"><TOOLTIPID>NVAD</TOOLTIPID><LEFT_SINGLE_CODE>(A:CIRCUIT GENERAL PANEL ON,Bool) (L:MFDX3 on,bool) ! and if{ (L:RR17_CP_NVAD,bool) ! (&gt;L:RR17_CP_NVAD,bool) (&gt;H:RR17_MCP_2_NVAD) }</LEFT_SINGLE_CODE></UseTemplate></Component>
     <Component ID="RR17_RR17_CP_ARPT" Node="RR17_CP_ARPT"><UseTemplate Name="ASOBO_GT_Interaction_LeftSingle_Code"><TOOLTIPID>ARPT</TOOLTIPID><LEFT_SINGLE_CODE>(A:CIRCUIT GENERAL PANEL ON,Bool) (L:MFDX3 on,bool) ! and if{ (L:MFDX3 MAP mode,enum) 1 == (L:MFDX3 MAP mode,enum) 3 == or if{ (L:MFDX3 MAP mode,enum) 1 - } els{ (L:MFDX3 MAP mode,enum) 1 + } (&gt;L:MFDX3 MAP mode,enum) (&gt;H:RR17_MCP_2_ARPT) }</LEFT_SINGLE_CODE></UseTemplate></Component>
     <Component ID="RR17_Cube_415" Node="Cube.415"><UseTemplate Name="ASOBO_GT_Interaction_LeftSingle_Code"><TOOLTIPID>DCLT</TOOLTIPID><LEFT_SINGLE_CODE>(A:CIRCUIT GENERAL PANEL ON,Bool) (L:MFDX3 on,bool) ! and if{ (L:RR17_CP_DCLT,bool) ! (&gt;L:RR17_CP_DCLT,bool) (&gt;H:RR17_MCP_2_DCLT) }</LEFT_SINGLE_CODE></UseTemplate></Component>
-<Component ID="RR17_RANGE_CP" Node="Cylinder.348"><UseTemplate Name="ASOBO_GT_Interaction_WheelLeftSingle_Axis"><AXIS>X</AXIS><TOOLTIPID>MAP RANGE</TOOLTIPID><POSITIVE_AXIS_CODE>(A:CIRCUIT GENERAL PANEL ON,Bool) (L:MFDX3 on,bool) ! and if{ (L:RR17_CP_RANGE,enum) 1 + 6 min (&gt;L:RR17_CP_RANGE,enum) }</POSITIVE_AXIS_CODE><NEGATIVE_AXIS_CODE>(A:CIRCUIT GENERAL PANEL ON,Bool) (L:MFDX3 on,bool) ! and if{ (L:RR17_CP_RANGE,enum) 1 - 0 max (&gt;L:RR17_CP_RANGE,enum) }</NEGATIVE_AXIS_CODE></UseTemplate></Component>
+<!-- RR17 RDR CP -->
+<Component ID="RR17_CP_RDR" Node="RR17_CP_RDR"><UseTemplate Name="ASOBO_GT_Interaction_LeftSingle_Code"><TOOLTIPID>RDR / TERR</TOOLTIPID><LEFT_SINGLE_CODE>(A:CIRCUIT GENERAL PANEL ON,Bool) if{ (L:RR17_CP_VIDEO,number) 1 + 3 % (&gt;L:RR17_CP_VIDEO,number) (L:RR17_CP_PPI_TERR,bool) ! (&gt;L:RR17_CP_PPI_TERR,bool) }</LEFT_SINGLE_CODE></UseTemplate></Component>
+<Component ID="RR17_RANGE_CP" Node="Cylinder.349">
+  <UseTemplate Name="ASOBO_GT_Anim_Code"><ANIM_NAME>RR17_CP_RANGE_ROT</ANIM_NAME><ANIM_LENGTH>100</ANIM_LENGTH><ANIM_LAG>160</ANIM_LAG><ANIM_CODE>(L:RR17_CP_RANGE,enum) 0 max 6 min 100 * 6 /</ANIM_CODE></UseTemplate>
+  <UseTemplate Name="ASOBO_GT_Interaction_WheelLeftSingle_Axis"><AXIS>X</AXIS><TOOLTIPID>MAP RANGE</TOOLTIPID><POSITIVE_AXIS_CODE>(A:CIRCUIT GENERAL PANEL ON,Bool) if{ (L:RR17_CP_RANGE,enum) 1 + 6 min (&gt;L:RR17_CP_RANGE,enum) }</POSITIVE_AXIS_CODE><NEGATIVE_AXIS_CODE>(A:CIRCUIT GENERAL PANEL ON,Bool) if{ (L:RR17_CP_RANGE,enum) 1 - 0 max (&gt;L:RR17_CP_RANGE,enum) }</NEGATIVE_AXIS_CODE></UseTemplate>
+</Component>
+<Component ID="RR17_RADAR_RANGE_CP" Node="Cylinder.348">
+  <UseTemplate Name="ASOBO_GT_Anim_Code"><ANIM_NAME>RR17_CP_RADAR_RANGE_ROT</ANIM_NAME><ANIM_LENGTH>100</ANIM_LENGTH><ANIM_LAG>160</ANIM_LAG><ANIM_CODE>(L:RR17_CP_RADAR_RANGE,enum) 0 max 6 min 100 * 6 /</ANIM_CODE></UseTemplate>
+  <UseTemplate Name="ASOBO_GT_Interaction_WheelLeftSingle_Axis"><AXIS>X</AXIS><TOOLTIPID>RADAR RANGE</TOOLTIPID><POSITIVE_AXIS_CODE>(A:CIRCUIT GENERAL PANEL ON,Bool) if{ (L:RR17_CP_RADAR_RANGE,enum) 1 + 6 min (&gt;L:RR17_CP_RADAR_RANGE,enum) }</POSITIVE_AXIS_CODE><NEGATIVE_AXIS_CODE>(A:CIRCUIT GENERAL PANEL ON,Bool) if{ (L:RR17_CP_RADAR_RANGE,enum) 1 - 0 max (&gt;L:RR17_CP_RADAR_RANGE,enum) }</NEGATIVE_AXIS_CODE></UseTemplate>
+</Component>
+<!-- END RR17 RDR CP -->
   <Component ID="RR17_D2_1_PFD" Node="PushButton_PFD_1_1">
  <UseTemplate Name="ASOBO_GT_Anim_Code"><ANIM_NAME>PushButton_PFD_1_1</ANIM_NAME><ANIM_LENGTH>100</ANIM_LENGTH><ANIM_LAG>1000</ANIM_LAG><ANIM_CODE>(O:RR17_DOWN,seconds) (P:Absolute time,seconds) &gt; 100 *</ANIM_CODE></UseTemplate>
  <UseTemplate Name="ASOBO_GT_Interaction_LeftSingle_Code"><TOOLTIPID>PFD</TOOLTIPID><LEFT_SINGLE_CODE>(P:Absolute time,seconds) 0.14 + (&gt;O:RR17_DOWN,seconds) 1 (&gt;L:RR17_D2_MFD1,number) 0 (&gt;L:MFDX1 mode,enum) (&gt;H:RR17_D2_1_0)</LEFT_SINGLE_CODE></UseTemplate>

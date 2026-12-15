@@ -1,6 +1,65 @@
 (function () {
     'use strict';
 
+    function rrVideo(mode, read, side) {
+        const key = 'L:RR17_' + side;
+        if (mode === 10)
+            return read(key + '_PPI_TERR', 'Bool') ? 'TERR' : 'WX';
+        if (mode === 7)
+            return 'TERR'; // The chart stays north-up.
+        if (mode !== 2)
+            return 'OFF';
+        switch (read(key + '_VIDEO', 'number')) {
+            case 1:
+                return 'OFF';
+            case 2:
+                return 'WX';
+            default:
+                return 'TERR';
+        }
+    }
+    function rrLevel(device, read) {
+        const key = 'L:RR17_MFD' + device;
+        const level = (name) => Math.max(-4, Math.min(4, read(key + name, 'number') || 0));
+        return { brightness: 1 + 0.16 * level('_BRT'), contrast: 1 + 0.12 * level('_BKGND') };
+    }
+    // Apply contrast to the whole instrument, including the native map behind the canvases.
+    // For runtimes without filter support use a neutral veil and change symbol intensity.
+    function rrAdjust(surface, device, read, g) {
+        const { brightness, contrast } = rrLevel(device, read);
+        if (surface.style &&
+            typeof CSS !== 'undefined' &&
+            CSS.supports &&
+            CSS.supports('filter', 'contrast(1.1)')) {
+            const value = brightness === 1 && contrast === 1
+                ? 'none'
+                : 'brightness(' + brightness + ') contrast(' + contrast + ')';
+            if (surface.style.filter !== value)
+                surface.style.filter = value;
+            return;
+        }
+        if (brightness === 1 && contrast === 1)
+            return;
+        g.save();
+        g.setTransform(1, 0, 0, 1, 0, 0);
+        g.globalAlpha = 1;
+        if (contrast < 1) {
+            g.fillStyle = 'rgba(110,110,110,' + (1 - contrast) * 0.62 + ')';
+            g.fillRect(0, 0, 1024, 1024);
+        }
+        const gain = brightness * Math.max(1, contrast);
+        if (gain < 1) {
+            g.fillStyle = 'rgba(0,0,0,' + (1 - gain) + ')';
+            g.fillRect(0, 0, 1024, 1024);
+        }
+        else if (gain > 1) {
+            g.globalCompositeOperation = 'lighter';
+            g.globalAlpha = Math.min(1, gain - 1);
+            g.drawImage(g.canvas, 0, 0);
+        }
+        g.restore();
+    }
+
     function rrPfd(g, read, bg, side) {
         const W = '#ffffff', H = '#ffffff', G = '#00ff11', C = '#00ffff', M = '#ff00ff', A = '#ffdc38', R = '#ff5050', B = '#010308';
         const D = Math.PI / 180, rad = 229, ky = 12.65, cy = 324, cx = 400, trim = (v, l, h) => Math.min(h, Math.max(l, v));
@@ -584,7 +643,11 @@
             try {
                 if (mode === 8)
                     traffic(now);
-                if (mode !== 2 && mode !== 7 && mode !== 10) {
+                const video = rrVideo(mode, read, side);
+                const changed = page !== mode || state.video !== video;
+                state.video = video;
+                if (video === 'OFF') {
+                    state.status = 'OFF';
                     hide();
                     return;
                 }
@@ -609,8 +672,8 @@
                         component.gameStateSub.destroy();
                     component.registerListener();
                 }
-                const range = [5, 10, 20, 40, 80, 160, 320][read('L:RR17_' + side + '_RANGE', 'enum')] || 20;
-                const radar = mode === 10, chart = mode === 7, scale = chart ? 310 : radar ? 590 : 476, half = chart ? 520 : radar ? 590 : 630, y = chart ? 390 : radar ? 676 : 565;
+                const range = [5, 10, 20, 40, 80, 160, 320][read('L:RR17_' + side + (mode === 10 ? '_RADAR_RANGE' : '_RANGE'), 'enum')] || 20;
+                const radar = video === 'WX', ppi = mode === 10, chart = mode === 7, scale = chart ? 310 : ppi ? 590 : 476, half = chart ? 520 : ppi ? 590 : radar ? 476 : 630, y = chart ? 390 : ppi ? 676 : 565;
                 const selected = read('L:RR17_' + side + '_WX_GAIN', 'number') || 0;
                 if (radar && gain !== selected) {
                     const factor = [1, 0.55, 1.8][selected] || 1;
@@ -619,11 +682,11 @@
                     requested = now;
                     state.frameAt = 0;
                 }
-                if (page !== mode || oldRange !== range) {
+                if (changed || oldRange !== range) {
                     requested = now;
                     state.frameAt = 0;
                 }
-                if (page !== mode) {
+                if (changed) {
                     component.wake();
                     state.frameAt = 0;
                     colors.set(radar ? state.terrain.map(() => 0) : state.terrain);
@@ -640,7 +703,7 @@
                         display: 'block',
                     });
                 }
-                if (page !== mode || oldRange !== range || now - last >= 250 || now < last) {
+                if (changed || oldRange !== range || now - last >= 250 || now < last) {
                     component.setPositionRadius(new LatLong(lat, lon), (range * 1852 * half) / scale);
                     last = now;
                     oldRange = range;
@@ -649,7 +712,7 @@
                 }
                 page = mode;
                 root.style.transform =
-                    mode === 2
+                    !radar && (mode === 2 || ppi)
                         ? 'scale(1.045,1.067) rotate(' + -h + 'deg) scale(' + 1 / 1.045 + ',' + 1 / 1.067 + ')'
                         : 'rotate(0deg)';
                 const img = root.querySelector('img');
@@ -695,7 +758,7 @@
         return state;
     }
     function rrPpi(g, mode, read, side, layer) {
-        const r = [5, 10, 20, 40, 80, 160, 320][read('L:RR17_' + side + '_RANGE', 'enum')] || 20;
+        const r = [5, 10, 20, 40, 80, 160, 320][read('L:RR17_' + side + (mode === 10 ? '_RADAR_RANGE' : '_RANGE'), 'enum')] || 20;
         const white = '#e4f1ff', blue = '#56dfff', amber = '#ffd056', hdg = read('PLANE HEADING DEGREES MAGNETIC', 'degrees'), h = read('PLANE HEADING DEGREES TRUE', 'degrees');
         function text(s, x, y, c, n) {
             g.font = 'bold ' + (n || 24) + 'px Consolas,monospace';
@@ -709,7 +772,7 @@
             g.lineTo(a, b);
             g.stroke();
         }
-        const radar = mode === 10, traffic = mode === 8, Y = radar ? 676 : 375, R = radar ? 590 : 296;
+        const radar = mode === 10, terrain = layer.video === 'TERR', traffic = mode === 8, Y = radar ? 676 : 375, R = radar ? 590 : 296;
         g.save();
         g.translate(400, Y);
         g.strokeStyle = '#97aec4';
@@ -773,16 +836,23 @@
         else if (!radar)
             text('NO SKE SOURCE', 0, 150, amber);
         else if (!layer.visible)
-            text(layer.status === 'STALE' ? 'WX STALE' : layer.status === 'WAIT' ? 'WX WAIT' : 'WX UNAVAILABLE', 0, -180, amber);
+            text((terrain ? 'TERR ' : 'WX ') +
+                (layer.status === 'STALE'
+                    ? 'STALE'
+                    : layer.status === 'WAIT' || layer.status === 'BINDING' || layer.status === 'LOADING'
+                        ? 'WAIT'
+                        : 'UNAVAILABLE'), 0, -180, amber);
         g.restore();
-        text(traffic ? 'TRAFFIC' : radar ? 'WX RADAR' : 'SKE', 104, 45, blue);
+        text(traffic ? 'TRAFFIC' : radar ? (terrain ? 'TERR MSL' : 'WX RADAR') : 'SKE', 104, 45, blue);
         text(Number.isFinite(hdg) ? ('00' + (Math.round(hdg) % 360 || 360)).slice(-3) + ' M' : '---', 400, 45);
         text(r + ' NM', 695, 45);
         text('GS ' + Math.round(read('GPS GROUND SPEED', 'knots')), 100, 730);
         text(traffic
             ? 'DISPLAY ONLY'
             : radar
-                ? '90 DEG ' + (['NORM', 'HIGH', 'LOW'][read('L:RR17_' + side + '_WX_GAIN', 'number')] || 'NORM')
+                ? terrain
+                    ? '90 DEG MSL'
+                    : '90 DEG ' + (['NORM', 'HIGH', 'LOW'][read('L:RR17_' + side + '_WX_GAIN', 'number')] || 'NORM')
                 : 'STATION KEEPING', 620, 730, blue, 21);
     }
 
@@ -1944,6 +2014,7 @@
                         if (read(ready, 'number') !== 1) {
                             if (read('L:MFDX' + n, 'Bool') !== 1) {
                                 put('L:RR17_' + side + '_RANGE', 'enum', 2);
+                                put('L:RR17_' + side + '_RADAR_RANGE', 'enum', 2);
                                 put('L:RR17_' + side + '_FPL', 'Bool', 1);
                             }
                             put(ready, 'number', 1);
@@ -2127,9 +2198,17 @@
                         const top = mode === 7 ? 78 : 90, ht = mode === 7 ? 630 : 541;
                         next.style.background = 'transparent';
                         if (mode !== 10) {
+                            g.save();
+                            if (this.layers.video === 'WX') {
+                                g.beginPath();
+                                g.moveTo(400, 565);
+                                g.arc(400, 565, 476, (-3 * Math.PI) / 4, -Math.PI / 4);
+                                g.clip();
+                            }
                             g.clearRect(15, top, 770, ht);
                             g.fillStyle = 'rgba(0,4,12,0.10)';
                             g.fillRect(15, top, 770, ht);
+                            g.restore();
                         }
                     }
                     if (mode >= 8)
@@ -2144,13 +2223,17 @@
                         }
                         rrNav(g, mode, read, side, this.route, mode === 2 ? this.near(read, side, now) : [], this.layers.visible);
                         if (mode === 2 || mode === 7) {
-                            const st = this.layers.status;
+                            const st = this.layers.status, video = this.layers.video || 'OFF';
                             g.fillStyle = this.layers.visible ? '#9be1bd' : '#ffd056';
                             g.font = 'bold 18px monospace';
                             g.textAlign = 'left';
                             g.fillText(this.layers.visible
-                                ? 'TERR MSL'
-                                : 'TERR ' + (st === 'LOADING' || st === 'BINDING' ? 'WAIT' : st || 'WAIT'), 25, mode === 7 ? 735 : 620);
+                                ? video === 'WX'
+                                    ? 'WX 90 DEG'
+                                    : 'TERR MSL'
+                                : video === 'OFF'
+                                    ? 'RDR OFF'
+                                    : video + ' ' + (st === 'LOADING' || st === 'BINDING' ? 'WAIT' : st || 'WAIT'), 25, mode === 7 ? 735 : 620);
                         }
                     }
                     else if (mode >= 3 && mode <= 6) {
@@ -2161,6 +2244,7 @@
                     }
                     else
                         throw Error('MODE');
+                    rrAdjust(this, device, read, g);
                     this.mode = mode;
                     this.error = null;
                 }

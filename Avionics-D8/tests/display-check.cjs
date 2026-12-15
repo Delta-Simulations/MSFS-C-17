@@ -21,3 +21,65 @@ for (const [k, value] of [
 console.log(
   'OFFLINE ONLY: terrain texture identity, binding, dimensions, sleep, error and native WX resources'
 );
+
+const { rrLevel, rrVideo } = require('./load-ts.cjs')('mfd/Controls');
+const settings = new Map(),
+  read = (k) => settings.get(k) || 0;
+for (let device = 1; device <= 4; device++) {
+  const key = 'L:RR17_MFD' + device;
+  assert.deepEqual(rrLevel(device, read), { brightness: 1, contrast: 1 });
+  settings.set(key + '_BRT', -4);
+  settings.set(key + '_BKGND', 2);
+  const adjusted = rrLevel(device, read);
+  assert(adjusted.brightness < 1 && adjusted.brightness > 0);
+  assert(adjusted.contrast > 1);
+  assert.deepEqual(rrLevel((device % 4) + 1, read), { brightness: 1, contrast: 1 });
+  settings.clear();
+}
+for (const side of ['P', 'CP']) {
+  const key = 'L:RR17_' + side,
+    other = side === 'P' ? 'CP' : 'P';
+  assert.equal(rrVideo(2, read, side), 'TERR');
+  assert.equal(rrVideo(10, read, side), 'WX');
+  settings.set(key + '_VIDEO', 1);
+  settings.set(key + '_PPI_TERR', 1);
+  assert.equal(rrVideo(2, read, side), 'OFF');
+  assert.equal(rrVideo(10, read, side), 'TERR');
+  settings.set(key + '_VIDEO', 2);
+  assert.equal(rrVideo(2, read, side), 'WX');
+  assert.equal(rrVideo(2, read, other), 'TERR');
+  assert.equal(rrVideo(10, read, other), 'WX');
+  for (const mode of [0, 1, 3, 4, 5, 6, 8, 9, -1]) assert.equal(rrVideo(mode, read, side), 'OFF');
+  settings.clear();
+}
+console.log('OFFLINE ONLY - all four BRT/BKGND pairs, both terrain and WX selectors');
+
+const fs = require('node:fs');
+const dir = require('node:path').join(__dirname, '../overlay/SimObjects/Airplanes/C17/model/');
+const xml = fs.readFileSync(dir + 'C17INT.xml', 'utf8');
+const g = JSON.parse(fs.readFileSync(dir + 'C17int.gltf', 'utf8'));
+for (let n = 1; n <= 4; n++) {
+  for (const key of ['BRT', 'BKGND']) {
+    const root = 'RR17_MFD' + n + '_' + key;
+    for (const suffix of ['_INC', '_DEC']) {
+      const name = root + suffix;
+      const hits = g.nodes.filter((x) => x.name === name);
+      assert.equal(hits.length, 1, name);
+      assert(
+        g.meshes[hits[0].mesh].primitives.every(
+          (p) => g.accessors[p.indices].count === p.extras.ASOBO_primitive.PrimitiveCount * 3
+        )
+      );
+      const pieces = xml.split('Node="' + name + '"');
+      assert.equal(pieces.length, 2);
+      const block = pieces[1].split('</Component>')[0];
+      assert(block.includes('(&gt;L:' + root + ',number)'));
+      assert(block.includes(suffix === '_INC' ? '1 +' : '1 -'));
+    }
+  }
+}
+for (const side of ['P', 'CP']) {
+  for (const field of ['_VIDEO', '_PPI_TERR', '_RADAR_RANGE', '_RANGE'])
+    assert(xml.includes('(&gt;L:RR17_' + side + field + ','), side + field);
+}
+console.log('OFFLINE ONLY - 16 physical MFD rocker targets and two map/radar panels');

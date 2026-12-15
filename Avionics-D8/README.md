@@ -24,8 +24,14 @@ OFFLINE ONLY for the revised importer. The tablet loads H1Routes.js and shares t
 3. For an airway use the right key beside the entry fix in draft LEGS. Use DEP/ARR for procedures. Availability depends on simulator data.
 4. In a simulator flight with the autopilot master on and a valid leg, FOLLOW requests GPS and NAV. Verify actual capture and sequencing. A blank GPS waypoint identifier can prevent confirmation.
 
+## Display controls and approach checks
+
+**OFFLINE ONLY** for this build. On either side, use ND to select MAP. The RDR key cycles terrain, off and weather. On the PPI radar page the same key alternates weather and terrain. The chart keeps the north-up elevation layer. The outer range knob changes the map range and the inner knob changes the radar range. Each MFD has separate BRT and BKGND rocker settings. Native WX needs precipitation to show returns.
+
+For an RNAV approach in MSFS, select a lower altitude, confirm GPS NAV and AP engagement, then use VNAV > AUTO VS. The simulator guidance uses vertical speed toward the next supported crossing altitude. It stops issuing descent rates at the selected altitude margin or 1,000 ft AGL and leaves AP disconnect to the pilot. Verify each crossing and take over if the CDU shows CHECK PATH. The KDJT trial used temporary guidance. This build still needs its own flight check.
+
 ## Review
-Edit the [TypeScript source alongside the aircraft instruments](../src/instruments/src/RR17/README.md). From the repository root, run npm run build:d8 and npm run test:d8 with the existing project dependencies installed. The overlay contains the generated JavaScript and can be installed without a compiler. The model builder stays in source/pedestal.cjs.
+Edit the [TypeScript source alongside the aircraft instruments](../src/instruments/src/RR17/README.md). From the repository root, run npm run build:d8 and npm run test:d8 with the existing project dependencies installed. The overlay contains the generated JavaScript and can be installed without a compiler. The cockpit model transforms live under source/.
 
 Offline tests include mixed facility lookup and preserving the active plan during draft edits. Simulated inputs cannot validate a flight. See the limited live checks below. Weather radar, HUD and three consecutive autopilot leg changes remain unverified. No navigation database or account information is bundled. Map data derives from Natural Earth (public domain). See LICENSES.txt and the upstream license.
 

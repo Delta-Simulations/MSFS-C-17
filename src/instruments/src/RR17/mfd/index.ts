@@ -1,3 +1,4 @@
+import { rrAdjust } from './Controls';
 import type { RouteCache, DisplayRoute } from '../shared/Types';
 import { rrPfd } from './Primary';
 import { rrLayers, rrPpi } from './Layers';
@@ -37,6 +38,7 @@ export function registerMfd(device: 1 | 2 | 3 | 4) {
           if (read(ready, 'number') !== 1) {
             if (read('L:MFDX' + n, 'Bool') !== 1) {
               put('L:RR17_' + side + '_RANGE', 'enum', 2);
+              put('L:RR17_' + side + '_RADAR_RANGE', 'enum', 2);
               put('L:RR17_' + side + '_FPL', 'Bool', 1);
             }
             put(ready, 'number', 1);
@@ -227,9 +229,17 @@ export function registerMfd(device: 1 | 2 | 3 | 4) {
             ht = mode === 7 ? 630 : 541;
           next.style.background = 'transparent';
           if (mode !== 10) {
+            g.save();
+            if (this.layers.video === 'WX') {
+              g.beginPath();
+              g.moveTo(400, 565);
+              g.arc(400, 565, 476, (-3 * Math.PI) / 4, -Math.PI / 4);
+              g.clip();
+            }
             g.clearRect(15, top, 770, ht);
             g.fillStyle = 'rgba(0,4,12,0.10)';
             g.fillRect(15, top, 770, ht);
+            g.restore();
           }
         }
         if (mode >= 8) rrPpi(g, mode, read, side, this.layers);
@@ -252,14 +262,19 @@ export function registerMfd(device: 1 | 2 | 3 | 4) {
             this.layers.visible
           );
           if (mode === 2 || mode === 7) {
-            const st = this.layers.status;
+            const st = this.layers.status,
+              video = this.layers.video || 'OFF';
             g.fillStyle = this.layers.visible ? '#9be1bd' : '#ffd056';
             g.font = 'bold 18px monospace';
             g.textAlign = 'left';
             g.fillText(
               this.layers.visible
-                ? 'TERR MSL'
-                : 'TERR ' + (st === 'LOADING' || st === 'BINDING' ? 'WAIT' : st || 'WAIT'),
+                ? video === 'WX'
+                  ? 'WX 90 DEG'
+                  : 'TERR MSL'
+                : video === 'OFF'
+                  ? 'RDR OFF'
+                  : video + ' ' + (st === 'LOADING' || st === 'BINDING' ? 'WAIT' : st || 'WAIT'),
               25,
               mode === 7 ? 735 : 620
             );
@@ -269,6 +284,7 @@ export function registerMfd(device: 1 | 2 | 3 | 4) {
           this.timers.seconds = read('ABSOLUTE TIME', 'seconds');
           rrSystems(g, mode, read, this.timers);
         } else throw Error('MODE');
+        rrAdjust(this, device, read, g);
         this.mode = mode;
         this.error = null;
       } catch (e) {
