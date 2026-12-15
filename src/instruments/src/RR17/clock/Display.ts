@@ -8,6 +8,13 @@ export function clockTime(seconds: number, elapsed = false) {
     .map(two)
     .join(':');
 }
+// Keep elapsed tenths separate from whole-second UTC and local clock fields.
+function elapsedText(seconds: number) {
+  if (!Number.isFinite(seconds) || seconds < 0) return '--:--:--.-';
+  if (seconds > 0 && seconds < 0.1) return '<0.1 s';
+  const tenths = Math.floor(seconds * 10);
+  return clockTime(tenths / 10, true) + '.' + (tenths % 10);
+}
 export function distance(read: Read, rx: 1 | 2) {
   if (read('NAV HAS DME:' + rx, 'Bool') !== 1) return '---';
   const nm = read('NAV DME:' + rx, 'nautical miles');
@@ -40,7 +47,7 @@ export class PanelClock {
     }
     const running = this.started !== null && this.stopped === null;
     const elapsed = this.started === null ? 0 : (this.stopped === null ? now : this.stopped) - this.started;
-    const timer = clockTime(elapsed, true);
+    const timer = elapsedText(elapsed);
     const utc = clockTime(read('ZULU TIME', 'seconds'));
     return {
       mode: mode === 2 ? 'ET' : mode === 1 ? 'LOCAL' : 'UTC',
@@ -57,21 +64,30 @@ export function paint(g: CanvasRenderingContext2D, read: Read, clocks: PanelCloc
   g.fillRect(0, 0, 1024, 1024);
   if (read('CIRCUIT GENERAL PANEL ON', 'Bool') !== 1) return;
   const green = '#a9fc99',
-    dim = '#68bc87';
+    dim = '#88df9b';
   const text = (s: string, x: number, y: number, size: number, width: number, color = green) => {
     g.fillStyle = color;
     g.font = 'bold ' + size + 'px monospace';
     g.textAlign = 'center';
     g.textBaseline = 'middle';
-    g.fillText(s, x, y, width);
+    // Some Coherent canvases ignore fillText's optional maximum width.
+    // Fit the clock rows to their own chords while retaining the digit height.
+    const measured = y < 512 && g.measureText ? g.measureText(s).width : 0;
+    if (measured > width) {
+      g.save();
+      g.translate(x, y);
+      g.scale(width / measured, 1);
+      g.fillText(s, 0, 0);
+      g.restore();
+    } else g.fillText(s, x, y, width);
   };
   for (let i = 0; i < 2; i++) {
     const x = i === 0 ? 256 : 768;
     const clock = clocks[i].sample(read);
-    text(clock.mode, x, 128, 47, 250, dim);
-    text(clock.time, x, 226, 90, 430);
-    text(clock.bottom, x, 317, 47, 395, dim);
-    if (clock.running || clock.held) text(clock.running ? 'RUN' : 'HOLD', x, 381, 37, 200);
+    text(clock.mode, x, 114, 60, 254, dim);
+    text(clock.time, x, 226, 108, 416);
+    text(clock.bottom, x, 327, 58, 398, dim);
+    text(clock.running ? 'RUN' : clock.held ? 'HOLD' : 'RESET', x, 399, 54, 214);
     text(distance(read, i === 0 ? 1 : 2), x, 722, 174, 408);
   }
 }

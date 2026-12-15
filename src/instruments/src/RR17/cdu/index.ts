@@ -8,7 +8,7 @@ import { rrRouteTools } from '../shared/SimBrief';
 export function registerCdu(head: 1 | 2 | 3 | 4, tag: 'LWR_P' | 'LWR_CP' | 'UPR_P' | 'UPR_CP') {
   // Simulator only. No implicit autopilot command on import, validation or execution.
   // A cockpit key may request a GPS source or NAV hold only for a verified route.
-  // The physical Delta LNAV button remains independent.
+  // The physical Delta LNAV button sends its request directly to the shared FMS.
   async function rrLink(h, command) {
     const { io, nav } = h,
       verified = h.ack;
@@ -332,6 +332,7 @@ export function registerCdu(head: 1 | 2 | 3 | 4, tag: 'LWR_P' | 'LWR_CP' | 'UPR_
     disconnectedCallback() {
       if (this.recover != null) clearInterval(this.recover);
       this.recover = null;
+      if (this.nav) this.nav.destroy();
       this.session = (this.session || 0) + 1;
       this.root = null;
       if (typeof super.disconnectedCallback === 'function') super.disconnectedCallback();
@@ -638,6 +639,105 @@ export function registerCdu(head: 1 | 2 | 3 | 4, tag: 'LWR_P' | 'LWR_CP' | 'UPR_
         }
       );
     }
+    checkedTransfer() {
+      const pending = (this.rrSource || this.link).read();
+      if (!pending || JSON.stringify(pending) !== JSON.stringify(this.transfer))
+        throw Error('RELOAD TABLET');
+      return pending;
+    }
+    async prepareTransfer() {
+      // Resolve the complete dispatch without mutating the stored packet or the current local draft.
+      const candidate = { ...this.checkedTransfer() };
+      if (!candidate.only) {
+        if (!candidate.plan || candidate.plan.preview) throw Error('CHECK TRANSFER');
+        return { draft: candidate.plan, route: await this.nav.prepare(candidate.plan) };
+      }
+      if (!candidate.proc) throw Error(candidate.reason || 'GAPS NO EXEC');
+      const route = await this.nav.rrProcedure(candidate);
+      if (!candidate.draft) throw Error('CHECK DRAFT');
+      if (candidate.draft.legs.length > draftLimit) throw Error('ROUTE TOO LONG');
+      return { draft: candidate.draft, route };
+    }
+    async executeComplete() {
+      const page = this.page,
+        token = this.session,
+        io = this.io;
+      const tablet = page === 'TABLET' || page === 'LOADTAB' || page === 'PROC';
+      const native = page === 'EFB' || page === 'EFBLOAD';
+      const snapshot = JSON.stringify(this.plan);
+      const powered = () => token === this.session && io.powered(head);
+      const check = () => {
+        if (!powered()) throw Error('NO POWER');
+        if (this.page !== page || this.scratch || JSON.stringify(this.plan) !== snapshot)
+          throw Error('DRAFT CHANGED');
+        if (this.shared && this.shared.mod) throw Error('CHECK MOD');
+        if (io.read('L:RR17_D1_5_GUIDE', 'number') === 1) throw Error('GUIDANCE ACTIVE');
+        // Retain the existing parked-import guard for SimBrief procedure transfers.
+        if (tablet && this.transfer && this.transfer.only && this.transfer.proc) {
+          const gs = io.read('GROUND VELOCITY', 'knots');
+          if (
+            io.read('SIM ON GROUND', 'Bool') !== 1 ||
+            !Number.isFinite(gs) ||
+            Math.abs(gs) >= 1 ||
+            [
+              'AUTOPILOT MASTER',
+              'AUTOPILOT NAV1 LOCK',
+              'AUTOPILOT APPROACH HOLD',
+              'GPS IS DIRECTTO FLIGHTPLAN',
+              'GPS IS APPROACH ACTIVE',
+            ].some((k) => io.read(k, 'Bool') !== 0)
+          )
+            throw Error('PARK AND NAV OFF');
+        }
+      };
+      await this.run(
+        'CHECK FULL ROUTE',
+        async () => {
+          check();
+          let draft = this.plan,
+            route;
+          if (page === 'PROC' || page === 'REVIEW') {
+            if (!this.readyRoute) throw Error('CHECK DRAFT');
+            route = this.readyRoute;
+          } else if (tablet) {
+            ({ draft, route } = await this.prepareTransfer());
+          } else if (native) {
+            const source = this.efb.rrImport;
+            if (!source)
+              throw Error(
+                this.efb.some((r) => r[0] === 'DEPARTURE' || r[0] === 'ARR / APP')
+                  ? 'EFB PROC UNSUP'
+                  : 'EFB READ ONLY'
+              );
+            const fresh = (await this.nav.current()).rrImport;
+            if (!fresh || fresh.signature !== source.signature) throw Error('RELOAD EFB');
+            draft = this.link.validate(fresh.candidate);
+            route = await this.nav.prepare(draft);
+            if ((await this.nav.current()).rrImport?.signature !== source.signature)
+              throw Error('RELOAD EFB');
+          } else route = await this.nav.prepare(draft);
+          check();
+          // One submit, then wait for the newly committed serial and proof. Never engage guidance.
+          this.msg = 'WAIT READBACK';
+          let submitted = false;
+          const result = await this.nav.execute(route, () => {
+            if (!submitted) {
+              check();
+              if (tablet) this.checkedTransfer();
+              submitted = true;
+            }
+            return powered();
+          });
+          return { draft, route, result };
+        },
+        ({ draft, route, result }) => {
+          this.plan = draft;
+          this.ack = { route, gps: false, first: this.nav.first(route), draft: JSON.stringify(draft) };
+          this.goto('AFPL');
+          this.msg = result;
+        }
+      );
+    }
     async press(k) {
       if (!this.io.powered(head) || this.busy) return;
       const prev = this.msg;
@@ -673,70 +773,23 @@ export function registerCdu(head: 1 | 2 | 3 | 4, tag: 'LWR_P' | 'LWR_CP' | 'UPR_
         this.d6hold = true;
         return this.paint();
       }
+      if (k === 'EXEC' && x) {
+        this.fail('CLEAR ENTRY');
+        return this.paint();
+      }
       if (this.shared && this.shared.mod && k === 'EXEC' && ['AFPL', 'ALEGS', 'AD'].includes(p))
         return this.d6(4);
-      if (p === 'PROC' && k === 'EXEC') {
-        const route = this.readyRoute,
-          token = this.session;
-        const live = () =>
-          this.session === token &&
-          this.io.powered(head) &&
-          io.read('SIM ON GROUND', 'Bool') === 1 &&
-          Number.isFinite(io.read('GROUND VELOCITY', 'knots')) &&
-          Math.abs(io.read('GROUND VELOCITY', 'knots')) < 1 &&
-          [
-            'AUTOPILOT MASTER',
-            'AUTOPILOT NAV1 LOCK',
-            'AUTOPILOT APPROACH HOLD',
-            'GPS IS DIRECTTO FLIGHTPLAN',
-            'GPS IS APPROACH ACTIVE',
-          ].every((n) => io.read(n, 'Bool') === 0) &&
-          io.read('L:RR17_D1_5_GUIDE', 'number') !== 1;
-        if (!route || !this.transfer.proc) this.fail('CHECK PROC FIRST');
-        else if (!live()) this.fail('PARK / NAV OFF');
-        else {
-          this.readyRoute = null;
-          this.ack = null;
-          await this.run(
-            'WAIT READBACK',
-            async () => {
-              if (JSON.stringify((this.rrSource || this.link).read()) !== JSON.stringify(this.transfer))
-                throw Error('RELOAD TABLET');
-              let initial = true;
-              return this.nav.execute(route, () => {
-                if (initial) {
-                  initial = false;
-                  return live();
-                }
-                return this.session === token && this.io.powered(head);
-              });
-            },
-            (m) => {
-              this.ack = {
-                route,
-                gps: false,
-                first: this.nav.first(route),
-                draft: JSON.stringify(this.plan),
-              };
-              this.goto('AFPL');
-              this.msg = m;
-            }
-          );
-          if (this.page === 'PROC') this.goto('TABLET');
-        }
-      } else if (p === 'PROC' && k === 'L6') this.goto('TABLET');
+      if (
+        k === 'EXEC' &&
+        !this.gpsLoad &&
+        ['TABLET', 'LOADTAB', 'PROC', 'REVIEW', 'FPL', 'LEGS', 'DRAFTAD', 'EFB', 'EFBLOAD'].includes(p)
+      )
+        return this.executeComplete();
+      if (p === 'PROC' && k === 'L6') this.goto('TABLET');
       else if (k === 'EXEC') {
-        // The hardware EXEC key can commit only a previously reviewed draft.
-        if (p !== 'REVIEW' || !this.readyRoute)
-          this.fail(
-            / (AMBIGUOUS|POS DIFF|TRANS DIFF|NOT FOUND|LOG GAP)$/.test(prev)
-              ? prev
-              : p === 'TABLET' && this.transfer && this.transfer.only
-                ? this.transfer.proc
-                  ? 'CHECK PROC FIRST'
-                  : 'GAPS NO EXEC'
-                : 'REVIEW RTE FIRST'
-          );
+        // Only the explicit pilot GPS LOAD fallback can modify the legacy panel GPS.
+        if (p !== 'REVIEW' || !this.gpsLoad || !this.readyRoute)
+          this.fail(['FIXLIST', 'DRAFTLIST', 'D6LIST'].includes(p) ? 'FINISH SELECTION' : 'USE FLT PLN');
         else if (this.pageNo !== this.pages() - 1) this.fail('CHECK ALL PAGES');
         else {
           const route = this.readyRoute,
@@ -746,14 +799,12 @@ export function registerCdu(head: 1 | 2 | 3 | 4, tag: 'LWR_P' | 'LWR_CP' | 'UPR_
           await this.run(
             'WAIT READBACK',
             () =>
-              this.gpsLoad
-                ? this.nav.loadGps(
-                    route,
-                    () => this.session === token && io.powered(head),
-                    this.rrInsert,
-                    this.rrSelect
-                  )
-                : this.nav.execute(route, () => this.session === token && io.powered(head)),
+              this.nav.loadGps(
+                route,
+                () => this.session === token && io.powered(head),
+                this.rrInsert,
+                this.rrSelect
+              ),
             (m) => {
               this.ack = {
                 route,
@@ -1032,16 +1083,7 @@ export function registerCdu(head: 1 | 2 | 3 | 4, tag: 'LWR_P' | 'LWR_CP' | 'UPR_
           else if (k === 'R6' && this.transfer.only && this.transfer.proc) {
             await this.run(
               'CHECK PROCEDURES',
-              async () => {
-                if (JSON.stringify((this.rrSource || this.link).read()) !== JSON.stringify(this.transfer))
-                  throw Error('RELOAD TABLET');
-                // Keep the source transfer immutable for the EXEC-time freshness check.
-                const candidate = { ...this.transfer };
-                const route = await this.nav.rrProcedure(candidate);
-                if (!candidate.draft) throw Error('CHECK DRAFT');
-                if (candidate.draft.legs.length > draftLimit) throw Error('ROUTE TOO LONG');
-                return { draft: candidate.draft, route };
-              },
+              () => this.prepareTransfer(),
               ({ draft, route }) => {
                 this.plan = draft;
                 this.ack = null;
@@ -1563,7 +1605,7 @@ export function registerCdu(head: 1 | 2 | 3 | 4, tag: 'LWR_P' | 'LWR_CP' | 'UPR_
           rows = [
             [f.from + ' ' + f.dep, f.to + ' ' + f.arr, 'FROM', 'TO'],
             ['<SB RECALL', 'TABLET>'],
-            ['<LEGS', 'EFB ROUTE>'],
+            ['<LEGS', window.rr17Sim2020 ? 'SIM PLAN>' : 'EFB ROUTE>'],
             [f.sid || '----', f.star || '----', 'SID', 'STAR'],
             ['<GUIDANCE', 'DRAFT>'],
             ['<INDEX', 'FOLLOW>'],
@@ -1622,9 +1664,9 @@ export function registerCdu(head: 1 | 2 | 3 | 4, tag: 'LWR_P' | 'LWR_CP' | 'UPR_
       } else if (p === 'TABLET') {
         title = this.transfer.only
           ? this.transfer.proc
-            ? 'SIMBRIEF ROUTE'
+            ? 'SIMBRIEF / EXEC'
             : 'PREVIEW / GAPS'
-          : 'SIMBRIEF REVIEW';
+          : 'SIMBRIEF / EXEC';
         const x = this.transfer.plan;
         rows = [[x.from, x.to, 'DEP', 'ARR']];
         const transferRows = this.transferRows();
@@ -1868,7 +1910,13 @@ export function registerCdu(head: 1 | 2 | 3 | 4, tag: 'LWR_P' | 'LWR_CP' | 'UPR_
               ['<FLT PLN', 'COMM>'],
               ['<NAV SENSOR', 'NAV>'],
               ['<ROUTE DATA', 'AUTOPILOT>'],
-              ['<EFB ROUTE', 'CONFIG>', '', '', !this.nav.routesAvailable()],
+              [
+                window.rr17Sim2020 ? '<SIM PLAN' : '<EFB ROUTE',
+                'CONFIG>',
+                '',
+                '',
+                !this.nav.routesAvailable(),
+              ],
               ['<PROGRESS', 'MFD MODE>'],
               ['<VHF RADIO', 'MAP DATA>'],
             ];
@@ -1899,7 +1947,14 @@ export function registerCdu(head: 1 | 2 | 3 | 4, tag: 'LWR_P' | 'LWR_CP' | 'UPR_
         rows = [
           [plan.from || '----', plan.to || '----', 'FROM', 'TO'],
           p === 'FPL' ? ['<SB RECALL', 'TABLET>', 'PILOT ID', ''] : [],
-          ['<LEGS', 'EFB ROUTE>', '', '', 0, !this.nav.routesAvailable()],
+          [
+            '<LEGS',
+            window.rr17Sim2020 ? 'SIM PLAN>' : 'EFB ROUTE>',
+            '',
+            '',
+            0,
+            !this.nav.routesAvailable(),
+          ],
           [
             p === 'FPL' ? '<DEP/ARR' : plan.legs.length + ' FIXES',
             p === 'FPL' && this.shared
@@ -2044,7 +2099,7 @@ export function registerCdu(head: 1 | 2 | 3 | 4, tag: 'LWR_P' | 'LWR_CP' | 'UPR_
         title = 'NAV DATA';
         rows = [
           ['<POSITION', flight || '-----', '', 'NEXT'],
-          ['<EFB ROUTE', '', '', '', !this.nav.routesAvailable()],
+          [window.rr17Sim2020 ? '<SIM PLAN' : '<EFB ROUTE', '', '', '', !this.nav.routesAvailable()],
           [number('NAV OBS:1', 'degrees'), number('NAV OBS:2', 'degrees'), '1 CRS', '2 CRS'],
           [
             number('NAV ACTIVE FREQUENCY:1', 'MHz', 2),

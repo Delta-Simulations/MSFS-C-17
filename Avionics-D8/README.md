@@ -1,4 +1,4 @@
-# C-17 Avionics D8 for MSFS 2024
+# C-17 Avionics D8 for MSFS 2024 and 2020
 
 Experimental overlay for the installed Delta Simulations C-17 **4.7.0**. Use only with Microsoft Flight Simulator. **OFFLINE ONLY** for the TypeScript build. The [original D8 branch](https://github.com/Im561/MSFS-C-17/tree/avionics-d8/Avionics-D8) remains available for comparison. The overlay includes the preceding avionics work, so D7 is unnecessary.
 
@@ -14,6 +14,16 @@ To verify an existing installation without changing it, run the command below. I
 
 Keep the backup printed by the installer. To restore with the sim closed, remove only files listed in the backup's added.json, then copy the backed-up SimObjects, html_ui and layout.json entries back to the aircraft folder. Alternatively reinstall the original aircraft.
 
+## MSFS 2020 profile
+
+**OFFLINE ONLY**. Use a separate Delta Simulations C-17 4.7.0 installation. The installer detects the 2020 Community directory from the Store or Steam configuration. Supply the 2020 aircraft folder as a second argument if detection is ambiguous. Keep MSFS closed during installation.
+
+    node install.cjs --sim=2020 --check
+    node install.cjs --sim=2020
+    node install.cjs --sim=2020 --verify
+
+The profile adapts the legacy facility and route interfaces for WTLine. Use SIM PLAN for simple World Map routes and the aircraft tablet or CDU for procedures. No 2020 simulator flight has been verified. Terrain and weather require native map support in the selected simulator. The default profile is 2024.
+
 ## Radio, NAV DISPLAY, SKE and clock checks
 
 **OFFLINE ONLY** for these controls. Verify physical click targets, brightness and legibility in a powered MSFS cockpit.
@@ -21,24 +31,25 @@ Keep the backup printed by the installer. To restore with the sim closed, remove
 - Each glareshield radio has its own OFF/BRT arrows. Step down to blank the display and up to bring it back. The arrows leave the radio tuned.
 - Turn either NAV DISPLAY knob to change that seat’s PFD and compass. MSN shows mission/GPS data. Positions 1 and 2 show the respective VOR/ILS receiver. The selector leaves autopilot guidance and radio tuning unchanged. Before the first selection, a coupled receiver can appear automatically.
 - Press SKE on any CDU. L3 selects the SKE page on MFD 2 for the pilot or MFD 3 for the copilot. R3 restores the previous MFD page from that CDU. L6 or SKE returns to the previous CDU page.
-- Each clock has separate SEL and CTRL targets on the lower bezel. SEL cycles UTC, local time and elapsed time. CTRL starts, stops and resets the elapsed timer.
+- Each clock has separate SEL and CTRL targets on the lower bezel. SEL cycles UTC, local time and elapsed time. CTRL starts, stops and resets the elapsed timer. Look for RUN, HOLD or RESET and tenths of a second.
+- Scroll the round knob on the lower left of either bearing indicator. The green heading marker moves one degree per step and follows the compass card. Each seat has an independent setting. The autopilot heading stays unchanged.
 - DIST1 and DIST2 show NAV1 and NAV2 DME in nautical miles on both sides. Dashes mean the receiver has no valid distance. A valid zero reads 0.0.
 
 **NOT BUILT** — TAC, ETAC and SKE formation feeds. The selectors identify these positions without supplying synthetic guidance.
 
 ## SimBrief import
 
-OFFLINE ONLY for the revised importer. The tablet loads H1Routes.js and shares the CDU parser. Direct routes may include intermediate airports. For a procedure flight, choose Check on CDU, then open IDX page 2 and select TABLET. Review each page and use CHECK PROC. Confirm the runway and transition before pressing EXEC. The CDU checks the route words against simulator navdata even when the log has no intermediate coordinates. Unknown or ambiguous facilities block execution. Named segments identify the planned inbound procedure or airway. The FMS calculates the active path after execution.
+OFFLINE ONLY for the revised importer. The tablet loads H1Routes.js and shares the CDU parser. Direct routes may include intermediate airports. For a procedure flight, choose Check on CDU, then open IDX page 2 and select TABLET. Press EXEC to validate and submit the complete route. CHECK PROC remains available for reviewing the runway and transitions beforehand. The CDU checks the route words against simulator navdata even when the log has no intermediate coordinates. Unknown or ambiguous facilities block execution. Named segments identify the planned inbound procedure or airway. The FMS calculates the active path after execution.
 
 ## Test
 1. Open FIX or DATABASE → SEARCH. Enter an airport, intersection, VOR or NDB at L1. Check the region and coordinates before selecting a duplicate. ADD DRAFT at R5 appends the result to the local draft.
 2. Enter KMIA to KMCO with PBI as the intermediate point. REVIEW and EXEC. Check AVIONICS MATCH, the shared active plan and the ND. Draft changes remain local until execution.
 3. For an airway, enter VIA/EXIT in draft LEGS or use the right key beside an entry fix. After a SID the first VIA/EXIT can start at the departure exit. Use DEP/ARR for procedures. Availability depends on simulator data.
-4. In a simulator flight with the autopilot master on and a valid leg, FOLLOW requests GPS and NAV. Verify actual capture and sequencing. A blank GPS waypoint identifier can prevent confirmation.
+4. In flight with AP master on and a verified active leg, press LNAV once to request GPS and NAV through FOLLOW. Pressing it again cancels a pending request or disengages NAV. Approach modes are protected. With no active FMS route the original radio NAV toggle remains available. Check actual capture and sequencing separately.
 
 ## Traffic, weather and systems
 
-**OFFLINE ONLY** — The hidden RR17_D5 instrument runs one SDK TrafficInstrument and TCAS II on a separate bus, including with an empty flight plan. All four displays read the same output. In flight, select PPI for TFC or ND for MAP. Hollow and filled diamonds indicate other and proximate aircraft. An amber circle indicates a TA. A red square indicates an RA. The text gives the SDK command, relative height in hundreds of feet, and an arrow for a climb or descent of at least 500 ft/min. Ground mode suppresses traffic. The display sends no commands to the autopilot.
+**OFFLINE ONLY** — The hidden RR17_D5 instrument runs one SDK TrafficInstrument and TCAS II on a separate bus, including with an empty flight plan. All four displays read the same output. In flight, select PPI for TFC or ND for MAP. Hollow and filled diamonds indicate other and proximate aircraft. An amber circle indicates a TA. A red square indicates an RA. The text gives the SDK command, relative height in hundreds of feet, and an arrow for a climb or descent of at least 500 ft/min. Ground mode suppresses traffic. The display sends no commands to the autopilot. TFC WAIT means a fresh traffic sample is missing. A current empty report is valid. TCAS now uses the simulator environment clock (E:ABSOLUTE TIME).
 
 **OFFLINE ONLY** — WXR and MAP retain range rings and WX ON when weather is selected. A wait or fault indication means that a simulator image is still missing. WX ON alone does not confirm precipitation. The PFD and ND use the selected NAV receiver. ENG shows the Delta EPR target when set. Elapsed time covers the current display session. An asterisk marks Delta's oil quantity estimate.
 
@@ -61,11 +72,11 @@ Offline tests include mixed facility lookup and preserving the active plan durin
 
 ## D8 navigation and terrain revision
 
-From FLT PLN DRAFT, enter FROM and TO. Select DEP/ARR at L4. L1 lists departures, R1 lists arrivals and R2 lists approaches. Choose the runway and transition when prompted. Use DEL on a selection to clear it. A field with no corresponding published procedures shows a message. Return to FLT PLN, enter enroute fixes on LEGS, then use REVIEW and NEXT PAGE before EXEC. If an active plan already exists, open DRAFT first to build a new route. Keep GPS LOAD for legacy direct plans.
+From FLT PLN DRAFT, enter FROM and TO. Select DEP/ARR at L4. L1 lists departures, R1 lists arrivals and R2 lists approaches. Choose the runway and transition when prompted. Use DEL on a selection to clear it. A field with no corresponding published procedures shows a message. Return to FLT PLN, enter enroute fixes on LEGS and press EXEC. REVIEW is optional. Confirm AVIONICS MATCH. The FMS owns the complete plan. EXEC leaves AP engagement unchanged. Unsupported native EFB procedures are rejected to prevent a partial load. If an active plan already exists, open DRAFT first to build a new route. Keep GPS LOAD for legacy direct plans.
 
 The FMS sends the active waypoint and remaining distance to the displays. FOLLOW rejects a conflicting simulator identifier. If the identifier is empty, it requires an active GPS override, matching leg coordinates, desired track, distance and the current plan revision. The airborne, AP master and approach checks still apply. An approach selection loads lateral procedure data. It does not tune ILS or guarantee localizer or glideslope capture. Vertical guidance remains limited.
 
-ND MAP and CHART use native simulator elevation colors referenced to mean sea level. TERR MSL labels the elevation layer, not obstacle clearance or a terrain warning system. The simulator can reuse one native texture while moving the map. Rebinding is reserved for missing, failed or invalid resources. Bitmap images still have a freshness timeout. The tablet samples position on its own 500 ms redraw and alternates canvas surfaces. Neither change requires an external terrain key.
+ND MAP and PPI terrain use the native aircraft reference with simulated elevation bands. The TAWS view is a visual aid in MSFS only. Predictive terrain alerts and obstacle data are NOT BUILT. CHART uses a full-screen north-up map referenced to mean sea level (TERR MSL). The simulator can reuse one native texture while moving the map. Rebinding is reserved for missing, failed or invalid resources. Bitmap images still have a freshness timeout. The tablet samples position on its own 500 ms redraw and alternates canvas surfaces. Neither change requires an external terrain key.
 
 ### D8 display and guidance checks
 

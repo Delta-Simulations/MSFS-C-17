@@ -1,3 +1,6 @@
+import { rrBus } from '../shared/SimulatorBus';
+import { installLegacyFacilities } from '../shared/LegacyFacilities';
+import { legacyRoutes } from '../shared/LegacyRoutes';
 import type { Icao } from '../shared/Types';
 import { boundary, resolveDraft } from './RouteDraft';
 import { timeout } from './IO';
@@ -283,6 +286,7 @@ export function navService(host, head: number) {
   let gps = rrPanelGps(head, host, sdk, facility, timeout);
   const first = new Map(),
     expanded = new Map();
+  let legacyBus;
   let online = false,
     routeInit = null;
   async function requestSDK() {
@@ -312,7 +316,9 @@ export function navService(host, head: number) {
     if (!init)
       init = (async () => {
         if (!loader) {
-          const bus = new sdk.EventBus();
+          if (host.rr17Sim2020) installLegacyFacilities(sdk);
+          const bus = rrBus(sdk, host);
+          if (host.rr17Sim2020) legacyBus = bus;
           loader = new sdk.FacilityLoader(sdk.FacilityRepository.getRepository(bus));
         }
         await timeout(loader.awaitInitialization(), 10000);
@@ -328,6 +334,11 @@ export function navService(host, head: number) {
   }
   async function routeReady() {
     await requestSDK();
+    if (host.rr17Sim2020) {
+      await ready();
+      if (!manager) manager = legacyRoutes(sdk, legacyBus, false, host);
+      return;
+    }
     if (!sdk.FlightPlanRouteManager) throw Error(host.rr17sdkError || 'NO ROUTE API');
     try {
       if (!routeInit) routeInit = sdk.FlightPlanRouteManager.getManager();
@@ -699,6 +710,9 @@ export function navService(host, head: number) {
     prepare,
     execute,
     matches,
+    destroy: () => {
+      if (host.rr17Sim2020 && manager) manager.destroy();
+    },
     routesAvailable: () => !!sdk.FlightPlanRouteManager || (!!host.document && !host.rr17sdkError),
     status: () => (online ? 'READY' : sdk.FacilityLoader ? 'LOADED' : 'MISSING'),
     first: (r) => first.get(r),

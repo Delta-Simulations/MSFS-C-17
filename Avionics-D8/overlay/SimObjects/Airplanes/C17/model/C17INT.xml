@@ -1394,6 +1394,28 @@
   </UseTemplate>
 </Component>
 <!-- END RR17 NAV DISPLAY -->
+<!-- RR17 BDHI marker -->
+<Component ID="RR17_BDHI_P_SET" Node="Cylinder.144">
+<UseTemplate Name="ASOBO_GT_Anim_Code"><ANIM_NAME>RR17_BDHI_P_TURN</ANIM_NAME><ANIM_LENGTH>360</ANIM_LENGTH><ANIM_CODE>360 (L:RR17_BDHI_P_HDG,number) - dnor</ANIM_CODE></UseTemplate>
+<UseTemplate Name="ASOBO_GT_Interaction_WheelLeftSingle_Axis">
+<AXIS>X</AXIS><TOOLTIPID>BDHI HEADING MARKER</TOOLTIPID>
+<POSITIVE_AXIS_CODE>(L:RR17_BDHI_P_HDG,number) 1 + dnor (&gt;L:RR17_BDHI_P_HDG,number)</POSITIVE_AXIS_CODE>
+<NEGATIVE_AXIS_CODE>(L:RR17_BDHI_P_HDG,number) 1 - dnor (&gt;L:RR17_BDHI_P_HDG,number)</NEGATIVE_AXIS_CODE>
+</UseTemplate></Component>
+<Component ID="RR17_BDHI_P_INDEX" Node="RR17_BDHI_P_POINTER">
+<UseTemplate Name="ASOBO_GT_Anim_Code"><ANIM_NAME>RR17_BDHI_P_MARKER</ANIM_NAME><ANIM_LENGTH>360</ANIM_LENGTH><ANIM_CODE>(L:RR17_BDHI_P_HDG,number) (A:PLANE HEADING DEGREES GYRO,degrees) - dnor</ANIM_CODE></UseTemplate>
+</Component>
+<Component ID="RR17_BDHI_CP_SET" Node="Cylinder.002">
+<UseTemplate Name="ASOBO_GT_Anim_Code"><ANIM_NAME>RR17_BDHI_CP_TURN</ANIM_NAME><ANIM_LENGTH>360</ANIM_LENGTH><ANIM_CODE>360 (L:RR17_BDHI_CP_HDG,number) - dnor</ANIM_CODE></UseTemplate>
+<UseTemplate Name="ASOBO_GT_Interaction_WheelLeftSingle_Axis">
+<AXIS>X</AXIS><TOOLTIPID>BDHI HEADING MARKER</TOOLTIPID>
+<POSITIVE_AXIS_CODE>(L:RR17_BDHI_CP_HDG,number) 1 + dnor (&gt;L:RR17_BDHI_CP_HDG,number)</POSITIVE_AXIS_CODE>
+<NEGATIVE_AXIS_CODE>(L:RR17_BDHI_CP_HDG,number) 1 - dnor (&gt;L:RR17_BDHI_CP_HDG,number)</NEGATIVE_AXIS_CODE>
+</UseTemplate></Component>
+<Component ID="RR17_BDHI_CP_INDEX" Node="RR17_BDHI_CP_POINTER">
+<UseTemplate Name="ASOBO_GT_Anim_Code"><ANIM_NAME>RR17_BDHI_CP_MARKER</ANIM_NAME><ANIM_LENGTH>360</ANIM_LENGTH><ANIM_CODE>(L:RR17_BDHI_CP_HDG,number) (A:PLANE HEADING DEGREES GYRO,degrees) - dnor</ANIM_CODE></UseTemplate>
+</Component>
+<!-- /RR17 BDHI marker -->
 <!-- RR17 clock controls -->
 <Component ID="RR17_CLOCK_P_SEL" Node="RR17_CLOCK_P_SEL">
 <UseTemplate Name="ASOBO_GT_Interaction_LeftSingle_Code">
@@ -4401,7 +4423,20 @@
           <NODE_ID>BUTTON_LNAV</NODE_ID>
           <TOOLTIPID>LNAV</TOOLTIPID>
           <LEFT_SINGLE_CODE>
-            (K:AP_NAV1_HOLD) ! (&gt;K:AP_NAV1_HOLD)    
+            (A:AUTOPILOT APPROACH HOLD,bool) (A:AUTOPILOT GLIDESLOPE ARM,bool) or (A:AUTOPILOT GLIDESLOPE ACTIVE,bool) or ! if{
+              (A:AUTOPILOT NAV1 LOCK,bool) if{
+                0 (&gt;L:RR17_LNAV_WANT,number)
+                1 (&gt;K:AP_NAV1_HOLD_OFF)
+              } els{
+                (L:RR17_D1_5_STATE,number) 2 == if{
+                  (L:RR17_LNAV_WANT,number) ! (&gt;L:RR17_LNAV_WANT,number)
+                  (E:SIMULATION TIME,seconds) (&gt;L:RR17_LNAV_TIME,number)
+                  (L:RR17_LNAV_PRESS,number) 1 + 65536 % (&gt;L:RR17_LNAV_PRESS,number)
+                } els{
+                  1 (&gt;K:AP_NAV1_HOLD)
+                }
+              }
+            }
           </LEFT_SINGLE_CODE>
         </UseTemplate>
         <UseTemplate Name="DELTASIM_PushButton_Template">

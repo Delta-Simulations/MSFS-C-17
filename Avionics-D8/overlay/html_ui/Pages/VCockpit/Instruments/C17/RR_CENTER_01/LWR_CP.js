@@ -160,6 +160,290 @@
     }
     // Optional resources never block instrument registration. All URLs are local MSFS assets.
 
+    // Earlier MSFS 2020 hosts only provide the SDK's FlowEvent transport.
+    function rrBus(sdk, host) {
+        host = host || (typeof window !== 'undefined' ? window : undefined);
+        return new sdk.EventBus((host === null || host === void 0 ? void 0 : host.rr17Sim2020) === true && typeof host.RegisterGenericDataListener !== 'function');
+    }
+
+    function convertFacility(sdk, raw, icaoStruct) {
+        const { ICAO, FlightPlan, AirportFacilityDataFlags: flags } = sdk;
+        const value = (s) => (typeof s === 'string' ? ICAO.stringV1ToValue(s) : ICAO.emptyValue());
+        const record = (f) => f && Object.assign(Object.assign({}, f), { icaoStruct: f.icaoStruct || value(f.icao) });
+        // createLeg reconciles fix, origin and arc-center string/struct pairs and
+        // supplies the bundled SDK defaults for fields missing from v1.
+        const legs = (items) => items.map((l) => FlightPlan.createLeg(l));
+        function procedure(p) {
+            const copy = Object.assign({}, p);
+            for (const key of ['commonLegs', 'finalLegs', 'missedLegs']) {
+                if (Array.isArray(p[key]))
+                    copy[key] = legs(p[key]);
+            }
+            for (const key of ['runwayTransitions', 'enRouteTransitions', 'transitions']) {
+                if (Array.isArray(p[key]))
+                    copy[key] = p[key].map((t) => (Object.assign(Object.assign({}, t), { legs: legs(t.legs || []) })));
+            }
+            return copy;
+        }
+        const facility = Object.assign(Object.assign({}, raw), { icaoStruct });
+        if (Array.isArray(raw.routes)) {
+            facility.routes = raw.routes.map((r) => (Object.assign(Object.assign({}, r), { prevIcaoStruct: r.prevIcaoStruct || value(r.prevIcao), nextIcaoStruct: r.nextIcaoStruct || value(r.nextIcao) })));
+            if (raw.nearestVorICAO)
+                facility.nearestVorIcaoStruct = value(raw.nearestVorICAO);
+        }
+        if (icaoStruct.type === sdk.IcaoType.Airport && !Array.isArray(raw.routes)) {
+            let loaded = flags.Minimal;
+            for (const [key, flag] of [
+                ['departures', flags.Departures],
+                ['arrivals', flags.Arrivals],
+                ['approaches', flags.Approaches],
+            ]) {
+                if (Array.isArray(raw[key])) {
+                    facility[key] = raw[key].map(procedure);
+                    loaded |= flag;
+                }
+            }
+            if (Array.isArray(raw.frequencies)) {
+                facility.frequencies = raw.frequencies.map(record);
+                loaded |= flags.Frequencies;
+            }
+            if (Array.isArray(raw.runways)) {
+                facility.runways = raw.runways.map((r) => (Object.assign(Object.assign({}, r), { primaryILSFrequency: record(r.primaryILSFrequency), secondaryILSFrequency: record(r.secondaryILSFrequency) })));
+                loaded |= flags.Runways;
+            }
+            if (Array.isArray(raw.gates))
+                loaded |= flags.Gates;
+            if (Array.isArray(raw.holdingPatterns))
+                loaded |= flags.HoldingPatterns;
+            facility.loadedDataFlags = loaded;
+        }
+        return facility;
+    }
+    function installLegacyFacilities(sdk, call = (name, icao) => Coherent.call(name, icao)) {
+        const { FacilityLoader: Loader, FacilityType: types, FacilitySearchType: search, ICAO } = sdk;
+        if (Loader.rr17Legacy)
+            return;
+        if (Loader.listenerInitPromise)
+            throw Error('LEGACY FACILITY INIT ORDER');
+        const api = Loader.prototype;
+        const commands = {
+            [types.Airport]: 'LOAD_AIRPORT',
+            [types.Intersection]: 'LOAD_INTERSECTION',
+            [types.VOR]: 'LOAD_VOR',
+            [types.NDB]: 'LOAD_NDB',
+        };
+        const asValue = (id) => (typeof id === 'string' ? ICAO.stringV1ToValue(id) : id);
+        const pending = new Map();
+        Loader.onFacilityReceived = (raw) => {
+            if (!raw)
+                return;
+            const id = raw.icaoStruct || asValue(raw.icao);
+            if (!id || !ICAO.isValueFacility(id))
+                return;
+            const type = raw.__Type === 'JS_FacilityIntersection' || Array.isArray(raw.routes)
+                ? types.Intersection
+                : ICAO.getFacilityTypeFromValue(id);
+            const request = pending.get(type + ':' + ICAO.getUid(id));
+            if (!request)
+                return;
+            try {
+                request.finish(convertFacility(sdk, raw, id));
+            }
+            catch (_) {
+                request.finish(null);
+            }
+        };
+        api.getFacilityFromCoherent = async function (type, input) {
+            const id = asValue(input);
+            if (!commands[type] || !id || !ICAO.isValueFacility(id))
+                return null;
+            const alternate = type !== ICAO.getFacilityTypeFromValue(id);
+            if (alternate && type !== types.Intersection)
+                return null;
+            await this.awaitInitialization();
+            const uid = ICAO.getUid(id), key = type + ':' + uid;
+            const cache = this.facCache;
+            const hit = alternate ? cache.getIntersectionFacility(uid) : cache.getFacility(uid);
+            if (hit !== undefined)
+                return hit;
+            let request = pending.get(key);
+            if (!request) {
+                const wire = ICAO.valueToStringV1(id);
+                let finish;
+                const promise = new Promise((resolve) => {
+                    finish = resolve;
+                });
+                const job = {
+                    promise,
+                    finish(data) {
+                        if (pending.get(key) !== job)
+                            return;
+                        pending.delete(key);
+                        clearTimeout(timer);
+                        finish(data);
+                    },
+                };
+                pending.set(key, job);
+                const timer = setTimeout(() => job.finish(null), 4000);
+                request = job;
+                try {
+                    Promise.resolve(call(commands[type], wire)).then((valid) => {
+                        if (!valid)
+                            job.finish(null);
+                    }, () => job.finish(null));
+                }
+                catch (_) {
+                    job.finish(null);
+                }
+            }
+            const found = await request.promise;
+            if (found) {
+                if (alternate)
+                    cache.addIntersectionFacility(found);
+                else
+                    cache.addFacility(found);
+            }
+            return found;
+        };
+        api.searchByIdentWithIcaoStructs = async function (type, ident, limit) {
+            return (await this.searchByIdent(type, ident, limit)).map(asValue);
+        };
+        const start = api.startNearestSearchSessionWithIcaoStructs;
+        api.startNearestSearchSessionWithIcaoStructs = async function (type) {
+            if (type === search.User || type === search.Visual)
+                return start.call(this, type);
+            const session = await this.startNearestSearchSession(type);
+            if (type === search.Boundary)
+                return session;
+            const nearest = session.searchNearest.bind(session);
+            session.searchNearest = async (...args) => {
+                const results = await nearest(...args);
+                return Object.assign(Object.assign({}, results), { added: results.added.map(asValue), removed: results.removed.map(asValue) });
+            };
+            session.icaoDataType = sdk.NearestIcaoSearchSessionDataType.Struct;
+            return session;
+        };
+        Loader.rr17Legacy = true;
+    }
+
+    // 2020 has no native EFB route manager. Only the transport changes:
+    // WTLine still calculates, checks, commits and reads back the actual plan.
+    const channel = 'rr17_2020_plan_';
+    function legacyRoutes(sdk, bus, core, host) {
+        const received = new sdk.SubEvent(), requested = new sdk.SubEvent();
+        const current = sdk.Subject.create(null);
+        const sub = bus.getSubscriber();
+        const emit = (topic, data) => bus.pub(channel + topic, data, true, false);
+        const watch = (topic, fn) => sub.on(channel + topic).handle(fn);
+        const subscriptions = [];
+        const deliveries = new Map();
+        let id = Math.floor(Math.random() * 0x3fffffff);
+        const next = () => (id = (id + 1) % 0x7fffffff);
+        const requests = new Set();
+        const api = {
+            avionicsRouteRequested: requested,
+            avionicsRouteRequestResponse: received,
+            syncedAvionicsRoute: current,
+            pendingAvionicsRouteRequests: sdk.Subject.create([]),
+            getEfbRoute: () => readWorldMap(sdk, host),
+            async sendRouteToAvionics(route) {
+                if (core)
+                    throw Error('CDU ONLY');
+                const serial = next();
+                await new Promise((resolve, reject) => {
+                    const timer = setTimeout(() => {
+                        deliveries.delete(serial);
+                        reject(Error('FMS LINK OFFLINE'));
+                    }, 2450);
+                    deliveries.set(serial, (ok) => {
+                        clearTimeout(timer);
+                        deliveries.delete(serial);
+                        if (ok)
+                            resolve();
+                        else
+                            reject(Error('FMS LINK OFFLINE'));
+                    });
+                    emit('submit', { serial, route });
+                });
+            },
+            async requestAvionicsRoute() {
+                const requestId = next();
+                if (requests.size >= 16)
+                    requests.delete(requests.values().next().value);
+                requests.add(requestId);
+                emit('request', requestId);
+                return requestId;
+            },
+            async replyToAvionicsRouteRequest(requestId, route) {
+                if (core)
+                    emit('reply', { requestId, route });
+            },
+            destroy() {
+                subscriptions.forEach((s) => s.destroy());
+                deliveries.forEach((f) => f(false));
+                requests.clear();
+            },
+        };
+        if (core) {
+            subscriptions.push(watch('submit', (packet) => {
+                var _a;
+                if (!packet || !Number.isInteger(packet.serial) || !Array.isArray((_a = packet.route) === null || _a === void 0 ? void 0 : _a.enroute))
+                    return;
+                current.set(packet.route);
+                // Receipt only. The CDU still waits for a new serial and matching plan proof.
+                emit('receipt', packet.serial);
+            }), watch('request', (n) => {
+                if (Number.isInteger(n))
+                    requested.notify(api, n);
+            }));
+        }
+        else {
+            subscriptions.push(watch('receipt', (n) => {
+                const confirm = deliveries.get(n);
+                if (confirm)
+                    confirm(true);
+            }), watch('reply', (r) => {
+                if (r && requests.delete(r.requestId))
+                    received.notify(api, r);
+            }));
+        }
+        return api;
+    }
+    // The native 2020 World Map can expose ordinary GPS waypoints. Refuse to
+    // flatten a procedure into fixes. The aircraft tablet handles SimBrief.
+    let listening;
+    async function readWorldMap(sdk, host) {
+        var _a;
+        if (!((_a = host === null || host === void 0 ? void 0 : host.Coherent) === null || _a === void 0 ? void 0 : _a.call) || !host.RegisterViewListener)
+            throw Error('SIM PLAN OFFLINE');
+        if (!listening)
+            listening = new Promise((ok) => host.RegisterViewListener('JS_LISTENER_FLIGHTPLAN', () => ok()));
+        await listening;
+        const plan = await host.Coherent.call('GET_FLIGHTPLAN');
+        if (!Array.isArray(plan === null || plan === void 0 ? void 0 : plan.waypoints) || plan.waypoints.length < 2)
+            throw Error('NO SIM PLAN');
+        if (plan.isDirectTo ||
+            plan.isApproachActive ||
+            ['departureProcIndex', 'arrivalProcIndex', 'approachIndex'].some((k) => plan[k] >= 0))
+            throw Error('USE SB RECALL');
+        const ids = plan.waypoints.map((point) => {
+            const code = point === null || point === void 0 ? void 0 : point.icao;
+            if (typeof code !== 'string' || !code.trim())
+                throw Error('CHECK SIM FIX');
+            const id = sdk.ICAO.stringV1ToValue(code);
+            if (!id.ident || !['A', 'V', 'W', 'N'].includes(id.type))
+                throw Error('CHECK SIM FIX');
+            return id;
+        });
+        const route = sdk.FlightPlanRouteUtils.emptyRoute();
+        route.departureAirport = ids.shift();
+        route.destinationAirport = ids.pop();
+        if (route.departureAirport.type !== 'A' || route.destinationAirport.type !== 'A')
+            throw Error('CHECK AIRPORTS');
+        route.enroute = ids.map((fixIcao) => (Object.assign(Object.assign({}, sdk.FlightPlanRouteUtils.emptyEnrouteLeg()), { fixIcao })));
+        return route;
+    }
+
     function endpoint(legs, departure) {
         const last = legs && legs[departure ? legs.length - 1 : 0];
         return last && last.fixIcaoStruct && last.fixIcaoStruct.ident ? last.fixIcaoStruct : null;
@@ -680,6 +964,7 @@
                     (a.type === 'A' || a.region === b.region));
         let gps = rrPanelGps(head, host, sdk, facility, timeout);
         const first = new Map(), expanded = new Map();
+        let legacyBus;
         let online = false, routeInit = null;
         async function requestSDK() {
             if (sdk.FacilityLoader && sdk.FlightPlanRouteManager)
@@ -710,7 +995,11 @@
             if (!init)
                 init = (async () => {
                     if (!loader) {
-                        const bus = new sdk.EventBus();
+                        if (host.rr17Sim2020)
+                            installLegacyFacilities(sdk);
+                        const bus = rrBus(sdk, host);
+                        if (host.rr17Sim2020)
+                            legacyBus = bus;
                         loader = new sdk.FacilityLoader(sdk.FacilityRepository.getRepository(bus));
                     }
                     await timeout(loader.awaitInitialization(), 10000);
@@ -727,6 +1016,12 @@
         }
         async function routeReady() {
             await requestSDK();
+            if (host.rr17Sim2020) {
+                await ready();
+                if (!manager)
+                    manager = legacyRoutes(sdk, legacyBus, false, host);
+                return;
+            }
             if (!sdk.FlightPlanRouteManager)
                 throw Error(host.rr17sdkError || 'NO ROUTE API');
             try {
@@ -1118,6 +1413,10 @@
             prepare,
             execute,
             matches,
+            destroy: () => {
+                if (host.rr17Sim2020 && manager)
+                    manager.destroy();
+            },
             routesAvailable: () => !!sdk.FlightPlanRouteManager || (!!host.document && !host.rr17sdkError),
             status: () => (online ? 'READY' : sdk.FacilityLoader ? 'LOADED' : 'MISSING'),
             first: (r) => first.get(r),
@@ -1675,7 +1974,7 @@
     function registerCdu(head, tag) {
         // Simulator only. No implicit autopilot command on import, validation or execution.
         // A cockpit key may request a GPS source or NAV hold only for a verified route.
-        // The physical Delta LNAV button remains independent.
+        // The physical Delta LNAV button sends its request directly to the shared FMS.
         async function rrLink(h, command) {
             const { io, nav } = h, verified = h.ack;
             const guard = () => {
@@ -1958,6 +2257,8 @@
                 if (this.recover != null)
                     clearInterval(this.recover);
                 this.recover = null;
+                if (this.nav)
+                    this.nav.destroy();
                 this.session = (this.session || 0) + 1;
                 this.root = null;
                 if (typeof super.disconnectedCallback === 'function')
@@ -2256,6 +2557,109 @@
                     this.skeRestore = !restore && current >= 1 && current <= 11 ? current : undefined;
                 });
             }
+            checkedTransfer() {
+                const pending = (this.rrSource || this.link).read();
+                if (!pending || JSON.stringify(pending) !== JSON.stringify(this.transfer))
+                    throw Error('RELOAD TABLET');
+                return pending;
+            }
+            async prepareTransfer() {
+                // Resolve the complete dispatch without mutating the stored packet or the current local draft.
+                const candidate = Object.assign({}, this.checkedTransfer());
+                if (!candidate.only) {
+                    if (!candidate.plan || candidate.plan.preview)
+                        throw Error('CHECK TRANSFER');
+                    return { draft: candidate.plan, route: await this.nav.prepare(candidate.plan) };
+                }
+                if (!candidate.proc)
+                    throw Error(candidate.reason || 'GAPS NO EXEC');
+                const route = await this.nav.rrProcedure(candidate);
+                if (!candidate.draft)
+                    throw Error('CHECK DRAFT');
+                if (candidate.draft.legs.length > draftLimit)
+                    throw Error('ROUTE TOO LONG');
+                return { draft: candidate.draft, route };
+            }
+            async executeComplete() {
+                const page = this.page, token = this.session, io = this.io;
+                const tablet = page === 'TABLET' || page === 'LOADTAB' || page === 'PROC';
+                const native = page === 'EFB' || page === 'EFBLOAD';
+                const snapshot = JSON.stringify(this.plan);
+                const powered = () => token === this.session && io.powered(head);
+                const check = () => {
+                    if (!powered())
+                        throw Error('NO POWER');
+                    if (this.page !== page || this.scratch || JSON.stringify(this.plan) !== snapshot)
+                        throw Error('DRAFT CHANGED');
+                    if (this.shared && this.shared.mod)
+                        throw Error('CHECK MOD');
+                    if (io.read('L:RR17_D1_5_GUIDE', 'number') === 1)
+                        throw Error('GUIDANCE ACTIVE');
+                    // Retain the existing parked-import guard for SimBrief procedure transfers.
+                    if (tablet && this.transfer && this.transfer.only && this.transfer.proc) {
+                        const gs = io.read('GROUND VELOCITY', 'knots');
+                        if (io.read('SIM ON GROUND', 'Bool') !== 1 ||
+                            !Number.isFinite(gs) ||
+                            Math.abs(gs) >= 1 ||
+                            [
+                                'AUTOPILOT MASTER',
+                                'AUTOPILOT NAV1 LOCK',
+                                'AUTOPILOT APPROACH HOLD',
+                                'GPS IS DIRECTTO FLIGHTPLAN',
+                                'GPS IS APPROACH ACTIVE',
+                            ].some((k) => io.read(k, 'Bool') !== 0))
+                            throw Error('PARK AND NAV OFF');
+                    }
+                };
+                await this.run('CHECK FULL ROUTE', async () => {
+                    var _a;
+                    check();
+                    let draft = this.plan, route;
+                    if (page === 'PROC' || page === 'REVIEW') {
+                        if (!this.readyRoute)
+                            throw Error('CHECK DRAFT');
+                        route = this.readyRoute;
+                    }
+                    else if (tablet) {
+                        ({ draft, route } = await this.prepareTransfer());
+                    }
+                    else if (native) {
+                        const source = this.efb.rrImport;
+                        if (!source)
+                            throw Error(this.efb.some((r) => r[0] === 'DEPARTURE' || r[0] === 'ARR / APP')
+                                ? 'EFB PROC UNSUP'
+                                : 'EFB READ ONLY');
+                        const fresh = (await this.nav.current()).rrImport;
+                        if (!fresh || fresh.signature !== source.signature)
+                            throw Error('RELOAD EFB');
+                        draft = this.link.validate(fresh.candidate);
+                        route = await this.nav.prepare(draft);
+                        if (((_a = (await this.nav.current()).rrImport) === null || _a === void 0 ? void 0 : _a.signature) !== source.signature)
+                            throw Error('RELOAD EFB');
+                    }
+                    else
+                        route = await this.nav.prepare(draft);
+                    check();
+                    // One submit, then wait for the newly committed serial and proof. Never engage guidance.
+                    this.msg = 'WAIT READBACK';
+                    let submitted = false;
+                    const result = await this.nav.execute(route, () => {
+                        if (!submitted) {
+                            check();
+                            if (tablet)
+                                this.checkedTransfer();
+                            submitted = true;
+                        }
+                        return powered();
+                    });
+                    return { draft, route, result };
+                }, ({ draft, route, result }) => {
+                    this.plan = draft;
+                    this.ack = { route, gps: false, first: this.nav.first(route), draft: JSON.stringify(draft) };
+                    this.goto('AFPL');
+                    this.msg = result;
+                });
+            }
             async press(k) {
                 if (!this.io.powered(head) || this.busy)
                     return;
@@ -2290,76 +2694,29 @@
                     this.d6hold = true;
                     return this.paint();
                 }
+                if (k === 'EXEC' && x) {
+                    this.fail('CLEAR ENTRY');
+                    return this.paint();
+                }
                 if (this.shared && this.shared.mod && k === 'EXEC' && ['AFPL', 'ALEGS', 'AD'].includes(p))
                     return this.d6(4);
-                if (p === 'PROC' && k === 'EXEC') {
-                    const route = this.readyRoute, token = this.session;
-                    const live = () => this.session === token &&
-                        this.io.powered(head) &&
-                        io.read('SIM ON GROUND', 'Bool') === 1 &&
-                        Number.isFinite(io.read('GROUND VELOCITY', 'knots')) &&
-                        Math.abs(io.read('GROUND VELOCITY', 'knots')) < 1 &&
-                        [
-                            'AUTOPILOT MASTER',
-                            'AUTOPILOT NAV1 LOCK',
-                            'AUTOPILOT APPROACH HOLD',
-                            'GPS IS DIRECTTO FLIGHTPLAN',
-                            'GPS IS APPROACH ACTIVE',
-                        ].every((n) => io.read(n, 'Bool') === 0) &&
-                        io.read('L:RR17_D1_5_GUIDE', 'number') !== 1;
-                    if (!route || !this.transfer.proc)
-                        this.fail('CHECK PROC FIRST');
-                    else if (!live())
-                        this.fail('PARK / NAV OFF');
-                    else {
-                        this.readyRoute = null;
-                        this.ack = null;
-                        await this.run('WAIT READBACK', async () => {
-                            if (JSON.stringify((this.rrSource || this.link).read()) !== JSON.stringify(this.transfer))
-                                throw Error('RELOAD TABLET');
-                            let initial = true;
-                            return this.nav.execute(route, () => {
-                                if (initial) {
-                                    initial = false;
-                                    return live();
-                                }
-                                return this.session === token && this.io.powered(head);
-                            });
-                        }, (m) => {
-                            this.ack = {
-                                route,
-                                gps: false,
-                                first: this.nav.first(route),
-                                draft: JSON.stringify(this.plan),
-                            };
-                            this.goto('AFPL');
-                            this.msg = m;
-                        });
-                        if (this.page === 'PROC')
-                            this.goto('TABLET');
-                    }
-                }
-                else if (p === 'PROC' && k === 'L6')
+                if (k === 'EXEC' &&
+                    !this.gpsLoad &&
+                    ['TABLET', 'LOADTAB', 'PROC', 'REVIEW', 'FPL', 'LEGS', 'DRAFTAD', 'EFB', 'EFBLOAD'].includes(p))
+                    return this.executeComplete();
+                if (p === 'PROC' && k === 'L6')
                     this.goto('TABLET');
                 else if (k === 'EXEC') {
-                    // The hardware EXEC key can commit only a previously reviewed draft.
-                    if (p !== 'REVIEW' || !this.readyRoute)
-                        this.fail(/ (AMBIGUOUS|POS DIFF|TRANS DIFF|NOT FOUND|LOG GAP)$/.test(prev)
-                            ? prev
-                            : p === 'TABLET' && this.transfer && this.transfer.only
-                                ? this.transfer.proc
-                                    ? 'CHECK PROC FIRST'
-                                    : 'GAPS NO EXEC'
-                                : 'REVIEW RTE FIRST');
+                    // Only the explicit pilot GPS LOAD fallback can modify the legacy panel GPS.
+                    if (p !== 'REVIEW' || !this.gpsLoad || !this.readyRoute)
+                        this.fail(['FIXLIST', 'DRAFTLIST', 'D6LIST'].includes(p) ? 'FINISH SELECTION' : 'USE FLT PLN');
                     else if (this.pageNo !== this.pages() - 1)
                         this.fail('CHECK ALL PAGES');
                     else {
                         const route = this.readyRoute, token = this.session;
                         this.readyRoute = null;
                         this.ack = null;
-                        await this.run('WAIT READBACK', () => this.gpsLoad
-                            ? this.nav.loadGps(route, () => this.session === token && io.powered(head), this.rrInsert, this.rrSelect)
-                            : this.nav.execute(route, () => this.session === token && io.powered(head)), (m) => {
+                        await this.run('WAIT READBACK', () => this.nav.loadGps(route, () => this.session === token && io.powered(head), this.rrInsert, this.rrSelect), (m) => {
                             this.ack = {
                                 route,
                                 gps: m === 'GPS PLAN MATCH',
@@ -2678,18 +3035,7 @@
                         else if (k === 'R6' && this.pageNo < this.pages() - 1)
                             this.pageNo++;
                         else if (k === 'R6' && this.transfer.only && this.transfer.proc) {
-                            await this.run('CHECK PROCEDURES', async () => {
-                                if (JSON.stringify((this.rrSource || this.link).read()) !== JSON.stringify(this.transfer))
-                                    throw Error('RELOAD TABLET');
-                                // Keep the source transfer immutable for the EXEC-time freshness check.
-                                const candidate = Object.assign({}, this.transfer);
-                                const route = await this.nav.rrProcedure(candidate);
-                                if (!candidate.draft)
-                                    throw Error('CHECK DRAFT');
-                                if (candidate.draft.legs.length > draftLimit)
-                                    throw Error('ROUTE TOO LONG');
-                                return { draft: candidate.draft, route };
-                            }, ({ draft, route }) => {
+                            await this.run('CHECK PROCEDURES', () => this.prepareTransfer(), ({ draft, route }) => {
                                 this.plan = draft;
                                 this.ack = null;
                                 this.goto('PROC');
@@ -3259,7 +3605,7 @@
                         rows = [
                             [f.from + ' ' + f.dep, f.to + ' ' + f.arr, 'FROM', 'TO'],
                             ['<SB RECALL', 'TABLET>'],
-                            ['<LEGS', 'EFB ROUTE>'],
+                            ['<LEGS', window.rr17Sim2020 ? 'SIM PLAN>' : 'EFB ROUTE>'],
                             [f.sid || '----', f.star || '----', 'SID', 'STAR'],
                             ['<GUIDANCE', 'DRAFT>'],
                             ['<INDEX', 'FOLLOW>'],
@@ -3316,9 +3662,9 @@
                 else if (p === 'TABLET') {
                     title = this.transfer.only
                         ? this.transfer.proc
-                            ? 'SIMBRIEF ROUTE'
+                            ? 'SIMBRIEF / EXEC'
                             : 'PREVIEW / GAPS'
-                        : 'SIMBRIEF REVIEW';
+                        : 'SIMBRIEF / EXEC';
                     const x = this.transfer.plan;
                     rows = [[x.from, x.to, 'DEP', 'ARR']];
                     const transferRows = this.transferRows();
@@ -3577,7 +3923,13 @@
                             ['<FLT PLN', 'COMM>'],
                             ['<NAV SENSOR', 'NAV>'],
                             ['<ROUTE DATA', 'AUTOPILOT>'],
-                            ['<EFB ROUTE', 'CONFIG>', '', '', !this.nav.routesAvailable()],
+                            [
+                                window.rr17Sim2020 ? '<SIM PLAN' : '<EFB ROUTE',
+                                'CONFIG>',
+                                '',
+                                '',
+                                !this.nav.routesAvailable(),
+                            ],
                             ['<PROGRESS', 'MFD MODE>'],
                             ['<VHF RADIO', 'MAP DATA>'],
                         ];
@@ -3607,7 +3959,14 @@
                     rows = [
                         [plan.from || '----', plan.to || '----', 'FROM', 'TO'],
                         p === 'FPL' ? ['<SB RECALL', 'TABLET>', 'PILOT ID', ''] : [],
-                        ['<LEGS', 'EFB ROUTE>', '', '', 0, !this.nav.routesAvailable()],
+                        [
+                            '<LEGS',
+                            window.rr17Sim2020 ? 'SIM PLAN>' : 'EFB ROUTE>',
+                            '',
+                            '',
+                            0,
+                            !this.nav.routesAvailable(),
+                        ],
                         [
                             p === 'FPL' ? '<DEP/ARR' : plan.legs.length + ' FIXES',
                             p === 'FPL' && this.shared
@@ -3756,7 +4115,7 @@
                     title = 'NAV DATA';
                     rows = [
                         ['<POSITION', flight || '-----', '', 'NEXT'],
-                        ['<EFB ROUTE', '', '', '', !this.nav.routesAvailable()],
+                        [window.rr17Sim2020 ? '<SIM PLAN' : '<EFB ROUTE', '', '', '', !this.nav.routesAvailable()],
                         [number('NAV OBS:1', 'degrees'), number('NAV OBS:2', 'degrees'), '1 CRS', '2 CRS'],
                         [
                             number('NAV ACTIVE FREQUENCY:1', 'MHz', 2),

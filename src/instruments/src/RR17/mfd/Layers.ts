@@ -1,6 +1,36 @@
 import { rrVideo, Video } from './Controls';
 import type { Side, SimRead } from '../shared/Types';
 import { rr17Include } from '../shared/LoadScript';
+// The v1 SDK uses literal bits in BingComponent.modeFlags and referenceHandler.
+// v2.3.3 also reads FL_BINGMAP_3D for a flat, sea-referenced map. Supply only
+// the two v1 bits on legacy gauge hosts that have no native flag table.
+// MSFS 2024 Coherent exposes "Plane", "Sea", "Off" and "Horizontal".
+// Older hosts can use numeric enums, including zero.
+function available(value: unknown) {
+  return Number.isFinite(value) || (typeof value === 'string' && value.length > 0);
+}
+function prepareNativeMap() {
+  if (
+    typeof LatLong !== 'function' ||
+    typeof EWeatherRadar === 'undefined' ||
+    typeof EBingMode === 'undefined' ||
+    typeof EBingReference === 'undefined' ||
+    !available(EBingMode.PLANE) ||
+    !available(EBingReference.SEA) ||
+    !available(EWeatherRadar.OFF)
+  )
+    throw Error('Native map API unavailable');
+  if (window.rr17Sim2020 === true && typeof BingMapsFlags === 'undefined') {
+    Object.defineProperty(window, 'BingMapsFlags', {
+      value: { FL_BINGMAP_3D: 4, FL_BINGMAP_REF_PLANE: 1 },
+      configurable: true,
+      writable: true,
+    });
+  }
+  const flags = typeof BingMapsFlags === 'undefined' ? undefined : BingMapsFlags;
+  if (!flags || !Number.isFinite((flags as { FL_BINGMAP_3D?: number }).FL_BINGMAP_3D))
+    throw Error('Native map flags unavailable');
+}
 // MSFS may bind a persistent terrain or WX texture once. MapUpdated supplies its
 // handle, not a heartbeat. Ordinary bitmap sources still need fresh frames.
 export function rrLiveTexture(
@@ -36,6 +66,9 @@ export function rrLayers(canvas, device: number) {
     wxColors,
     gain = -1,
     colors,
+    reference,
+    elevation,
+    relative,
     loading = false,
     dead = false,
     retry = 0,
@@ -47,7 +80,7 @@ export function rrLayers(canvas, device: number) {
     frameAt: number;
     frames: number;
     uid?: number | null;
-    wxMode?: number;
+    wxMode?: number | string;
     video?: Video;
     visible?: boolean;
     texture?: boolean;
@@ -84,6 +117,7 @@ export function rrLayers(canvas, device: number) {
     state.visible = false;
     imageReady = false;
     failedImage = false;
+    gain = -1;
   }
   async function create() {
     loading = true;
@@ -96,10 +130,11 @@ export function rrLayers(canvas, device: number) {
         typeof EWeatherRadar === 'undefined' ||
         typeof EBingMode === 'undefined' ||
         typeof EBingReference === 'undefined' ||
-        typeof BingMapsFlags === 'undefined'
+        (window.rr17Sim2020 !== true && typeof BingMapsFlags === 'undefined')
       ) {
         await rr17Include(window, '/JS/NetBingMap.js');
       }
+      prepareNativeMap();
       if (!window.rr17sdk) {
         if (!window.Avionics) await rr17Include(window, '/JS/Avionics.js');
         await rr17Include(window, '/Pages/VCockpit/Instruments/C17/RR_CENTER_01/C2SDK.js');
@@ -148,15 +183,35 @@ export function rrLayers(canvas, device: number) {
         );
         state.terrain.push(B.rgbColor(rgb[0], rgb[1], rgb[2]));
       }
+      // Display bands only. Terrain samples and aircraft reference come from MSFS.
+      // Keep this separate from the geographic chart's sea-level palette.
+      relative = [B.hexaToRGBColor('#031828')];
+      for (let ft = -2500; ft <= 1500; ft += 100) {
+        const color =
+          ft < -2000
+            ? '#010509'
+            : ft < -1000
+              ? '#076043'
+              : ft < -500
+                ? '#2bbb54'
+                : ft < -100
+                  ? '#e3b70c'
+                  : ft < 1000
+                    ? '#fff03b'
+                    : '#ed2929';
+        relative.push(B.hexaToRGBColor(color));
+      }
+      reference = sdk.Subject.create(EBingReference.SEA);
+      elevation = sdk.Vec2Subject.create(sdk.Vec2Math.create(0, 20000));
       colors = sdk.ArraySubject.create(state.terrain);
       weather = sdk.Subject.create({ mode: EWeatherRadar.OFF, arcRadians: Math.PI / 2 });
       wxColors = sdk.ArraySubject.create(Array.from(B.DEFAULT_WEATHER_COLORS));
       const node = F.buildComponent(B, {
         id: 'RR17_NATIVE_' + device + '_' + attempt,
         mode: EBingMode.PLANE,
-        reference: sdk.Subject.create(EBingReference.SEA),
+        reference,
         earthColors: colors,
-        earthColorsElevationRange: sdk.Vec2Subject.create(sdk.Vec2Math.create(0, 20000)),
+        earthColorsElevationRange: elevation,
         wxrMode: weather,
         wxrColors: wxColors,
         resolution: sdk.Vec2Subject.create(sdk.Vec2Math.create(1024, 1024)),
@@ -242,6 +297,21 @@ export function rrLayers(canvas, device: number) {
         if (component.gameStateSub) component.gameStateSub.destroy();
         component.registerListener();
       }
+      if (video === 'WX' && !available(EWeatherRadar.HORIZONTAL)) {
+        hide();
+        state.status = 'UNAVAILABLE';
+        return;
+      }
+      const taws = video === 'TERR' && mode !== 7;
+      if (
+        taws &&
+        (!available(EBingReference.PLANE) ||
+          !Number.isFinite((BingMapsFlags as { FL_BINGMAP_REF_PLANE?: number }).FL_BINGMAP_REF_PLANE))
+      ) {
+        hide();
+        state.status = 'UNAVAILABLE';
+        return;
+      }
       const range =
         [5, 10, 20, 40, 80, 160, 320][
           read('L:RR17_' + side + (mode === 10 ? '_RADAR_RANGE' : '_RANGE'), 'enum')
@@ -249,9 +319,9 @@ export function rrLayers(canvas, device: number) {
       const radar = video === 'WX',
         ppi = mode === 10,
         chart = mode === 7,
-        scale = chart ? 310 : ppi ? 590 : 476,
-        half = chart ? 520 : ppi ? 590 : radar ? 476 : 630,
-        y = chart ? 390 : ppi ? 676 : 565;
+        scale = chart ? 360 : ppi ? (taws ? 515 : 590) : 476,
+        half = chart ? 405 : ppi ? 590 : radar ? 476 : 630,
+        y = chart ? 380 : ppi ? (taws ? 610 : 676) : 565;
       const selected = read('L:RR17_' + side + '_WX_GAIN', 'number') || 0;
       if (radar && gain !== selected) {
         const factor = [1, 0.55, 1.8][selected] || 1;
@@ -267,7 +337,9 @@ export function rrLayers(canvas, device: number) {
       if (changed) {
         component.wake();
         state.frameAt = 0;
-        colors.set(radar ? state.terrain!.map(() => 0) : state.terrain);
+        reference.set(taws ? EBingReference.PLANE : EBingReference.SEA);
+        elevation.set(taws ? -2500 : 0, taws ? 1500 : 20000);
+        colors.set(radar ? state.terrain!.map(() => 0) : taws ? relative : state.terrain);
         weather.set({
           mode: radar ? EWeatherRadar.HORIZONTAL : EWeatherRadar.OFF,
           arcRadians: Math.PI / 2,
@@ -377,8 +449,97 @@ export function rrPpi(
     text('NOT BUILT', 400, 389, amber, 30);
     return;
   }
+  if (mode === 10 && layer.video === 'TERR') {
+    // A heading-up terrain display, independent of the 90 degree weather sweep.
+    const x = 400,
+      y = 610,
+      radius = 515,
+      deg = Math.PI / 180;
+    const valid = Number.isFinite(hdg);
+    const norm = (v: number) => (v + 360) % 360;
+    g.save();
+    g.textBaseline = 'middle';
+    g.beginPath();
+    g.rect(14, 90, 772, 520);
+    g.clip();
+    g.beginPath();
+    g.arc(x, y, radius, -Math.PI, 0);
+    g.closePath();
+    g.clip();
+    if (layer.visible) g.clearRect(0, 90, 800, 520);
+    const stroke = (color: string) => {
+      g.strokeStyle = '#010406';
+      g.lineWidth = 5;
+      g.stroke();
+      g.strokeStyle = color;
+      g.lineWidth = 2;
+      g.stroke();
+    };
+    for (let j = 1; j <= 4; j++) {
+      const rr = (j * radius) / 4;
+      g.setLineDash(j === 4 ? [] : [16, 12]);
+      g.beginPath();
+      g.arc(x, y, rr - 2, -Math.PI, 0);
+      stroke(white);
+      if (j < 4) {
+        g.fillStyle = '#010408';
+        g.fillRect(x - rr + 2, y - 35, 65, 30);
+        text(String((j * r) / 4), x - rr + 34, y - 19, white, 21);
+      }
+    }
+    g.setLineDash([]);
+    g.beginPath();
+    g.moveTo(x, y);
+    g.lineTo(x, y - radius);
+    stroke('#43ee60');
+    if (valid)
+      for (let d = 0; d < 360; d += 5) {
+        const delta = norm(d - hdg + 180) - 180;
+        if (Math.abs(delta) > 48) continue;
+        const u = Math.sin(delta * deg),
+          v = -Math.cos(delta * deg);
+        const tick = d % 10 ? 10 : 21;
+        g.beginPath();
+        g.moveTo(x + radius * u, y + radius * v);
+        g.lineTo(x + (radius - tick) * u, y + (radius - tick) * v);
+        stroke(white);
+        if (d % 30 === 0) {
+          const tx = x + (radius - 46) * u,
+            ty = y + (radius - 46) * v;
+          g.fillStyle = '#010408';
+          g.fillRect(tx - 22, ty - 15, 44, 30);
+          text(('0' + (d / 10 || 36)).slice(-2), tx, ty, white, 25);
+        }
+      }
+    if (!layer.visible) {
+      const st = layer.status;
+      text('TERR ' + (['LOADING', 'BINDING', 'WAIT'].includes(st) ? 'WAIT' : st || 'WAIT'), x, 402, amber);
+    }
+    g.restore();
+    g.save();
+    g.textBaseline = 'middle';
+    g.beginPath();
+    g.moveTo(x, y - 24);
+    g.lineTo(x, y + 24);
+    g.moveTo(x - 24, y);
+    g.lineTo(x + 24, y);
+    g.moveTo(x - 10, y + 16);
+    g.lineTo(x + 10, y + 16);
+    stroke(white);
+    g.strokeStyle = white;
+    g.lineWidth = 2;
+    g.strokeRect(347, 18, 106, 48);
+    text(valid ? ('00' + (Math.round(hdg) % 360 || 360)).slice(-3) : '---', x, 44, '#66ff83', 36);
+    text('M', 476, 44, white, 22);
+    text('TAWS', 552, 44, blue, 25);
+    text(r + ' NM', 99, 44, white, 25);
+    const gs = read('GROUND VELOCITY', 'knots');
+    if (Number.isFinite(gs)) text('GS ' + Math.round(gs), 92, 703, '#60f082');
+    text('TERR REL', 689, 703, blue);
+    g.restore();
+    return;
+  }
   const radar = mode === 10,
-    terrain = layer.video === 'TERR',
     traffic = mode === 8,
     Y = radar ? 676 : 375,
     R = radar ? 590 : 296;
@@ -417,7 +578,7 @@ export function rrPpi(
     }
   if (radar && !layer.visible)
     text(
-      (terrain ? 'TERR ' : 'WX ') +
+      'WX ' +
         (layer.status === 'STALE'
           ? 'STALE'
           : layer.status === 'WAIT' || layer.status === 'BINDING' || layer.status === 'LOADING'
@@ -428,17 +589,15 @@ export function rrPpi(
       amber
     );
   g.restore();
-  text(traffic ? 'TFC' : terrain ? 'TERR MSL' : 'WXR', 88, 45, blue);
-  if (radar && !terrain) text('WX ON', 216, 45, layer.visible ? '#7df3af' : amber, 23);
+  text(traffic ? 'TFC' : 'WXR', 88, 45, blue);
+  if (radar) text('WX ON', 216, 45, layer.visible ? '#7df3af' : amber, 23);
   text(Number.isFinite(hdg) ? ('00' + (Math.round(hdg) % 360 || 360)).slice(-3) + ' M' : '---', 400, 45);
   text(r + ' NM', 695, 45);
   const gs = read('GROUND VELOCITY', 'knots');
   if (Number.isFinite(gs)) text('GS ' + Math.round(gs), 100, 730);
   if (radar)
     text(
-      terrain
-        ? '90 DEG MSL'
-        : '90 DEG ' + (['NORM', 'HIGH', 'LOW'][read('L:RR17_' + side + '_WX_GAIN', 'number')] || 'NORM'),
+      '90 DEG ' + (['NORM', 'HIGH', 'LOW'][read('L:RR17_' + side + '_WX_GAIN', 'number')] || 'NORM'),
       620,
       730,
       blue,

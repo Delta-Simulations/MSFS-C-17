@@ -115,6 +115,8 @@ function verifyPedestal() {
   model = require('./source/nav-display.cjs')(model.g, model.xml);
   model = require('./source/ske.cjs')(model.g, model.xml);
   model = require('./source/auxiliary.cjs')(model.g, model.xml);
+  model = require('./source/lnav.cjs')(model.g, model.xml);
+  model = require('./source/bdhi.cjs')(model.g, model.xml);
   for (const [name, content] of [
     [gltf, JSON.stringify(model.g)],
     [xml, model.xml],

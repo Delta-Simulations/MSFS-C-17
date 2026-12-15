@@ -20,7 +20,7 @@ for (let i = 0; i < 4; i++) {
   });
 }
 data.primary = 'Descend';
-function draw(page, device, visible) {
+function draw(page, device, visible, video = 'WX') {
   const file = path.join(
     __dirname,
     '../overlay/html_ui/Pages/VCockpit/Instruments/C17/RR17_D1/MFD' + device + '.js'
@@ -59,7 +59,7 @@ function draw(page, device, visible) {
     mem: {},
     route: { points: [] },
     near: () => [],
-    layers: { visible, video: 'WX', status: visible ? 'IMAGE' : 'WAIT', update() {} },
+    layers: { visible, video, status: visible ? 'IMAGE' : 'WAIT', update() {} },
   });
   gauge.rrDraw(true);
   assert(!gauge.error, gauge.error);
@@ -117,11 +117,20 @@ async function test() {
             'range ring ' + ring
           );
       }
+    const chart = draw(7, i, true, 'TERR');
+    assert(chart.text.includes('TERR MSL'), chart.text.join('|'));
+    assert(chart.calls.some(c=>c[0]==='clearRect'&&c[1]===0&&c[2]===0&&c[3]===800&&c[4]===760));
+    const terrain = draw(10, i, true, 'TERR');
+    assert(terrain.text.includes('TAWS') && terrain.text.includes('TERR REL'));
+    assert(terrain.calls.some(c=>c[0]==='arc'&&c[1]===400&&c[2]===610&&c[3]===515));
+    assert(!terrain.text.some(t=>t.includes('WX ON')));
+    assert(draw(10, i, false, 'TERR').text.includes('TERR WAIT'));
+    assert(draw(2, i, true, 'TERR').text.includes('TAWS'));
     const ske = draw(9, i, false);
     assert(ske.text.includes('NOT BUILT'));
   }
   console.log(
-    'OFFLINE ONLY - four compiled MFDs, atomic traffic frames, map and TFC alerts, arrows, ground suppression, clear WXR / MAP ranges, SKE'
+    'OFFLINE ONLY - four compiled MFDs, atomic traffic frames, map and TFC alerts, arrows, ground suppression, clear WXR / MAP ranges, full CHART, TAWS, SKE'
   );
 }
 test().catch((e) => {

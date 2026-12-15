@@ -1,6 +1,290 @@
 (function () {
     'use strict';
 
+    // Earlier MSFS 2020 hosts only provide the SDK's FlowEvent transport.
+    function rrBus(sdk, host) {
+        host = host || (typeof window !== 'undefined' ? window : undefined);
+        return new sdk.EventBus((host === null || host === void 0 ? void 0 : host.rr17Sim2020) === true && typeof host.RegisterGenericDataListener !== 'function');
+    }
+
+    function convertFacility(sdk, raw, icaoStruct) {
+        const { ICAO, FlightPlan, AirportFacilityDataFlags: flags } = sdk;
+        const value = (s) => (typeof s === 'string' ? ICAO.stringV1ToValue(s) : ICAO.emptyValue());
+        const record = (f) => f && Object.assign(Object.assign({}, f), { icaoStruct: f.icaoStruct || value(f.icao) });
+        // createLeg reconciles fix, origin and arc-center string/struct pairs and
+        // supplies the bundled SDK defaults for fields missing from v1.
+        const legs = (items) => items.map((l) => FlightPlan.createLeg(l));
+        function procedure(p) {
+            const copy = Object.assign({}, p);
+            for (const key of ['commonLegs', 'finalLegs', 'missedLegs']) {
+                if (Array.isArray(p[key]))
+                    copy[key] = legs(p[key]);
+            }
+            for (const key of ['runwayTransitions', 'enRouteTransitions', 'transitions']) {
+                if (Array.isArray(p[key]))
+                    copy[key] = p[key].map((t) => (Object.assign(Object.assign({}, t), { legs: legs(t.legs || []) })));
+            }
+            return copy;
+        }
+        const facility = Object.assign(Object.assign({}, raw), { icaoStruct });
+        if (Array.isArray(raw.routes)) {
+            facility.routes = raw.routes.map((r) => (Object.assign(Object.assign({}, r), { prevIcaoStruct: r.prevIcaoStruct || value(r.prevIcao), nextIcaoStruct: r.nextIcaoStruct || value(r.nextIcao) })));
+            if (raw.nearestVorICAO)
+                facility.nearestVorIcaoStruct = value(raw.nearestVorICAO);
+        }
+        if (icaoStruct.type === sdk.IcaoType.Airport && !Array.isArray(raw.routes)) {
+            let loaded = flags.Minimal;
+            for (const [key, flag] of [
+                ['departures', flags.Departures],
+                ['arrivals', flags.Arrivals],
+                ['approaches', flags.Approaches],
+            ]) {
+                if (Array.isArray(raw[key])) {
+                    facility[key] = raw[key].map(procedure);
+                    loaded |= flag;
+                }
+            }
+            if (Array.isArray(raw.frequencies)) {
+                facility.frequencies = raw.frequencies.map(record);
+                loaded |= flags.Frequencies;
+            }
+            if (Array.isArray(raw.runways)) {
+                facility.runways = raw.runways.map((r) => (Object.assign(Object.assign({}, r), { primaryILSFrequency: record(r.primaryILSFrequency), secondaryILSFrequency: record(r.secondaryILSFrequency) })));
+                loaded |= flags.Runways;
+            }
+            if (Array.isArray(raw.gates))
+                loaded |= flags.Gates;
+            if (Array.isArray(raw.holdingPatterns))
+                loaded |= flags.HoldingPatterns;
+            facility.loadedDataFlags = loaded;
+        }
+        return facility;
+    }
+    function installLegacyFacilities(sdk, call = (name, icao) => Coherent.call(name, icao)) {
+        const { FacilityLoader: Loader, FacilityType: types, FacilitySearchType: search, ICAO } = sdk;
+        if (Loader.rr17Legacy)
+            return;
+        if (Loader.listenerInitPromise)
+            throw Error('LEGACY FACILITY INIT ORDER');
+        const api = Loader.prototype;
+        const commands = {
+            [types.Airport]: 'LOAD_AIRPORT',
+            [types.Intersection]: 'LOAD_INTERSECTION',
+            [types.VOR]: 'LOAD_VOR',
+            [types.NDB]: 'LOAD_NDB',
+        };
+        const asValue = (id) => (typeof id === 'string' ? ICAO.stringV1ToValue(id) : id);
+        const pending = new Map();
+        Loader.onFacilityReceived = (raw) => {
+            if (!raw)
+                return;
+            const id = raw.icaoStruct || asValue(raw.icao);
+            if (!id || !ICAO.isValueFacility(id))
+                return;
+            const type = raw.__Type === 'JS_FacilityIntersection' || Array.isArray(raw.routes)
+                ? types.Intersection
+                : ICAO.getFacilityTypeFromValue(id);
+            const request = pending.get(type + ':' + ICAO.getUid(id));
+            if (!request)
+                return;
+            try {
+                request.finish(convertFacility(sdk, raw, id));
+            }
+            catch (_) {
+                request.finish(null);
+            }
+        };
+        api.getFacilityFromCoherent = async function (type, input) {
+            const id = asValue(input);
+            if (!commands[type] || !id || !ICAO.isValueFacility(id))
+                return null;
+            const alternate = type !== ICAO.getFacilityTypeFromValue(id);
+            if (alternate && type !== types.Intersection)
+                return null;
+            await this.awaitInitialization();
+            const uid = ICAO.getUid(id), key = type + ':' + uid;
+            const cache = this.facCache;
+            const hit = alternate ? cache.getIntersectionFacility(uid) : cache.getFacility(uid);
+            if (hit !== undefined)
+                return hit;
+            let request = pending.get(key);
+            if (!request) {
+                const wire = ICAO.valueToStringV1(id);
+                let finish;
+                const promise = new Promise((resolve) => {
+                    finish = resolve;
+                });
+                const job = {
+                    promise,
+                    finish(data) {
+                        if (pending.get(key) !== job)
+                            return;
+                        pending.delete(key);
+                        clearTimeout(timer);
+                        finish(data);
+                    },
+                };
+                pending.set(key, job);
+                const timer = setTimeout(() => job.finish(null), 4000);
+                request = job;
+                try {
+                    Promise.resolve(call(commands[type], wire)).then((valid) => {
+                        if (!valid)
+                            job.finish(null);
+                    }, () => job.finish(null));
+                }
+                catch (_) {
+                    job.finish(null);
+                }
+            }
+            const found = await request.promise;
+            if (found) {
+                if (alternate)
+                    cache.addIntersectionFacility(found);
+                else
+                    cache.addFacility(found);
+            }
+            return found;
+        };
+        api.searchByIdentWithIcaoStructs = async function (type, ident, limit) {
+            return (await this.searchByIdent(type, ident, limit)).map(asValue);
+        };
+        const start = api.startNearestSearchSessionWithIcaoStructs;
+        api.startNearestSearchSessionWithIcaoStructs = async function (type) {
+            if (type === search.User || type === search.Visual)
+                return start.call(this, type);
+            const session = await this.startNearestSearchSession(type);
+            if (type === search.Boundary)
+                return session;
+            const nearest = session.searchNearest.bind(session);
+            session.searchNearest = async (...args) => {
+                const results = await nearest(...args);
+                return Object.assign(Object.assign({}, results), { added: results.added.map(asValue), removed: results.removed.map(asValue) });
+            };
+            session.icaoDataType = sdk.NearestIcaoSearchSessionDataType.Struct;
+            return session;
+        };
+        Loader.rr17Legacy = true;
+    }
+
+    // 2020 has no native EFB route manager. Only the transport changes:
+    // WTLine still calculates, checks, commits and reads back the actual plan.
+    const channel = 'rr17_2020_plan_';
+    function legacyRoutes(sdk, bus, core, host) {
+        const received = new sdk.SubEvent(), requested = new sdk.SubEvent();
+        const current = sdk.Subject.create(null);
+        const sub = bus.getSubscriber();
+        const emit = (topic, data) => bus.pub(channel + topic, data, true, false);
+        const watch = (topic, fn) => sub.on(channel + topic).handle(fn);
+        const subscriptions = [];
+        const deliveries = new Map();
+        let id = Math.floor(Math.random() * 0x3fffffff);
+        const next = () => (id = (id + 1) % 0x7fffffff);
+        const requests = new Set();
+        const api = {
+            avionicsRouteRequested: requested,
+            avionicsRouteRequestResponse: received,
+            syncedAvionicsRoute: current,
+            pendingAvionicsRouteRequests: sdk.Subject.create([]),
+            getEfbRoute: () => readWorldMap(sdk, host),
+            async sendRouteToAvionics(route) {
+                if (core)
+                    throw Error('CDU ONLY');
+                const serial = next();
+                await new Promise((resolve, reject) => {
+                    const timer = setTimeout(() => {
+                        deliveries.delete(serial);
+                        reject(Error('FMS LINK OFFLINE'));
+                    }, 2450);
+                    deliveries.set(serial, (ok) => {
+                        clearTimeout(timer);
+                        deliveries.delete(serial);
+                        if (ok)
+                            resolve();
+                        else
+                            reject(Error('FMS LINK OFFLINE'));
+                    });
+                    emit('submit', { serial, route });
+                });
+            },
+            async requestAvionicsRoute() {
+                const requestId = next();
+                if (requests.size >= 16)
+                    requests.delete(requests.values().next().value);
+                requests.add(requestId);
+                emit('request', requestId);
+                return requestId;
+            },
+            async replyToAvionicsRouteRequest(requestId, route) {
+                if (core)
+                    emit('reply', { requestId, route });
+            },
+            destroy() {
+                subscriptions.forEach((s) => s.destroy());
+                deliveries.forEach((f) => f(false));
+                requests.clear();
+            },
+        };
+        if (core) {
+            subscriptions.push(watch('submit', (packet) => {
+                var _a;
+                if (!packet || !Number.isInteger(packet.serial) || !Array.isArray((_a = packet.route) === null || _a === void 0 ? void 0 : _a.enroute))
+                    return;
+                current.set(packet.route);
+                // Receipt only. The CDU still waits for a new serial and matching plan proof.
+                emit('receipt', packet.serial);
+            }), watch('request', (n) => {
+                if (Number.isInteger(n))
+                    requested.notify(api, n);
+            }));
+        }
+        else {
+            subscriptions.push(watch('receipt', (n) => {
+                const confirm = deliveries.get(n);
+                if (confirm)
+                    confirm(true);
+            }), watch('reply', (r) => {
+                if (r && requests.delete(r.requestId))
+                    received.notify(api, r);
+            }));
+        }
+        return api;
+    }
+    // The native 2020 World Map can expose ordinary GPS waypoints. Refuse to
+    // flatten a procedure into fixes. The aircraft tablet handles SimBrief.
+    let listening;
+    async function readWorldMap(sdk, host) {
+        var _a;
+        if (!((_a = host === null || host === void 0 ? void 0 : host.Coherent) === null || _a === void 0 ? void 0 : _a.call) || !host.RegisterViewListener)
+            throw Error('SIM PLAN OFFLINE');
+        if (!listening)
+            listening = new Promise((ok) => host.RegisterViewListener('JS_LISTENER_FLIGHTPLAN', () => ok()));
+        await listening;
+        const plan = await host.Coherent.call('GET_FLIGHTPLAN');
+        if (!Array.isArray(plan === null || plan === void 0 ? void 0 : plan.waypoints) || plan.waypoints.length < 2)
+            throw Error('NO SIM PLAN');
+        if (plan.isDirectTo ||
+            plan.isApproachActive ||
+            ['departureProcIndex', 'arrivalProcIndex', 'approachIndex'].some((k) => plan[k] >= 0))
+            throw Error('USE SB RECALL');
+        const ids = plan.waypoints.map((point) => {
+            const code = point === null || point === void 0 ? void 0 : point.icao;
+            if (typeof code !== 'string' || !code.trim())
+                throw Error('CHECK SIM FIX');
+            const id = sdk.ICAO.stringV1ToValue(code);
+            if (!id.ident || !['A', 'V', 'W', 'N'].includes(id.type))
+                throw Error('CHECK SIM FIX');
+            return id;
+        });
+        const route = sdk.FlightPlanRouteUtils.emptyRoute();
+        route.departureAirport = ids.shift();
+        route.destinationAirport = ids.pop();
+        if (route.departureAirport.type !== 'A' || route.destinationAirport.type !== 'A')
+            throw Error('CHECK AIRPORTS');
+        route.enroute = ids.map((fixIcao) => (Object.assign(Object.assign({}, sdk.FlightPlanRouteUtils.emptyEnrouteLeg()), { fixIcao })));
+        return route;
+    }
+
     // D6. WTLine owns both the active and temporary plans. No automatic AP engagement.
     // GPS override makes GPS GROUND SPEED and GPS GROUND TRUE TRACK outputs.
     // Use the simulator's world velocity for the LNAV input, including in a crosswind.
@@ -137,7 +421,7 @@
                 this.sensitivity.updateLevel(own.pressureAltitude.get(), own.radarAltitude.get());
             }
         }
-        const bus = new sdk.EventBus();
+        const bus = rrBus(sdk);
         const instrument = new sdk.TrafficInstrument(bus, {
             realTimeUpdateFreq: 2,
             simTimeUpdateFreq: 2,
@@ -154,9 +438,10 @@
         function update() {
             if (!alive)
                 return emptyTraffic('WAIT');
-            const lat = read('PLANE LATITUDE', 'degrees'), long = read('PLANE LONGITUDE', 'degrees'), alt = read('PLANE ALTITUDE', 'meters'), pressure = read('PRESSURE ALTITUDE', 'feet'), vertical = read('VERTICAL SPEED', 'feet per minute'), radio = read('RADIO HEIGHT', 'feet'), ground = read('SIM ON GROUND', 'Bool'), simTime = Math.round(read('ABSOLUTE TIME', 'seconds') * 1000);
+            const lat = read('PLANE LATITUDE', 'degrees'), long = read('PLANE LONGITUDE', 'degrees'), alt = read('PLANE ALTITUDE', 'meters'), pressure = read('PRESSURE ALTITUDE', 'feet'), vertical = read('VERTICAL SPEED', 'feet per minute'), radio = read('RADIO HEIGHT', 'feet'), ground = read('SIM ON GROUND', 'Bool'), simTime = Math.round(read('E:ABSOLUTE TIME', 'seconds') * 1000);
             const motion = rrGroundMotion(read('VELOCITY WORLD X', 'knots'), read('VELOCITY WORLD Z', 'knots'), read('PLANE HEADING DEGREES TRUE', 'degrees'));
             if (!motion ||
+                !(simTime > 0) ||
                 ![lat, long, alt, pressure, vertical, radio, simTime].every(Number.isFinite) ||
                 Math.abs(lat) > 90 ||
                 Math.abs(long) > 180 ||
@@ -867,7 +1152,7 @@
     function d6Start(h, s, repo) {
         const { bus, planner, fac, fms } = h, read = (n, u) => SimVar.GetSimVarValue(n, u || 'number');
         // Keep the SDK synchronizer isolated when the pilot releases GPS output.
-        const output = new s.EventBus(), out = output.getSubscriber();
+        const output = rrBus(s), out = output.getSubscriber();
         const plans = Object.create(planner);
         plans.onEvent = (k) => out.on(k);
         const pub = (k, v) => {
@@ -876,14 +1161,7 @@
                 output.pub(k, v, false, true);
         }, d = Object.create(null), mag = (a) => (a + 720) % 360;
         const sub = bus.getSubscriber(), subs = [];
-        for (const k of [
-            'dtk',
-            'xtk',
-            'is_tracking',
-            'is_suspended',
-            'leg_distance_remaining',
-            'course_to_steer',
-        ])
+        for (const k of ['dtk', 'xtk', 'is_tracking', 'is_suspended', 'leg_distance_remaining', 'course_to_steer'])
             subs.push(sub.on('lnav_' + k).handle((v) => (d[k] = v)));
         const ln = new s.LNavComputer(0, bus, planner, undefined, {});
         let gps = null, owns = false, lock = false, last = 0, wp = '', revision = -1;
@@ -891,6 +1169,12 @@
         write('VSTATE', 0);
         write('GUIDE', 0);
         const active = () => planner.getFlightPlan(0);
+        const press = () => read('L:RR17_LNAV_PRESS');
+        const wanted = () => read('L:RR17_LNAV_WANT') === 1;
+        const clearRequest = () => SimVar.SetSimVarValue('L:RR17_LNAV_WANT', 'number', 0);
+        let seen = press(), noticeUntil = 0;
+        clearRequest();
+        write('LNAV', 0);
         function release() {
             vertical.stop(0);
             if (owns)
@@ -901,6 +1185,10 @@
         function step(now) {
             if (!h.published || !h.alive)
                 return;
+            if (noticeUntil && now >= noticeUntil) {
+                noticeUntil = 0;
+                write('LNAV', 0);
+            }
             const p = active(), lat = read('PLANE LATITUDE', 'degrees'), lon = read('PLANE LONGITUDE', 'degrees');
             const hdg = read('PLANE HEADING DEGREES TRUE', 'degrees'), v = read('MAGVAR', 'degrees'), alt = read('INDICATED ALTITUDE', 'feet');
             const motion = rrGroundMotion(read('VELOCITY WORLD X', 'knots'), read('VELOCITY WORLD Z', 'knots'), hdg);
@@ -912,7 +1200,7 @@
             pub('ground_speed', gs);
             pub('hdg_deg_true', hdg);
             pub('track_deg_true', motion.track);
-            pub('zulu_time', read('ZULU TIME', 'seconds'));
+            pub('zulu_time', read('E:ZULU TIME', 'seconds'));
             if (!h.editingPlan)
                 ln.update();
             const i = p.activeLateralLeg, l = p.tryGetLeg(i), c = l && l.calculated;
@@ -1043,10 +1331,18 @@
             }
             if (op === 14) {
                 const yes = (k) => !!read(k, 'Bool'), armed = () => yes('AUTOPILOT NAV1 LOCK');
+                const token = press(), planSerial = h.lastSerial, initialHeading = yes('AUTOPILOT HEADING LOCK');
                 const guard = () => {
+                    if (token !== press() ||
+                        (arg === 'PANEL' && !wanted()) ||
+                        (!initialHeading && yes('AUTOPILOT HEADING LOCK')) ||
+                        h.lastSerial !== planSerial)
+                        throw Error('CANCELLED');
                     if (!h.alive || !h.d6Good || d.is_suspended || repo.planInMod.get())
                         throw Error('CHECK LEG');
-                    if (yes('AUTOPILOT APPROACH HOLD') || yes('AUTOPILOT GLIDESLOPE ACTIVE'))
+                    if (yes('AUTOPILOT APPROACH HOLD') ||
+                        yes('AUTOPILOT GLIDESLOPE ACTIVE') ||
+                        yes('AUTOPILOT GLIDESLOPE ARM'))
                         throw Error('APPROACH ACTIVE');
                     if (!yes('AUTOPILOT MASTER'))
                         throw Error('AP MASTER OFF');
@@ -1251,6 +1547,53 @@
         }
         const key = (i, k) => 'L:RR17_D6_' + i + '_' + k;
         async function poll() {
+            // Only an explicit click starts FOLLOW. Do not infer intent from NAV or AP
+            // state. Ignore stale requests, and never queue one behind a route change.
+            const id = press();
+            if (id !== seen) {
+                seen = id;
+                if (!wanted())
+                    return;
+                const age = read('E:SIMULATION TIME', 'seconds') - read('L:RR17_LNAV_TIME');
+                if (lock || !h.published || h.rrWriting || h.loading || !(age >= -0.1 && age < 1.5)) {
+                    await clearRequest();
+                    return;
+                }
+                lock = true;
+                h.editing = true;
+                const wasOwner = owns;
+                try {
+                    write('LNAV', 1);
+                    await action(14, 0, 'PANEL');
+                    write('LNAV', 0);
+                }
+                catch (e) {
+                    const why = String(e.message || e);
+                    h.lastError = why;
+                    if (!wasOwner && owns && !read('AUTOPILOT NAV1 LOCK', 'Bool'))
+                        release();
+                    const code = why === 'AP MASTER OFF'
+                        ? 2
+                        : why === 'AIRBORNE ONLY'
+                            ? 3
+                            : why === 'CHECK LEG'
+                                ? 4
+                                : why === 'APPROACH ACTIVE'
+                                    ? 5
+                                    : why === 'CANCELLED'
+                                        ? 0
+                                        : 6;
+                    write('LNAV', code);
+                    noticeUntil = Date.now() + 5000;
+                }
+                finally {
+                    lock = false;
+                    h.editing = false;
+                    if (press() === id)
+                        await clearRequest();
+                }
+                return;
+            }
             if (lock || !h.published || h.rrWriting || h.loading)
                 return;
             for (let i = 1; i <= 4; i++) {
@@ -1312,7 +1655,9 @@
             return;
         // Traffic has no flight plan or CDU power dependency and cannot prevent FMS initialization.
         owner.startTraffic(s);
-        const bus = new s.EventBus(), fac = new s.FacilityLoader(s.FacilityRepository.getRepository(bus));
+        if (window.rr17Sim2020)
+            installLegacyFacilities(s);
+        const bus = rrBus(s), fac = new s.FacilityLoader(s.FacilityRepository.getRepository(bus));
         const calc = new s.FlightPathCalculator(fac, {
             defaultClimbRate: 1800,
             defaultSpeed: 220,
@@ -1338,7 +1683,11 @@
         catch (e) {
             owner.guidanceError = String(e.stack || e);
         }
-        const manager = await s.FlightPlanRouteManager.getManager();
+        const manager = window.rr17Sim2020
+            ? legacyRoutes(s, bus, true)
+            : await s.FlightPlanRouteManager.getManager();
+        if (window.rr17Sim2020)
+            owner.closeLegacy = () => manager.destroy();
         class Loader extends w.WTLineFlightPlanRouteLoader {
             constructor(fmsInstance, index) {
                 super(fmsInstance, index);
@@ -1510,6 +1859,8 @@
                 this.d6.close();
             if (this.sync)
                 this.sync.destroy();
+            if (this.closeLegacy)
+                this.closeLegacy();
             if (typeof super.disconnectedCallback === 'function')
                 super.disconnectedCallback();
         }

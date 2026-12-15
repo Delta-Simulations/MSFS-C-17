@@ -1,3 +1,6 @@
+import { rrBus } from '../shared/SimulatorBus';
+import { installLegacyFacilities } from '../shared/LegacyFacilities';
+import { legacyRoutes } from '../shared/LegacyRoutes';
 import { createTraffic } from './Traffic';
 import { trafficWriter } from '../shared/TrafficLink';
 import { rr5Libraries } from './Startup';
@@ -15,7 +18,8 @@ async function boot(owner) {
   if (!owner.alive) return;
   // Traffic has no flight plan or CDU power dependency and cannot prevent FMS initialization.
   owner.startTraffic(s);
-  const bus = new s.EventBus(),
+  if (window.rr17Sim2020) installLegacyFacilities(s);
+  const bus = rrBus(s),
     fac = new s.FacilityLoader(s.FacilityRepository.getRepository(bus));
   const calc = new s.FlightPathCalculator(
     fac,
@@ -52,7 +56,10 @@ async function boot(owner) {
   } catch (e) {
     owner.guidanceError = String(e.stack || e);
   }
-  const manager = await s.FlightPlanRouteManager.getManager();
+  const manager = window.rr17Sim2020
+    ? legacyRoutes(s, bus, true)
+    : await s.FlightPlanRouteManager.getManager();
+  if (window.rr17Sim2020) owner.closeLegacy = () => manager.destroy();
   class Loader extends w.WTLineFlightPlanRouteLoader {
     constructor(fmsInstance: typeof fms, index: number) {
       super(fmsInstance, index);
@@ -159,6 +166,7 @@ class RR17D5 extends BaseInstrument {
   pollAt: number;
   lastError: string;
   sync: any;
+  closeLegacy?: () => void;
   traffic?: ReturnType<typeof createTraffic>;
   trafficError = '';
   trafficDue = 0;
@@ -235,6 +243,7 @@ class RR17D5 extends BaseInstrument {
     this.traffic = undefined;
     if (this.d6) this.d6.close();
     if (this.sync) this.sync.destroy();
+    if (this.closeLegacy) this.closeLegacy();
     if (typeof super.disconnectedCallback === 'function') super.disconnectedCallback();
   }
 }

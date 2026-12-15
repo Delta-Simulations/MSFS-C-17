@@ -700,6 +700,10 @@
                         ? 'LVL'
                         : '';
             fma(lateral, 17, 676);
+            const request = get('L:RR17_D1_5_LNAV', 'number');
+            const notice = ['', 'LNAV WAIT', 'AP OFF', 'ON GROUND', 'CHECK LEG', 'APPR ACTIVE', 'CHECK GPS'][request];
+            if (notice)
+                t(notice, 98, 653, 20, request === 1 ? C : A);
             if (ils && !ap('TAKEOFF POWER ACTIVE'))
                 t(ap('GLIDESLOPE ACTIVE') ? 'G/S' : ap('GLIDESLOPE ARM') ? 'GS ARM' : 'APPR', 236, 28, 22, C);
             if (master)
@@ -744,6 +748,34 @@
         return task;
     }
 
+    // The v1 SDK uses literal bits in BingComponent.modeFlags and referenceHandler.
+    // v2.3.3 also reads FL_BINGMAP_3D for a flat, sea-referenced map. Supply only
+    // the two v1 bits on legacy gauge hosts that have no native flag table.
+    // MSFS 2024 Coherent exposes "Plane", "Sea", "Off" and "Horizontal".
+    // Older hosts can use numeric enums, including zero.
+    function available(value) {
+        return Number.isFinite(value) || (typeof value === 'string' && value.length > 0);
+    }
+    function prepareNativeMap() {
+        if (typeof LatLong !== 'function' ||
+            typeof EWeatherRadar === 'undefined' ||
+            typeof EBingMode === 'undefined' ||
+            typeof EBingReference === 'undefined' ||
+            !available(EBingMode.PLANE) ||
+            !available(EBingReference.SEA) ||
+            !available(EWeatherRadar.OFF))
+            throw Error('Native map API unavailable');
+        if (window.rr17Sim2020 === true && typeof BingMapsFlags === 'undefined') {
+            Object.defineProperty(window, 'BingMapsFlags', {
+                value: { FL_BINGMAP_3D: 4, FL_BINGMAP_REF_PLANE: 1 },
+                configurable: true,
+                writable: true,
+            });
+        }
+        const flags = typeof BingMapsFlags === 'undefined' ? undefined : BingMapsFlags;
+        if (!flags || !Number.isFinite(flags.FL_BINGMAP_3D))
+            throw Error('Native map flags unavailable');
+    }
     // MSFS may bind a persistent terrain or WX texture once. MapUpdated supplies its
     // handle, not a heartbeat. Ordinary bitmap sources still need fresh frames.
     function rrLiveTexture(bound, awake, uid, sourceUid, src, width, height, failed) {
@@ -762,7 +794,7 @@
     }
     // Native terrain and weather are behind both alternating Coherent canvases.
     function rrLayers(canvas, device) {
-        let root, component, weather, wxColors, gain = -1, colors, loading = false, dead = false, retry = 0, last = 0, page = -1, oldRange = 0;
+        let root, component, weather, wxColors, gain = -1, colors, reference, elevation, relative, loading = false, dead = false, retry = 0, last = 0, page = -1, oldRange = 0;
         const state = { status: 'WAIT', frameAt: 0, frames: 0 };
         let requested = 0, attempt = 0, imageReady = false, failedImage = false, started = 0;
         function dispose() {
@@ -785,6 +817,7 @@
             state.visible = false;
             imageReady = false;
             failedImage = false;
+            gain = -1;
         }
         async function create() {
             loading = true;
@@ -796,9 +829,10 @@
                 if (typeof EWeatherRadar === 'undefined' ||
                     typeof EBingMode === 'undefined' ||
                     typeof EBingReference === 'undefined' ||
-                    typeof BingMapsFlags === 'undefined') {
+                    (window.rr17Sim2020 !== true && typeof BingMapsFlags === 'undefined')) {
                     await rr17Include(window, '/JS/NetBingMap.js');
                 }
+                prepareNativeMap();
                 if (!window.rr17sdk) {
                     if (!window.Avionics)
                         await rr17Include(window, '/JS/Avionics.js');
@@ -844,15 +878,34 @@
                         mix * parseInt(bands[i + 1].slice(j, j + 2), 16)));
                     state.terrain.push(B.rgbColor(rgb[0], rgb[1], rgb[2]));
                 }
+                // Display bands only. Terrain samples and aircraft reference come from MSFS.
+                // Keep this separate from the geographic chart's sea-level palette.
+                relative = [B.hexaToRGBColor('#031828')];
+                for (let ft = -2500; ft <= 1500; ft += 100) {
+                    const color = ft < -2000
+                        ? '#010509'
+                        : ft < -1000
+                            ? '#076043'
+                            : ft < -500
+                                ? '#2bbb54'
+                                : ft < -100
+                                    ? '#e3b70c'
+                                    : ft < 1000
+                                        ? '#fff03b'
+                                        : '#ed2929';
+                    relative.push(B.hexaToRGBColor(color));
+                }
+                reference = sdk.Subject.create(EBingReference.SEA);
+                elevation = sdk.Vec2Subject.create(sdk.Vec2Math.create(0, 20000));
                 colors = sdk.ArraySubject.create(state.terrain);
                 weather = sdk.Subject.create({ mode: EWeatherRadar.OFF, arcRadians: Math.PI / 2 });
                 wxColors = sdk.ArraySubject.create(Array.from(B.DEFAULT_WEATHER_COLORS));
                 const node = F.buildComponent(B, {
                     id: 'RR17_NATIVE_' + device + '_' + attempt,
                     mode: EBingMode.PLANE,
-                    reference: sdk.Subject.create(EBingReference.SEA),
+                    reference,
                     earthColors: colors,
-                    earthColorsElevationRange: sdk.Vec2Subject.create(sdk.Vec2Math.create(0, 20000)),
+                    earthColorsElevationRange: elevation,
                     wxrMode: weather,
                     wxrColors: wxColors,
                     resolution: sdk.Vec2Subject.create(sdk.Vec2Math.create(1024, 1024)),
@@ -938,8 +991,21 @@
                         component.gameStateSub.destroy();
                     component.registerListener();
                 }
+                if (video === 'WX' && !available(EWeatherRadar.HORIZONTAL)) {
+                    hide();
+                    state.status = 'UNAVAILABLE';
+                    return;
+                }
+                const taws = video === 'TERR' && mode !== 7;
+                if (taws &&
+                    (!available(EBingReference.PLANE) ||
+                        !Number.isFinite(BingMapsFlags.FL_BINGMAP_REF_PLANE))) {
+                    hide();
+                    state.status = 'UNAVAILABLE';
+                    return;
+                }
                 const range = [5, 10, 20, 40, 80, 160, 320][read('L:RR17_' + side + (mode === 10 ? '_RADAR_RANGE' : '_RANGE'), 'enum')] || 20;
-                const radar = video === 'WX', ppi = mode === 10, chart = mode === 7, scale = chart ? 310 : ppi ? 590 : 476, half = chart ? 520 : ppi ? 590 : radar ? 476 : 630, y = chart ? 390 : ppi ? 676 : 565;
+                const radar = video === 'WX', ppi = mode === 10, chart = mode === 7, scale = chart ? 360 : ppi ? (taws ? 515 : 590) : 476, half = chart ? 405 : ppi ? 590 : radar ? 476 : 630, y = chart ? 380 : ppi ? (taws ? 610 : 676) : 565;
                 const selected = read('L:RR17_' + side + '_WX_GAIN', 'number') || 0;
                 if (radar && gain !== selected) {
                     const factor = [1, 0.55, 1.8][selected] || 1;
@@ -955,7 +1021,9 @@
                 if (changed) {
                     component.wake();
                     state.frameAt = 0;
-                    colors.set(radar ? state.terrain.map(() => 0) : state.terrain);
+                    reference.set(taws ? EBingReference.PLANE : EBingReference.SEA);
+                    elevation.set(taws ? -2500 : 0, taws ? 1500 : 20000);
+                    colors.set(radar ? state.terrain.map(() => 0) : taws ? relative : state.terrain);
                     weather.set({
                         mode: radar ? EWeatherRadar.HORIZONTAL : EWeatherRadar.OFF,
                         arcRadians: Math.PI / 2,
@@ -1044,7 +1112,95 @@
             text('NOT BUILT', 400, 389, amber, 30);
             return;
         }
-        const radar = mode === 10, terrain = layer.video === 'TERR', traffic = mode === 8, Y = radar ? 676 : 375, R = radar ? 590 : 296;
+        if (mode === 10 && layer.video === 'TERR') {
+            // A heading-up terrain display, independent of the 90 degree weather sweep.
+            const x = 400, y = 610, radius = 515, deg = Math.PI / 180;
+            const valid = Number.isFinite(hdg);
+            const norm = (v) => (v + 360) % 360;
+            g.save();
+            g.textBaseline = 'middle';
+            g.beginPath();
+            g.rect(14, 90, 772, 520);
+            g.clip();
+            g.beginPath();
+            g.arc(x, y, radius, -Math.PI, 0);
+            g.closePath();
+            g.clip();
+            if (layer.visible)
+                g.clearRect(0, 90, 800, 520);
+            const stroke = (color) => {
+                g.strokeStyle = '#010406';
+                g.lineWidth = 5;
+                g.stroke();
+                g.strokeStyle = color;
+                g.lineWidth = 2;
+                g.stroke();
+            };
+            for (let j = 1; j <= 4; j++) {
+                const rr = (j * radius) / 4;
+                g.setLineDash(j === 4 ? [] : [16, 12]);
+                g.beginPath();
+                g.arc(x, y, rr - 2, -Math.PI, 0);
+                stroke(white);
+                if (j < 4) {
+                    g.fillStyle = '#010408';
+                    g.fillRect(x - rr + 2, y - 35, 65, 30);
+                    text(String((j * r) / 4), x - rr + 34, y - 19, white, 21);
+                }
+            }
+            g.setLineDash([]);
+            g.beginPath();
+            g.moveTo(x, y);
+            g.lineTo(x, y - radius);
+            stroke('#43ee60');
+            if (valid)
+                for (let d = 0; d < 360; d += 5) {
+                    const delta = norm(d - hdg + 180) - 180;
+                    if (Math.abs(delta) > 48)
+                        continue;
+                    const u = Math.sin(delta * deg), v = -Math.cos(delta * deg);
+                    const tick = d % 10 ? 10 : 21;
+                    g.beginPath();
+                    g.moveTo(x + radius * u, y + radius * v);
+                    g.lineTo(x + (radius - tick) * u, y + (radius - tick) * v);
+                    stroke(white);
+                    if (d % 30 === 0) {
+                        const tx = x + (radius - 46) * u, ty = y + (radius - 46) * v;
+                        g.fillStyle = '#010408';
+                        g.fillRect(tx - 22, ty - 15, 44, 30);
+                        text(('0' + (d / 10 || 36)).slice(-2), tx, ty, white, 25);
+                    }
+                }
+            if (!layer.visible) {
+                const st = layer.status;
+                text('TERR ' + (['LOADING', 'BINDING', 'WAIT'].includes(st) ? 'WAIT' : st || 'WAIT'), x, 402, amber);
+            }
+            g.restore();
+            g.save();
+            g.textBaseline = 'middle';
+            g.beginPath();
+            g.moveTo(x, y - 24);
+            g.lineTo(x, y + 24);
+            g.moveTo(x - 24, y);
+            g.lineTo(x + 24, y);
+            g.moveTo(x - 10, y + 16);
+            g.lineTo(x + 10, y + 16);
+            stroke(white);
+            g.strokeStyle = white;
+            g.lineWidth = 2;
+            g.strokeRect(347, 18, 106, 48);
+            text(valid ? ('00' + (Math.round(hdg) % 360 || 360)).slice(-3) : '---', x, 44, '#66ff83', 36);
+            text('M', 476, 44, white, 22);
+            text('TAWS', 552, 44, blue, 25);
+            text(r + ' NM', 99, 44, white, 25);
+            const gs = read('GROUND VELOCITY', 'knots');
+            if (Number.isFinite(gs))
+                text('GS ' + Math.round(gs), 92, 703, '#60f082');
+            text('TERR REL', 689, 703, blue);
+            g.restore();
+            return;
+        }
+        const radar = mode === 10, traffic = mode === 8, Y = radar ? 676 : 375, R = radar ? 590 : 296;
         g.save();
         g.translate(400, Y);
         g.strokeStyle = '#97aec4';
@@ -1079,15 +1235,15 @@
                 g.rotate(Math.PI / 18);
             }
         if (radar && !layer.visible)
-            text((terrain ? 'TERR ' : 'WX ') +
+            text('WX ' +
                 (layer.status === 'STALE'
                     ? 'STALE'
                     : layer.status === 'WAIT' || layer.status === 'BINDING' || layer.status === 'LOADING'
                         ? 'WAIT'
                         : 'UNAVAILABLE'), 0, -180, amber);
         g.restore();
-        text(traffic ? 'TFC' : terrain ? 'TERR MSL' : 'WXR', 88, 45, blue);
-        if (radar && !terrain)
+        text(traffic ? 'TFC' : 'WXR', 88, 45, blue);
+        if (radar)
             text('WX ON', 216, 45, layer.visible ? '#7df3af' : amber, 23);
         text(Number.isFinite(hdg) ? ('00' + (Math.round(hdg) % 360 || 360)).slice(-3) + ' M' : '---', 400, 45);
         text(r + ' NM', 695, 45);
@@ -1095,9 +1251,173 @@
         if (Number.isFinite(gs))
             text('GS ' + Math.round(gs), 100, 730);
         if (radar)
-            text(terrain
-                ? '90 DEG MSL'
-                : '90 DEG ' + (['NORM', 'HIGH', 'LOW'][read('L:RR17_' + side + '_WX_GAIN', 'number')] || 'NORM'), 620, 730, blue, 21);
+            text('90 DEG ' + (['NORM', 'HIGH', 'LOW'][read('L:RR17_' + side + '_WX_GAIN', 'number')] || 'NORM'), 620, 730, blue, 21);
+    }
+
+    // Earlier MSFS 2020 hosts only provide the SDK's FlowEvent transport.
+    function rrBus(sdk, host) {
+        host = host || (typeof window !== 'undefined' ? window : undefined);
+        return new sdk.EventBus((host === null || host === void 0 ? void 0 : host.rr17Sim2020) === true && typeof host.RegisterGenericDataListener !== 'function');
+    }
+
+    function convertFacility(sdk, raw, icaoStruct) {
+        const { ICAO, FlightPlan, AirportFacilityDataFlags: flags } = sdk;
+        const value = (s) => (typeof s === 'string' ? ICAO.stringV1ToValue(s) : ICAO.emptyValue());
+        const record = (f) => f && Object.assign(Object.assign({}, f), { icaoStruct: f.icaoStruct || value(f.icao) });
+        // createLeg reconciles fix, origin and arc-center string/struct pairs and
+        // supplies the bundled SDK defaults for fields missing from v1.
+        const legs = (items) => items.map((l) => FlightPlan.createLeg(l));
+        function procedure(p) {
+            const copy = Object.assign({}, p);
+            for (const key of ['commonLegs', 'finalLegs', 'missedLegs']) {
+                if (Array.isArray(p[key]))
+                    copy[key] = legs(p[key]);
+            }
+            for (const key of ['runwayTransitions', 'enRouteTransitions', 'transitions']) {
+                if (Array.isArray(p[key]))
+                    copy[key] = p[key].map((t) => (Object.assign(Object.assign({}, t), { legs: legs(t.legs || []) })));
+            }
+            return copy;
+        }
+        const facility = Object.assign(Object.assign({}, raw), { icaoStruct });
+        if (Array.isArray(raw.routes)) {
+            facility.routes = raw.routes.map((r) => (Object.assign(Object.assign({}, r), { prevIcaoStruct: r.prevIcaoStruct || value(r.prevIcao), nextIcaoStruct: r.nextIcaoStruct || value(r.nextIcao) })));
+            if (raw.nearestVorICAO)
+                facility.nearestVorIcaoStruct = value(raw.nearestVorICAO);
+        }
+        if (icaoStruct.type === sdk.IcaoType.Airport && !Array.isArray(raw.routes)) {
+            let loaded = flags.Minimal;
+            for (const [key, flag] of [
+                ['departures', flags.Departures],
+                ['arrivals', flags.Arrivals],
+                ['approaches', flags.Approaches],
+            ]) {
+                if (Array.isArray(raw[key])) {
+                    facility[key] = raw[key].map(procedure);
+                    loaded |= flag;
+                }
+            }
+            if (Array.isArray(raw.frequencies)) {
+                facility.frequencies = raw.frequencies.map(record);
+                loaded |= flags.Frequencies;
+            }
+            if (Array.isArray(raw.runways)) {
+                facility.runways = raw.runways.map((r) => (Object.assign(Object.assign({}, r), { primaryILSFrequency: record(r.primaryILSFrequency), secondaryILSFrequency: record(r.secondaryILSFrequency) })));
+                loaded |= flags.Runways;
+            }
+            if (Array.isArray(raw.gates))
+                loaded |= flags.Gates;
+            if (Array.isArray(raw.holdingPatterns))
+                loaded |= flags.HoldingPatterns;
+            facility.loadedDataFlags = loaded;
+        }
+        return facility;
+    }
+    function installLegacyFacilities(sdk, call = (name, icao) => Coherent.call(name, icao)) {
+        const { FacilityLoader: Loader, FacilityType: types, FacilitySearchType: search, ICAO } = sdk;
+        if (Loader.rr17Legacy)
+            return;
+        if (Loader.listenerInitPromise)
+            throw Error('LEGACY FACILITY INIT ORDER');
+        const api = Loader.prototype;
+        const commands = {
+            [types.Airport]: 'LOAD_AIRPORT',
+            [types.Intersection]: 'LOAD_INTERSECTION',
+            [types.VOR]: 'LOAD_VOR',
+            [types.NDB]: 'LOAD_NDB',
+        };
+        const asValue = (id) => (typeof id === 'string' ? ICAO.stringV1ToValue(id) : id);
+        const pending = new Map();
+        Loader.onFacilityReceived = (raw) => {
+            if (!raw)
+                return;
+            const id = raw.icaoStruct || asValue(raw.icao);
+            if (!id || !ICAO.isValueFacility(id))
+                return;
+            const type = raw.__Type === 'JS_FacilityIntersection' || Array.isArray(raw.routes)
+                ? types.Intersection
+                : ICAO.getFacilityTypeFromValue(id);
+            const request = pending.get(type + ':' + ICAO.getUid(id));
+            if (!request)
+                return;
+            try {
+                request.finish(convertFacility(sdk, raw, id));
+            }
+            catch (_) {
+                request.finish(null);
+            }
+        };
+        api.getFacilityFromCoherent = async function (type, input) {
+            const id = asValue(input);
+            if (!commands[type] || !id || !ICAO.isValueFacility(id))
+                return null;
+            const alternate = type !== ICAO.getFacilityTypeFromValue(id);
+            if (alternate && type !== types.Intersection)
+                return null;
+            await this.awaitInitialization();
+            const uid = ICAO.getUid(id), key = type + ':' + uid;
+            const cache = this.facCache;
+            const hit = alternate ? cache.getIntersectionFacility(uid) : cache.getFacility(uid);
+            if (hit !== undefined)
+                return hit;
+            let request = pending.get(key);
+            if (!request) {
+                const wire = ICAO.valueToStringV1(id);
+                let finish;
+                const promise = new Promise((resolve) => {
+                    finish = resolve;
+                });
+                const job = {
+                    promise,
+                    finish(data) {
+                        if (pending.get(key) !== job)
+                            return;
+                        pending.delete(key);
+                        clearTimeout(timer);
+                        finish(data);
+                    },
+                };
+                pending.set(key, job);
+                const timer = setTimeout(() => job.finish(null), 4000);
+                request = job;
+                try {
+                    Promise.resolve(call(commands[type], wire)).then((valid) => {
+                        if (!valid)
+                            job.finish(null);
+                    }, () => job.finish(null));
+                }
+                catch (_) {
+                    job.finish(null);
+                }
+            }
+            const found = await request.promise;
+            if (found) {
+                if (alternate)
+                    cache.addIntersectionFacility(found);
+                else
+                    cache.addFacility(found);
+            }
+            return found;
+        };
+        api.searchByIdentWithIcaoStructs = async function (type, ident, limit) {
+            return (await this.searchByIdent(type, ident, limit)).map(asValue);
+        };
+        const start = api.startNearestSearchSessionWithIcaoStructs;
+        api.startNearestSearchSessionWithIcaoStructs = async function (type) {
+            if (type === search.User || type === search.Visual)
+                return start.call(this, type);
+            const session = await this.startNearestSearchSession(type);
+            if (type === search.Boundary)
+                return session;
+            const nearest = session.searchNearest.bind(session);
+            session.searchNearest = async (...args) => {
+                const results = await nearest(...args);
+                return Object.assign(Object.assign({}, results), { added: results.added.map(asValue), removed: results.removed.map(asValue) });
+            };
+            session.icaoDataType = sdk.NearestIcaoSearchSessionDataType.Struct;
+            return session;
+        };
+        Loader.rr17Legacy = true;
     }
 
     function rrMod(read, route) {
@@ -1168,6 +1488,7 @@
         return result;
     }
     function rrNav(g, mode, read, side, route, near, nativeMap) {
+        var _a;
         const fmsNext = rrNext(read);
         const white = '#f3f6ff', grey = '#929eab', green = '#51ff76', cyan = '#26e9ff', mag = '#ff51fa', warn = '#ffd654';
         const R = Math.PI / 180, map = mode === 2;
@@ -1240,66 +1561,127 @@
             g.restore();
         }
         if (mode === 7) {
-            tx('ROUTE CHART', 25, 40, white, 25, 'left');
-            tx('N UP', 400, 40, cyan, 24);
-            tx(range + ' NM', 765, 40, white, 24, 'right');
-            if (!Number.isFinite(pos.lat) || !Number.isFinite(pos.lon)) {
-                tx('POS', 400, 350, warn, 30);
-                return;
-            }
+            // This is a north-up map. Match the native image's center and radius.
+            const cx = 400, cy = 380, scale = 360 / range, ink = '#05090f', show = flag('FPL');
             const xy = (p) => {
                 const a = rrProject(pos, p, 0);
-                return [400 + (a[0] * 310) / range, 390 + (a[1] * 310) / range];
+                return [cx + a[0] * scale, cy + a[1] * scale];
             };
-            const step = range / 120, dx = step / Math.max(0.08, Math.cos(pos.lat * R));
             g.save();
             g.beginPath();
-            g.rect(14, 78, 772, 630);
+            g.rect(0, 0, 800, 760);
             g.clip();
-            if (!nativeMap)
+            g.lineJoin = 'round';
+            g.lineCap = 'round';
+            g.textBaseline = 'middle';
+            g.setLineDash([]);
+            function label(s, a, b, color, size, align = 'center') {
+                g.font = 'bold ' + size + 'px Consolas, "Lucida Console", monospace';
+                g.textAlign = align;
+                g.strokeStyle = ink;
+                g.lineWidth = 4;
+                g.strokeText(s, a, b);
+                g.fillStyle = color;
+                g.fillText(s, a, b);
+            }
+            const valid = Number.isFinite(pos.lat) && Number.isFinite(pos.lon);
+            if (valid && !nativeMap) {
+                const step = range / 120, dx = step / Math.max(0.08, Math.cos(pos.lat * R));
                 for (let j = -3; j <= 3; j++)
                     for (let k = -3; k <= 3; k++) {
                         const lat = Math.round(pos.lat / step) * step + j * step, lon = Math.round(pos.lon / dx) * dx + k * dx;
                         if (Math.abs(lat) > 90)
                             continue;
-                        const a = xy({ lat, lon }), u = a[0], v = a[1];
+                        const [u, v] = xy({ lat, lon });
                         line(grey, 1.4, [u - 8, v, u + 8, v]);
                         line(grey, 1.4, [u, v - 8, u, v + 8]);
                         if (k === -1)
-                            tx((lat < 0 ? 'S' : 'N') + Math.abs(lat).toFixed(2), u, v - 17, grey, 17);
+                            label((lat < 0 ? 'S' : 'N') + Math.abs(lat).toFixed(2), u, v - 20, grey, 21);
                         if (j === 1 && k !== -1)
-                            tx((lon < 0 ? 'W' : 'E') + Math.abs(lon).toFixed(2), u, v - 17, grey, 17);
+                            label((lon < 0 ? 'W' : 'E') + Math.abs(lon).toFixed(2), u, v - 20, grey, 21);
                     }
-            if (flag('FPL')) {
-                g.setLineDash(route.state === 2 ? [] : [13, 5, 3, 5]);
-                let prev;
+            }
+            if (valid && show) {
+                // Break at discontinuities. Stroke the same path twice to preserve contrast on terrain.
+                const trace = (points, dash) => {
+                    g.setLineDash(dash);
+                    g.beginPath();
+                    let prev = null;
+                    for (const p of points) {
+                        if (!p) {
+                            prev = null;
+                            continue;
+                        }
+                        const a = xy(p);
+                        if (!a.every(Number.isFinite)) {
+                            prev = null;
+                            continue;
+                        }
+                        if (!prev || Math.hypot(a[0] - prev[0], a[1] - prev[1]) > 35 * scale)
+                            g.moveTo(a[0], a[1]);
+                        else
+                            g.lineTo(a[0], a[1]);
+                        prev = a;
+                    }
+                    g.strokeStyle = ink;
+                    g.lineWidth = 6;
+                    g.stroke();
+                    g.strokeStyle = mag;
+                    g.lineWidth = 3.5;
+                    g.stroke();
+                    g.setLineDash([]);
+                };
+                if (!route.samples)
+                    route.samples = rrSamples(route.points);
+                trace(route.samples, route.state === 2 ? [] : [13, 5, 3, 5]);
+                const modified = rrMod(read, route);
+                if (modified)
+                    trace(modified, [18, 6, 3, 6]);
+                // Place edge labels inward and move crowded identifiers clear of the aircraft.
+                const taken = [[cx - 25, cy - 36, cx + 25, cy + 27]];
                 for (const p of route.points) {
-                    const a = xy(p);
-                    if (prev && !p.gap && prev.concat(a).every(Number.isFinite))
-                        line(mag, 3, prev.concat(a));
-                    prev = a;
-                    if (!p.hidden && a[0] > 5 && a[0] < 792 && a[1] > 65 && a[1] < 715) {
-                        arc(a[0], a[1], 6, mag, 2);
-                        tx(p.id, a[0] + 10, a[1] - 12, white, 17, 'left');
-                    }
+                    if (p.hidden)
+                        continue;
+                    const [u, v] = xy(p);
+                    if (!(u >= 0 && u <= 800 && v >= 0 && v <= 760))
+                        continue;
+                    arc(u, v, 6, ink, 6);
+                    arc(u, v, 6, mag, 3);
+                    const w = 15 * p.id.length + 6, left = Math.max(12, Math.min(788 - w, u + (u + 14 + w > 788 ? -14 - w : 14))), edge = (z) => Math.max(68, Math.min(686, z));
+                    const options = [-17, 17, -46, 46].map((dy) => edge(v + dy));
+                    const yLabel = (_a = options.find((z) => taken.every(([l, t, r, b]) => left + w < l || left > r || z + 14 < t || z - 14 > b))) !== null && _a !== void 0 ? _a : options[0];
+                    taken.push([left, yLabel - 14, left + w, yLabel + 14]);
+                    label(p.id, left, yLabel, white, 24, 'left');
                 }
-                g.setLineDash([]);
+                if (modified)
+                    label('MOD', 775, 728, mag, 25, 'right');
             }
-            if (flag('FPL'))
-                drawMod(xy);
-            g.translate(400, 390);
-            if (Number.isFinite(trueH)) {
-                g.rotate(trueH * R);
-                line(white, 3, [0, -17, -10, 11, 0, 6, 10, 11, 0, -17]);
+            if (valid) {
+                g.save();
+                g.translate(cx, cy);
+                if (Number.isFinite(trueH)) {
+                    g.rotate(trueH * R);
+                    const ship = [0, -21, -13, 14, 0, 8, 13, 14, 0, -21];
+                    line(ink, 7, ship);
+                    line(white, 3.5, ship);
+                }
+                else {
+                    arc(0, 0, 6, ink, 7);
+                    arc(0, 0, 6, white, 3);
+                    label('HDG', 0, -25, warn, 23);
+                }
+                g.restore();
             }
-            else {
-                arc(0, 0, 6, white, 3);
-                tx('HDG', 0, -22, warn, 19);
-            }
+            else
+                label('POS', cx, cy, warn, 30);
+            label('ROUTE CHART', 25, 33, white, 27, 'left');
+            label('N UP', cx, 33, cyan, 26);
+            label(range + ' NM', 775, 33, white, 27, 'right');
+            if (valid)
+                label(!show
+                    ? 'FPL OFF'
+                    : route.status || (!route.points.length ? 'NO CDU PLAN' : route.state === 2 ? 'ACTIVE' : 'PREVIEW'), cx, 728, show && route.state === 2 ? mag : warn, 25);
             g.restore();
-            tx(!flag('FPL')
-                ? 'FPL OFF'
-                : route.status || (!route.points.length ? 'NO CDU PLAN' : route.state === 2 ? 'ACTIVE' : 'PREVIEW'), 400, 735, route.state === 2 ? mag : warn, 22);
             return;
         }
         const source = map ? null : rrNavDisplay(read, side, fmsNext);
@@ -1611,7 +1993,9 @@
             }
             const sdk = window.rr17sdk;
             if (!loader) {
-                bus = new sdk.EventBus();
+                if (window.rr17Sim2020)
+                    installLegacyFacilities(sdk);
+                bus = rrBus(sdk);
                 loader = new sdk.FacilityLoader(sdk.FacilityRepository.getRepository(bus));
             }
             await loader.awaitInitialization();
@@ -2454,7 +2838,7 @@
                     g.globalAlpha = [1, 0.8, 0.58, 0.36][dim] || 1;
                     this.layers.update(mode, read, side, now);
                     if (this.layers.visible) {
-                        const top = mode === 7 ? 78 : 90, ht = mode === 7 ? 630 : 541;
+                        const chart = mode === 7, left = chart ? 0 : 15, top = chart ? 0 : 87, width = chart ? 800 : 770, ht = chart ? 760 : 544;
                         next.style.background = 'transparent';
                         if (mode !== 10) {
                             g.save();
@@ -2464,9 +2848,14 @@
                                 g.arc(400, 565, 476, (-3 * Math.PI) / 4, -Math.PI / 4);
                                 g.clip();
                             }
-                            g.clearRect(15, top, 770, ht);
+                            if (mode === 2 && this.layers.video === 'TERR') {
+                                g.beginPath();
+                                g.arc(400, 565, 476, -Math.PI, 0);
+                                g.clip();
+                            }
+                            g.clearRect(left, top, width, ht);
                             g.fillStyle = 'rgba(0,4,12,0.10)';
-                            g.fillRect(15, top, 770, ht);
+                            g.fillRect(left, top, width, ht);
                             g.restore();
                         }
                     }
@@ -2484,23 +2873,32 @@
                         if (mode === 2 || mode === 7) {
                             const st = this.layers.status, video = this.layers.video || 'OFF';
                             g.fillStyle = this.layers.visible ? '#9be1bd' : '#ffd056';
-                            g.font = 'bold 18px monospace';
+                            g.font = mode === 7 ? '24px Consolas, monospace' : 'bold 20px Consolas, monospace';
+                            g.textBaseline = 'middle';
                             g.textAlign = 'left';
-                            g.fillText(this.layers.visible
+                            const label = this.layers.visible
                                 ? video === 'WX'
                                     ? 'WX ON   90 DEG'
-                                    : 'TERR MSL'
+                                    : mode === 7
+                                        ? 'TERR MSL'
+                                        : 'TAWS'
                                 : video === 'OFF'
                                     ? 'RDR OFF'
                                     : (video === 'WX' ? 'WX ON' : video) +
                                         ' ' +
-                                        (st === 'LOADING' || st === 'BINDING' ? 'WAIT' : st || 'WAIT'), 25, mode === 7 ? 735 : 620);
+                                        (st === 'LOADING' || st === 'BINDING' ? 'WAIT' : st || 'WAIT');
+                            if (mode === 7) {
+                                g.lineWidth = 4;
+                                g.strokeStyle = '#010308';
+                                g.strokeText(label, 25, 728);
+                            }
+                            g.fillText(label, 25, mode === 7 ? 728 : 620);
                         }
                     }
                     else if (mode >= 3 && mode <= 6) {
                         if (this.mode !== mode)
                             this.timers = {};
-                        this.timers.seconds = read('ABSOLUTE TIME', 'seconds');
+                        this.timers.seconds = read('E:ABSOLUTE TIME', 'seconds');
                         rrSystems(g, mode, read, this.timers);
                     }
                     else

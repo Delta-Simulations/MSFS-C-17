@@ -64,10 +64,27 @@ await press('L1','L1','L1','L1');assert.equal(draft.plan.sid.tr,'PADUS');assert.
 await press('R1','L1','L1','L1');assert.equal(draft.plan.star.tr,'SURFR');assert.equal(draft.plan.star.rw,'18');
 await press('L6','R6');assert.equal(draft.page,'REVIEW',draft.msg);
 assert(rr5Match(route,draft.readyRoute));
-await press('EXEC');assert.equal(draft.msg,'CHECK ALL PAGES');
-await press('R6');assert.equal(draft.model().title,'REVIEW PROCEDURES');
+assert.equal(draft.pageNo,0);assert.equal(draft.pages(),2);
 await press('EXEC');assert.equal(draft.msg,'AVIONICS MATCH');
-console.log('PASS manual SID, STAR, runways, transitions, EXEC');
+assert.equal(h.planner.getFlightPlan(0).procedureDetails.departureIndex,0);
+assert.equal(h.planner.getFlightPlan(0).procedureDetails.arrivalIndex,0);
+console.log('PASS manual SID, STAR, runways, transitions, first-page EXEC');
+for(const page of ['FPL','LEGS','DRAFTAD']){
+ draft.goto(page);
+ const priorSerial=h.lastSerial;
+ await press('EXEC');
+ assert.equal(draft.msg,'AVIONICS MATCH',page+' '+draft.msg);
+ assert(h.lastSerial>priorSerial);
+ assert.deepEqual(Array.from(h.path,p=>p.name).filter(x=>['CSALT','QUIZR','WONMR'].includes(x)),['CSALT','QUIZR','WONMR']);
+}
+const priorSerial=h.lastSerial;
+draft.goto('LEGS');
+draft.plan.legs.push({id:'SUA'});
+await press('EXEC');
+assert.equal(draft.msg,'SUA FAR CHECK ID');
+assert.equal(h.lastSerial,priorSerial,'invalid last leg cannot submit a partial plan');
+draft.plan.legs.pop();
+console.log('OFFLINE ONLY - complete FPL, LEGS and DEP/ARR execution, no partial submission');
 const app={name:'ILS 18',runway:'18',runwayNumber:18,runwayDesignator:0,approachType:4,approachSuffix:'',rnavTypeFlags:0,transitions:[{name:'WONMR',legs:[leg('WONMR',s.LegType.IF)]}],finalLegs:[leg('WONMR',s.LegType.IF),leg('HAANZ')],missedLegs:[]};
 b.approaches=[app];draft.goto('FPL');await press('AD','R2','L1','L1');
 assert.equal(draft.plan.app.tr,'WONMR');await press('L6','R6');

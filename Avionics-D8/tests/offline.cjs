@@ -3,14 +3,16 @@ process.chdir(__dirname);
 const read=p=>fs.readFileSync(p,'utf8'),root='../overlay',dir=root+'/html_ui/Pages/VCockpit/Instruments/C17/RR_CENTER_01/';
 const keys=[],values={'PLANE LATITUDE':25.81,'PLANE LONGITUDE':-80.29,'VELOCITY WORLD Z':180,'AIRSPEED TRUE':180};const vars={'VELOCITY WORLD Z':180,'VELOCITY WORLD X':0},sim={GetSimVarValue:k=>vars[k]||0,SetSimVarValue:async(k,u,v)=>{vars[k]=v},GetRegisteredId:k=>keys.includes(k)?keys.indexOf(k):keys.push(k)-1,GetSimVarValueFastReg:k=>values[keys[k]]||0};
 let Gauge;
-const env={Utils:{Clamp:(a,b,c)=>Math.min(c,Math.max(a,b))},console,SimVar:sim,setTimeout,clearTimeout,setInterval,clearInterval,performance,requestAnimationFrame:()=>0,cancelAnimationFrame(){},addEventListener(){},document:{addEventListener(){}},simvar:{getValueReg:k=>values[keys[k]]||0},Coherent:{on(){},call:async(k,i,v)=>{if(k.startsWith('setValueReg'))vars[keys[i]]=v;return 0}},RegisterGenericDataListener:()=>({onDataReceived(){},send(){}}),RegisterViewListener:()=>({on(){},triggerToAllSubscribers(){}}),Avionics:{Utils:{DEG2RAD:Math.PI/180,RAD2DEG:180/Math.PI}},ApproachType:{APPROACH_TYPE_UNKNOWN:0,APPROACH_TYPE_ILS:4,APPROACH_TYPE_RNAV:10},RunwayDesignator:{RUNWAY_DESIGNATOR_NONE:0},BaseInstrument:class{connectedCallback(){}Update(){}},registerInstrument:(t,g)=>Gauge=g};
+const env={Utils:{Clamp:(a,b,c)=>Math.min(c,Math.max(a,b))},console,SimVar:sim,setTimeout,clearTimeout,setInterval,clearInterval,performance,requestAnimationFrame:()=>0,cancelAnimationFrame(){},addEventListener(){},document:{addEventListener(){}},simvar:{getValueReg:k=>values[keys[k]]||0},Coherent:{on(){},call:async(k,i,v)=>{if(k.startsWith('setValueReg'))vars[keys[i]]=v;return 0}},RegisterGenericDataListener:()=>({onDataReceived(){},send(){}}),RegisterViewListener:()=>({on(){},triggerToAllSubscribers(){}}),Avionics:{Utils:{DEG2RAD:Math.PI/180,RAD2DEG:180/Math.PI}},ApproachType:{APPROACH_TYPE_UNKNOWN:0,APPROACH_TYPE_ILS:4,APPROACH_TYPE_RNAV:10},RunwayDesignator:{RUNWAY_DESIGNATOR_NONE:0,RUNWAY_DESIGNATOR_LEFT:1,RUNWAY_DESIGNATOR_RIGHT:2,RUNWAY_DESIGNATOR_CENTER:3,RUNWAY_DESIGNATOR_WATER:4,RUNWAY_DESIGNATOR_A:5,RUNWAY_DESIGNATOR_B:6},BaseInstrument:class{connectedCallback(){}Update(){}},registerInstrument:(t,g)=>Gauge=g};
 // A runtime stub cannot mask a missing import in the actual hidden gauge.
 const template=read(dir+'../RR17_D5/template.html');
 const planeTag='<script type="text/html" import-script="/JS/SimPlane.js" import-async="false"></script>';
 assert(template.includes(planeTag)&&template.indexOf(planeTag)<template.indexOf('RR17_D5/core.js'),'Load SimPlane synchronously before core');
 env.Simplane={getIsGrounded:()=>true,getAltitude:()=>0};
 env.window=env;
-const ctx=vm.createContext(env),run=f=>vm.runInContext(read(f),ctx,{filename:f});
+const legacy=process.env.RR17_TEST_2020==='1';
+const {profileBytes}=require('../source/profile.cjs');
+const ctx=vm.createContext(env),run=f=>vm.runInContext(profileBytes(legacy?'2020':'2024',require('node:path').relative(root,f),fs.readFileSync(f)).toString('utf8'),ctx,{filename:f});
 run(dir+'C2SDK.js');const s=env.msfssdk=env.rr17sdk;
 const stage='../overlay/html_ui/Pages/VCockpit/Instruments/C17/';
 env.document.head={appendChild(tag){setImmediate(()=>{try{run('../overlay/html_ui'+tag.src);tag.onload()}catch(e){console.error(e);tag.onerror()}})}};
@@ -18,9 +20,10 @@ env.document.createElement=()=>({});
 run(stage+'RR17_D5/core.js');const {rr5Match}=require('./load-ts.cjs')('shared/RouteComparison');
 const sync=s.Subject.create(null),requests=new s.SubEvent(),answers=[];
 const manager={syncedAvionicsRoute:sync,avionicsRouteRequested:requests,replyToAvionicsRouteRequest:async(i,r)=>answers.push([i,r])};
-s.FlightPlanRouteManager.getManager=async()=>manager;
+if(!legacy)s.FlightPlanRouteManager.getManager=async()=>manager;
 const data={};
-s.FacilityLoader=class{async awaitInitialization(){}async getFacility(t,q){let id=typeof q==='string'?s.ICAO.getIdent(q):q.ident;if(!data[id])throw Error('no facility '+id);return data[id]}async getFacilities(q){return q.map(x=>data[x.ident]||null)}async tryGetFacility(t,q){return this.getFacility(t,q)}};
+const checkLegacy=legacy&&require("./legacy-transport.cjs")(env,s,data,answers);
+if(!legacy)s.FacilityLoader=class{async awaitInitialization(){}async getFacility(t,q){let id=typeof q==='string'?s.ICAO.getIdent(q):q.ident;if(!data[id])throw Error('no facility '+id);return data[id]}async getFacilities(q){return q.map(x=>data[x.ident]||null)}async tryGetFacility(t,q){return this.getFacility(t,q)}};
 async function test(){
  const h=new Gauge();h.connectedCallback();await h.ready;assert.equal(h.status,'READY');
  const route=s.FlightPlanRouteUtils.emptyRoute();
@@ -44,8 +47,9 @@ async function test(){
  for(let i=0;i<180&&!answers.length;i++)await new Promise(ok=>setTimeout(ok,50));
  console.log([...h.fms.getPrimaryFlightPlan().legs()].map(l=>[l.name,s.LegType[l.leg.type],l.calculated&&l.calculated.flightPath.length].join(':')).join(' '));console.log(h.status,h.path&&h.path.map(x=>x.name),answers.length);
  if(h.status!=='ACTIVE')console.log(h.readback&&[h.readback.departureRunway,h.readback.destinationRunway,h.readback.enroute.map(e=>e.fixIcao.ident)]);
- assert.equal(h.status,'ACTIVE');assert.equal(answers[0][0],17);assert(rr5Match(route,answers[0][1]));
+ assert.equal(h.status,'ACTIVE');if(legacy)assert(Number.isInteger(answers[0][0]));else assert.equal(answers[0][0],17);assert(rr5Match(route,answers[0][1]));
  assert(!Object.keys(vars).some(k=>k.startsWith('K:')));
+ if(legacy){checkLegacy();return;}
  if(process.env.D6){
   if(!h.d6)throw Error(h.guidanceError);
   const p=h.planner.getFlightPlan(0),idx=Array.from(p.legs()).findIndex(l=>l.name==='QUIZR');
@@ -74,13 +78,25 @@ async function test(){
   };
   const readSim=sim.GetSimVarValue;
   if(process.env.BLANK)sim.GetSimVarValue=k=>k==='GPS WP NEXT ID'?(process.env.BLANK==='bad'?'OTHER':''):readSim(k);
+  const tap=()=>{vars['L:RR17_LNAV_WANT']=1;vars['L:RR17_LNAV_PRESS']=(vars['L:RR17_LNAV_PRESS']||0)+1;vars['L:RR17_LNAV_TIME']=vars['E:SIMULATION TIME']=10;return h.d6.poll()};
+  vars['AUTOPILOT GLIDESLOPE ARM']=1;await tap();assert.equal(vars['L:RR17_D1_5_LNAV'],5);vars['AUTOPILOT GLIDESLOPE ARM']=0;
+  vars['AUTOPILOT MASTER']=0;await tap();assert.equal(vars['L:RR17_D1_5_LNAV'],2);vars['AUTOPILOT MASTER']=1;
+  vars['L:RR17_LNAV_WANT']=1;vars['L:RR17_LNAV_PRESS']++;vars['E:SIMULATION TIME']=20;await h.d6.poll();
+  assert(!Object.keys(vars).some(k=>k.startsWith('K:')));
   const stepper=setInterval(()=>h.d6.step(Date.now()),35);
   try{
    if(process.env.BLANK==='bad'){
     await assert.rejects(h.d6.action(14),/CHECK GPS WP/);
-    assert(!vars['K:AP_NAV1_HOLD_ON']);console.log('PASS no NAV on conflicting ID');return
+    assert(!vars['AUTOPILOT NAV1 LOCK']);await tap();assert.equal(vars['L:RR17_D1_5_LNAV'],6);assert(!vars['AUTOPILOT NAV1 LOCK']);console.log('PASS no NAV on conflicting ID');return
    }
-   await h.d6.action(14)
+   if(process.env.BLANK) await h.d6.action(14);
+   else {
+    const pending=tap();vars['L:RR17_LNAV_WANT']=0;vars['L:RR17_LNAV_PRESS']++;await pending;
+    await h.d6.poll();assert(!vars['AUTOPILOT NAV1 LOCK']);assert(!vars['GPS OVERRIDDEN']);
+    await tap();assert.equal(vars['L:RR17_D1_5_LNAV'],0,h.lastError);
+    assert.equal(vars['L:RR17_LNAV_WANT'],0);
+    console.log('OFFLINE ONLY - LNAV panel click, stale, approach, cancellation and AP guards');
+   }
   }finally{clearInterval(stepper)}
   assert(vars['AUTOPILOT NAV1 LOCK']&&vars['GPS DRIVES NAV1']);console.log('PASS FOLLOW GPS and NAV readback');
   h.d6.step(Date.now());assert(vars['GPS OVERRIDDEN']);assert.equal(vars['GPS WP NEXT ID'],'CSALT');console.log('FIRST',vars['GPS WP NEXT ID'],vars['GPS IS ACTIVE WAY POINT'],vars['GPS WP DESIRED TRACK']);
@@ -92,11 +108,12 @@ async function test(){
   h.d6.step(Date.now());await h.d6.action(12);assert.equal(vars['K:AP_PANEL_VS_ON'],1);
   vars['AUTOPILOT VERTICAL HOLD']=1;h.d6.step(Date.now());assert(vars['K:AP_VS_VAR_SET_ENGLISH']<0);
   console.log('GPS NAV to AUTO VS',vars['K:AP_VS_VAR_SET_ENGLISH']);await h.d6.action(13);assert(!h.d6.vertical.active());
-  vars['AUTOPILOT NAV1 LOCK']=0;await h.d6.action(7);assert(!vars['GPS OVERRIDDEN']);
+  vars['AUTOPILOT NAV1 LOCK']=0;await h.d6.poll();assert(!vars['AUTOPILOT NAV1 LOCK']);await h.d6.action(7);assert(!vars['GPS OVERRIDDEN']);
   return
  }
  
  await (async()=>eval('(async()=>{'+read('replacement.js')+'})()'))();
  await require('./airways.cjs')({s,h,Gauge,data,env,facility,fix,a,b});
+ await require('./khst.cjs')({s,h,Gauge,data,env,facility,fix,airport,leg,a,b});
 }
 test().then(()=>process.exit(0),e=>{console.error(e);process.exit(1)})

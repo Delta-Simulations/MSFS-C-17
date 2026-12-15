@@ -60,7 +60,8 @@ const s = {
   'VELOCITY WORLD X': 0,
   'VELOCITY WORLD Z': 250,
   'PLANE HEADING DEGREES TRUE': 0,
-  'ABSOLUTE TIME': 63890000000,
+  'ABSOLUTE TIME': 0, // Unqualified clock stayed at zero in the running 2024 gauge.
+  'E:ABSOLUTE TIME': 63890000000,
   'SIM ON GROUND': 0,
 };
 const read = (name, unit) => {
@@ -69,7 +70,7 @@ const read = (name, unit) => {
 };
 function sample(dt, otherFt) {
   wallTime += dt * 1000;
-  s['ABSOLUTE TIME'] += dt;
+  s['E:ABSOLUTE TIME'] += dt;
   const ownNm = (250 * (wallTime - epoch)) / 3600000;
   s['PLANE LATITUDE'] = 26 + ownNm * degPerNm;
   reports = [

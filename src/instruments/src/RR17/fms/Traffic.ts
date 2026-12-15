@@ -1,3 +1,4 @@
+import { rrBus } from '../shared/SimulatorBus';
 import { rrGroundMotion } from './Motion';
 import { emptyTraffic, TrafficFrame, MAX_TARGETS } from '../shared/TrafficLink';
 
@@ -26,7 +27,7 @@ export function createTraffic(sdk, read: Read) {
       this.sensitivity.updateLevel(own.pressureAltitude.get(), own.radarAltitude.get());
     }
   }
-  const bus = new sdk.EventBus();
+  const bus = rrBus(sdk);
   const instrument = new sdk.TrafficInstrument(bus, {
     realTimeUpdateFreq: 2,
     simTimeUpdateFreq: 2,
@@ -49,7 +50,7 @@ export function createTraffic(sdk, read: Read) {
       vertical = read('VERTICAL SPEED', 'feet per minute'),
       radio = read('RADIO HEIGHT', 'feet'),
       ground = read('SIM ON GROUND', 'Bool'),
-      simTime = Math.round(read('ABSOLUTE TIME', 'seconds') * 1000);
+      simTime = Math.round(read('E:ABSOLUTE TIME', 'seconds') * 1000);
     const motion = rrGroundMotion(
       read('VELOCITY WORLD X', 'knots'),
       read('VELOCITY WORLD Z', 'knots'),
@@ -57,6 +58,7 @@ export function createTraffic(sdk, read: Read) {
     );
     if (
       !motion ||
+      !(simTime > 0) ||
       ![lat, long, alt, pressure, vertical, radio, simTime].every(Number.isFinite) ||
       Math.abs(lat) > 90 ||
       Math.abs(long) > 180 ||

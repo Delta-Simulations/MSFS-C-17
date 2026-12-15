@@ -50,9 +50,9 @@ assert.equal(clockTime(NaN), '--:--:--');
 assert.equal(clockTime(90062, true), '25:01:02');
 assert.deepEqual(
   sample()
-    .slice(-2)
+    .slice(-3)
     .map((c) => c[0]),
-  ['ET 00:00:00', '---']
+  ['ET 00:00:00.0', 'RESET', '---']
 );
 assert.deepEqual(
   sample().filter((c) => c[2] === 722),
@@ -90,14 +90,73 @@ assert.deepEqual(
   sample()
     .filter((c) => c[2] === 226)
     .map((c) => c[0]),
-  ['00:01:10', '00:01:09']
+  ['00:01:10.0', '00:01:09']
 );
 state['L:RR17_CLOCK_P_CTRL'] = 2;
 sample();
 state['ABSOLUTE TIME'] += 3600;
-assert.equal(clocks[0].sample(readValue).time, '00:01:10');
+assert.equal(clocks[0].sample(readValue).time, '00:01:10.0');
 state['L:RR17_CLOCK_P_CTRL'] = 3;
-assert.equal(clocks[0].sample(readValue).time, '00:00:00');
+assert.equal(clocks[0].sample(readValue).time, '00:00:00.0');
+// Reproduce the short LOCAL-mode start and stop observed in the cockpit.
+const pilotRows = () =>
+  sample()
+    .filter((c) => c[1] === 256 && c[2] < 512)
+    .map((c) => c[0]);
+state['L:RR17_CLOCK_P_SEL'] = 1;
+state['L:RR17_CLOCK_P_CTRL'] = 7; // Four events since the last sample: one cycle plus start.
+state['ABSOLUTE TIME'] = 63932973580.77089;
+assert.deepEqual(pilotRows(), ['LOCAL', '05:00:01', 'ET 00:00:00.0', 'RUN']);
+state['ABSOLUTE TIME'] = 63932973580.928444;
+state['L:RR17_CLOCK_P_CTRL'] = 8;
+assert.deepEqual(pilotRows(), ['LOCAL', '05:00:01', 'ET 00:00:00.1', 'HOLD']);
+state['ABSOLUTE TIME'] += 50;
+state['L:RR17_CLOCK_P_SEL'] = 0;
+assert.deepEqual(pilotRows(), ['UTC', '00:01:09', 'ET 00:00:00.1', 'HOLD']);
+state['L:RR17_CLOCK_P_SEL'] = 2;
+assert.deepEqual(pilotRows(), ['ET', '00:00:00.1', 'UTC 00:01:09', 'HOLD']);
+state['L:RR17_CLOCK_P_CTRL'] = 9;
+assert.deepEqual(pilotRows(), ['ET', '00:00:00.0', 'UTC 00:01:09', 'RESET']);
+state['L:RR17_CLOCK_P_CTRL'] = 10;
+assert.equal(pilotRows()[3], 'RUN');
+state['ABSOLUTE TIME'] += 0.04;
+state['L:RR17_CLOCK_P_CTRL'] = 11;
+assert.deepEqual(pilotRows(), ['ET', '<0.1 s', 'UTC 00:01:09', 'HOLD']);
+assert.equal(clocks[1].sample(readValue).bottom, 'ET 00:00:00.0');
+
+// Check the furthest corner of every declared clock row within the 238 px radius.
+paint(
+  {
+    fillRect() {},
+    fillText(s, x, y, width) {
+      if (y >= 512) return;
+      const size = Number(this.font.match(/(\d+)px/)[1]);
+      assert(Math.hypot(width / 2, Math.abs(y - 256) + size / 2) < 238, s);
+      if (y === 226) assert(size > 90);
+    },
+  },
+  readValue,
+  clocks
+);
+// A wide fallback font must fit using canvas transforms even when maxWidth is ignored.
+const scaled = [];
+paint(
+  {
+    fillRect() {},
+    measureText: () => ({ width: 600 }),
+    save() {},
+    translate() {},
+    scale(horizontal, vertical) {
+      assert.equal(vertical, 1);
+      scaled.push(Math.round(600 * horizontal));
+    },
+    fillText() {},
+    restore() {},
+  },
+  readValue,
+  clocks
+);
+assert.deepEqual(scaled, [254, 416, 398, 214, 254, 416, 398, 214]);
 state['CIRCUIT GENERAL PANEL ON'] = 0;
 assert.deepEqual(sample(), []);
 console.log(

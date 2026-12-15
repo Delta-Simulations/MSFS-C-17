@@ -13,9 +13,9 @@ interface SimApi {
 declare const SimVar: SimApi;
 declare function registerInstrument(tag: string, controller: new () => BaseInstrument): void;
 declare function RegisterViewListener(name: string, ready: () => void): any;
-declare const EWeatherRadar: { OFF: number; HORIZONTAL: number },
-  EBingMode: { PLANE: number },
-  EBingReference: { SEA: number },
+declare const EWeatherRadar: { OFF: number | string; HORIZONTAL: number | string },
+  EBingMode: { PLANE: number | string },
+  EBingReference: { SEA: number | string; PLANE: number | string },
   BingMapsFlags: object;
 declare class LatLong {
   constructor(lat: number, lon: number);
@@ -23,6 +23,7 @@ declare class LatLong {
   long: number;
 }
 interface Window {
+  rr17Sim2020?: boolean;
   GetStoredData?: (key: string) => string;
   SimVar: SimApi;
   RR17D5: any;

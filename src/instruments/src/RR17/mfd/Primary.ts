@@ -349,6 +349,9 @@ export function rrPfd(g: CanvasRenderingContext2D, read: SimRead, bg: number, si
           ? 'LVL'
           : '';
     fma(lateral, 17, 676);
+    const request = get('L:RR17_D1_5_LNAV', 'number');
+    const notice = ['', 'LNAV WAIT', 'AP OFF', 'ON GROUND', 'CHECK LEG', 'APPR ACTIVE', 'CHECK GPS'][request];
+    if (notice) t(notice, 98, 653, 20, request === 1 ? C : A);
     if (ils && !ap('TAKEOFF POWER ACTIVE'))
       t(ap('GLIDESLOPE ACTIVE') ? 'G/S' : ap('GLIDESLOPE ARM') ? 'GS ARM' : 'APPR', 236, 28, 22, C);
     if (master) t('AP', 513, 29, 24, G);

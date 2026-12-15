@@ -2,7 +2,7 @@ const { spawnSync } = require('node:child_process');
 const path = require('node:path');
 function run(test, settings = {}) {
   const env = { ...process.env };
-  for (const key of ['D6', 'BLANK', 'NORWY']) delete env[key];
+  for (const key of ['D6', 'BLANK', 'NORWY', 'RR17_TEST_2020']) delete env[key];
   const result = spawnSync(process.execPath, [path.join(__dirname, test + '.cjs')], {
     env: { ...env, ...settings },
     stdio: 'inherit',
@@ -12,10 +12,15 @@ function run(test, settings = {}) {
   if (result.status !== 0) process.exit(result.status || 1);
 }
 run('entry-check');
+run('profile-check');
+run('legacy-facilities');
+run('legacy-layers');
+run('offline', { RR17_TEST_2020: '1' });
 run('radio-check');
 run('ske-check');
 run('nav-display-check');
 run('aux-check');
+run('marker-check');
 run('simbrief-check');
 run('display-check');
 run('tcas-check');

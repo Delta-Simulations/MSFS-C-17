@@ -1,3 +1,4 @@
+import { rrBus } from '../shared/SimulatorBus';
 import { rnavConstraint } from './Descent';
 import { d6Vertical } from './Vertical';
 import { rrGroundMotion } from './Motion';
@@ -6,7 +7,7 @@ export function d6Start(h, s, repo) {
   const { bus, planner, fac, fms } = h,
     read = (n, u?) => SimVar.GetSimVarValue(n, u || 'number');
   // Keep the SDK synchronizer isolated when the pilot releases GPS output.
-  const output = new s.EventBus(),
+  const output = rrBus(s),
     out = output.getSubscriber();
   const plans = Object.create(planner);
   plans.onEvent = (k) => out.on(k);
@@ -25,14 +26,7 @@ export function d6Start(h, s, repo) {
     mag = (a) => (a + 720) % 360;
   const sub = bus.getSubscriber(),
     subs: { destroy(): void }[] = [];
-  for (const k of [
-    'dtk',
-    'xtk',
-    'is_tracking',
-    'is_suspended',
-    'leg_distance_remaining',
-    'course_to_steer',
-  ])
+  for (const k of ['dtk', 'xtk', 'is_tracking', 'is_suspended', 'leg_distance_remaining', 'course_to_steer'])
     subs.push(sub.on('lnav_' + k).handle((v) => (d[k] = v)));
   const ln = new s.LNavComputer(0, bus, planner, undefined, {});
   let gps: any = null,
@@ -45,6 +39,13 @@ export function d6Start(h, s, repo) {
   write('VSTATE', 0);
   write('GUIDE', 0);
   const active = () => planner.getFlightPlan(0);
+  const press = () => read('L:RR17_LNAV_PRESS');
+  const wanted = () => read('L:RR17_LNAV_WANT') === 1;
+  const clearRequest = () => SimVar.SetSimVarValue('L:RR17_LNAV_WANT', 'number', 0);
+  let seen = press(),
+    noticeUntil = 0;
+  clearRequest();
+  write('LNAV', 0);
   function release() {
     vertical.stop(0);
     if (owns) SimVar.SetSimVarValue('GPS OVERRIDDEN', 'Bool', false);
@@ -53,17 +54,17 @@ export function d6Start(h, s, repo) {
   }
   function step(now) {
     if (!h.published || !h.alive) return;
+    if (noticeUntil && now >= noticeUntil) {
+      noticeUntil = 0;
+      write('LNAV', 0);
+    }
     const p = active(),
       lat = read('PLANE LATITUDE', 'degrees'),
       lon = read('PLANE LONGITUDE', 'degrees');
     const hdg = read('PLANE HEADING DEGREES TRUE', 'degrees'),
       v = read('MAGVAR', 'degrees'),
       alt = read('INDICATED ALTITUDE', 'feet');
-    const motion = rrGroundMotion(
-      read('VELOCITY WORLD X', 'knots'),
-      read('VELOCITY WORLD Z', 'knots'),
-      hdg
-    );
+    const motion = rrGroundMotion(read('VELOCITY WORLD X', 'knots'), read('VELOCITY WORLD Z', 'knots'), hdg);
     if (!motion || ![lat, lon, hdg, v, alt].every(Number.isFinite)) return release();
     const gs = motion.gs;
     pub('gps-position', { lat, long: lon, alt: alt * 0.3048 });
@@ -71,7 +72,7 @@ export function d6Start(h, s, repo) {
     pub('ground_speed', gs);
     pub('hdg_deg_true', hdg);
     pub('track_deg_true', motion.track);
-    pub('zulu_time', read('ZULU TIME', 'seconds'));
+    pub('zulu_time', read('E:ZULU TIME', 'seconds'));
     if (!h.editingPlan) ln.update();
     const i = p.activeLateralLeg,
       l = p.tryGetLeg(i),
@@ -186,11 +187,7 @@ export function d6Start(h, s, repo) {
       const batch: Promise<void>[] = [];
       rows.slice(i, i + 24).forEach((point, j) => {
         const k = 'MOD' + (i + j);
-        batch.push(
-          write(k + 'A', point.lat),
-          write(k + 'B', point.lon),
-          write(k + 'G', +(point.type >= 10))
-        );
+        batch.push(write(k + 'A', point.lat), write(k + 'B', point.lon), write(k + 'G', +(point.type >= 10)));
       });
       await Promise.all(batch);
     }
@@ -214,9 +211,23 @@ export function d6Start(h, s, repo) {
     if (op === 14) {
       const yes = (k) => !!read(k, 'Bool'),
         armed = () => yes('AUTOPILOT NAV1 LOCK');
+      const token = press(),
+        planSerial = h.lastSerial,
+        initialHeading = yes('AUTOPILOT HEADING LOCK');
       const guard = () => {
+        if (
+          token !== press() ||
+          (arg === 'PANEL' && !wanted()) ||
+          (!initialHeading && yes('AUTOPILOT HEADING LOCK')) ||
+          h.lastSerial !== planSerial
+        )
+          throw Error('CANCELLED');
         if (!h.alive || !h.d6Good || d.is_suspended || repo.planInMod.get()) throw Error('CHECK LEG');
-        if (yes('AUTOPILOT APPROACH HOLD') || yes('AUTOPILOT GLIDESLOPE ACTIVE'))
+        if (
+          yes('AUTOPILOT APPROACH HOLD') ||
+          yes('AUTOPILOT GLIDESLOPE ACTIVE') ||
+          yes('AUTOPILOT GLIDESLOPE ARM')
+        )
           throw Error('APPROACH ACTIVE');
         if (!yes('AUTOPILOT MASTER')) throw Error('AP MASTER OFF');
         if (yes('SIM ON GROUND')) throw Error('AIRBORNE ONLY');
@@ -406,6 +417,49 @@ export function d6Start(h, s, repo) {
   }
   const key = (i, k) => 'L:RR17_D6_' + i + '_' + k;
   async function poll() {
+    // Only an explicit click starts FOLLOW. Do not infer intent from NAV or AP
+    // state. Ignore stale requests, and never queue one behind a route change.
+    const id = press();
+    if (id !== seen) {
+      seen = id;
+      if (!wanted()) return;
+      const age = read('E:SIMULATION TIME', 'seconds') - read('L:RR17_LNAV_TIME');
+      if (lock || !h.published || h.rrWriting || h.loading || !(age >= -0.1 && age < 1.5)) {
+        await clearRequest();
+        return;
+      }
+      lock = true;
+      h.editing = true;
+      const wasOwner = owns;
+      try {
+        write('LNAV', 1);
+        await action(14, 0, 'PANEL');
+        write('LNAV', 0);
+      } catch (e) {
+        const why = String(e.message || e);
+        h.lastError = why;
+        if (!wasOwner && owns && !read('AUTOPILOT NAV1 LOCK', 'Bool')) release();
+        const code =
+          why === 'AP MASTER OFF'
+            ? 2
+            : why === 'AIRBORNE ONLY'
+              ? 3
+              : why === 'CHECK LEG'
+                ? 4
+                : why === 'APPROACH ACTIVE'
+                  ? 5
+                  : why === 'CANCELLED'
+                    ? 0
+                    : 6;
+        write('LNAV', code);
+        noticeUntil = Date.now() + 5000;
+      } finally {
+        lock = false;
+        h.editing = false;
+        if (press() === id) await clearRequest();
+      }
+      return;
+    }
     if (lock || !h.published || h.rrWriting || h.loading) return;
     for (let i = 1; i <= 4; i++) {
       const get = (k) => read(key(i, k)),

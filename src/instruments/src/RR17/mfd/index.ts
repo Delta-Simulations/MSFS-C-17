@@ -228,8 +228,11 @@ export function registerMfd(device: 1 | 2 | 3 | 4) {
         g.globalAlpha = [1, 0.8, 0.58, 0.36][dim] || 1;
         this.layers.update(mode, read, side, now);
         if (this.layers.visible) {
-          const top = mode === 7 ? 78 : 90,
-            ht = mode === 7 ? 630 : 541;
+          const chart = mode === 7,
+            left = chart ? 0 : 15,
+            top = chart ? 0 : 87,
+            width = chart ? 800 : 770,
+            ht = chart ? 760 : 544;
           next.style.background = 'transparent';
           if (mode !== 10) {
             g.save();
@@ -239,9 +242,14 @@ export function registerMfd(device: 1 | 2 | 3 | 4) {
               g.arc(400, 565, 476, (-3 * Math.PI) / 4, -Math.PI / 4);
               g.clip();
             }
-            g.clearRect(15, top, 770, ht);
+            if (mode === 2 && this.layers.video === 'TERR') {
+              g.beginPath();
+              g.arc(400, 565, 476, -Math.PI, 0);
+              g.clip();
+            }
+            g.clearRect(left, top, width, ht);
             g.fillStyle = 'rgba(0,4,12,0.10)';
-            g.fillRect(15, top, 770, ht);
+            g.fillRect(left, top, width, ht);
             g.restore();
           }
         }
@@ -268,25 +276,30 @@ export function registerMfd(device: 1 | 2 | 3 | 4) {
             const st = this.layers.status,
               video = this.layers.video || 'OFF';
             g.fillStyle = this.layers.visible ? '#9be1bd' : '#ffd056';
-            g.font = 'bold 18px monospace';
+            g.font = mode === 7 ? '24px Consolas, monospace' : 'bold 20px Consolas, monospace';
+            g.textBaseline = 'middle';
             g.textAlign = 'left';
-            g.fillText(
-              this.layers.visible
-                ? video === 'WX'
-                  ? 'WX ON   90 DEG'
-                  : 'TERR MSL'
-                : video === 'OFF'
-                  ? 'RDR OFF'
-                  : (video === 'WX' ? 'WX ON' : video) +
-                    ' ' +
-                    (st === 'LOADING' || st === 'BINDING' ? 'WAIT' : st || 'WAIT'),
-              25,
-              mode === 7 ? 735 : 620
-            );
+            const label = this.layers.visible
+              ? video === 'WX'
+                ? 'WX ON   90 DEG'
+                : mode === 7
+                  ? 'TERR MSL'
+                  : 'TAWS'
+              : video === 'OFF'
+                ? 'RDR OFF'
+                : (video === 'WX' ? 'WX ON' : video) +
+                  ' ' +
+                  (st === 'LOADING' || st === 'BINDING' ? 'WAIT' : st || 'WAIT');
+            if (mode === 7) {
+              g.lineWidth = 4;
+              g.strokeStyle = '#010308';
+              g.strokeText(label, 25, 728);
+            }
+            g.fillText(label, 25, mode === 7 ? 728 : 620);
           }
         } else if (mode >= 3 && mode <= 6) {
           if (this.mode !== mode) this.timers = {};
-          this.timers.seconds = read('ABSOLUTE TIME', 'seconds');
+          this.timers.seconds = read('E:ABSOLUTE TIME', 'seconds');
           rrSystems(g, mode, read, this.timers);
         } else throw Error('MODE');
         if (mode === 2 || mode === 8) {

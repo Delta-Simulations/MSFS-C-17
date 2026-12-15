@@ -1,3 +1,5 @@
+import { rrBus } from '../shared/SimulatorBus';
+import { installLegacyFacilities } from '../shared/LegacyFacilities';
 import type { Coordinates, DisplayRoute, SimRead, Side } from '../shared/Types';
 import { rrNavDisplay, rrNext } from '../shared/NavDisplay';
 import { rrProject } from './Projection';
@@ -167,71 +169,132 @@ export function rrNav(
     g.restore();
   }
   if (mode === 7) {
-    tx('ROUTE CHART', 25, 40, white, 25, 'left');
-    tx('N UP', 400, 40, cyan, 24);
-    tx(range + ' NM', 765, 40, white, 24, 'right');
-    if (!Number.isFinite(pos.lat) || !Number.isFinite(pos.lon)) {
-      tx('POS', 400, 350, warn, 30);
-      return;
-    }
-    const xy = (p) => {
+    // This is a north-up map. Match the native image's center and radius.
+    const cx = 400,
+      cy = 380,
+      scale = 360 / range,
+      ink = '#05090f',
+      show = flag('FPL');
+    const xy = (p: Coordinates) => {
       const a = rrProject(pos, p, 0);
-      return [400 + (a[0] * 310) / range, 390 + (a[1] * 310) / range];
+      return [cx + a[0] * scale, cy + a[1] * scale];
     };
-    const step = range / 120,
-      dx = step / Math.max(0.08, Math.cos(pos.lat * R));
     g.save();
     g.beginPath();
-    g.rect(14, 78, 772, 630);
+    g.rect(0, 0, 800, 760);
     g.clip();
-    if (!nativeMap)
+    g.lineJoin = 'round';
+    g.lineCap = 'round';
+    g.textBaseline = 'middle';
+    g.setLineDash([]);
+    function label(s: string, a: number, b: number, color: string, size: number, align: CanvasTextAlign = 'center') {
+      g.font = 'bold ' + size + 'px Consolas, "Lucida Console", monospace';
+      g.textAlign = align;
+      g.strokeStyle = ink;
+      g.lineWidth = 4;
+      g.strokeText(s, a, b);
+      g.fillStyle = color;
+      g.fillText(s, a, b);
+    }
+    const valid = Number.isFinite(pos.lat) && Number.isFinite(pos.lon);
+    if (valid && !nativeMap) {
+      const step = range / 120,
+        dx = step / Math.max(0.08, Math.cos(pos.lat * R));
       for (let j = -3; j <= 3; j++)
         for (let k = -3; k <= 3; k++) {
           const lat = Math.round(pos.lat / step) * step + j * step,
             lon = Math.round(pos.lon / dx) * dx + k * dx;
           if (Math.abs(lat) > 90) continue;
-          const a = xy({ lat, lon }),
-            u = a[0],
-            v = a[1];
+          const [u, v] = xy({ lat, lon });
           line(grey, 1.4, [u - 8, v, u + 8, v]);
           line(grey, 1.4, [u, v - 8, u, v + 8]);
-          if (k === -1) tx((lat < 0 ? 'S' : 'N') + Math.abs(lat).toFixed(2), u, v - 17, grey, 17);
+          if (k === -1) label((lat < 0 ? 'S' : 'N') + Math.abs(lat).toFixed(2), u, v - 20, grey, 21);
           if (j === 1 && k !== -1)
-            tx((lon < 0 ? 'W' : 'E') + Math.abs(lon).toFixed(2), u, v - 17, grey, 17);
+            label((lon < 0 ? 'W' : 'E') + Math.abs(lon).toFixed(2), u, v - 20, grey, 21);
         }
-    if (flag('FPL')) {
-      g.setLineDash(route.state === 2 ? [] : [13, 5, 3, 5]);
-      let prev;
+    }
+    if (valid && show) {
+      // Break at discontinuities. Stroke the same path twice to preserve contrast on terrain.
+      const trace = (points: (Coordinates | null)[], dash: number[]) => {
+        g.setLineDash(dash);
+        g.beginPath();
+        let prev: number[] | null = null;
+        for (const p of points) {
+          if (!p) {
+            prev = null;
+            continue;
+          }
+          const a = xy(p);
+          if (!a.every(Number.isFinite)) {
+            prev = null;
+            continue;
+          }
+          if (!prev || Math.hypot(a[0] - prev[0], a[1] - prev[1]) > 35 * scale) g.moveTo(a[0], a[1]);
+          else g.lineTo(a[0], a[1]);
+          prev = a;
+        }
+        g.strokeStyle = ink;
+        g.lineWidth = 6;
+        g.stroke();
+        g.strokeStyle = mag;
+        g.lineWidth = 3.5;
+        g.stroke();
+        g.setLineDash([]);
+      };
+      if (!route.samples) route.samples = rrSamples(route.points);
+      trace(route.samples, route.state === 2 ? [] : [13, 5, 3, 5]);
+      const modified = rrMod(read, route);
+      if (modified) trace(modified, [18, 6, 3, 6]);
+      // Place edge labels inward and move crowded identifiers clear of the aircraft.
+      const taken = [[cx - 25, cy - 36, cx + 25, cy + 27]];
       for (const p of route.points) {
-        const a = xy(p);
-        if (prev && !p.gap && prev.concat(a).every(Number.isFinite)) line(mag, 3, prev.concat(a));
-        prev = a;
-        if (!p.hidden && a[0] > 5 && a[0] < 792 && a[1] > 65 && a[1] < 715) {
-          arc(a[0], a[1], 6, mag, 2);
-          tx(p.id, a[0] + 10, a[1] - 12, white, 17, 'left');
-        }
+        if (p.hidden) continue;
+        const [u, v] = xy(p);
+        if (!(u >= 0 && u <= 800 && v >= 0 && v <= 760)) continue;
+        arc(u, v, 6, ink, 6);
+        arc(u, v, 6, mag, 3);
+        const w = 15 * p.id.length + 6,
+          left = Math.max(12, Math.min(788 - w, u + (u + 14 + w > 788 ? -14 - w : 14))),
+          edge = (z: number) => Math.max(68, Math.min(686, z));
+        const options = [-17, 17, -46, 46].map((dy) => edge(v + dy));
+        const yLabel =
+          options.find((z) =>
+            taken.every(([l, t, r, b]) => left + w < l || left > r || z + 14 < t || z - 14 > b)
+          ) ?? options[0];
+        taken.push([left, yLabel - 14, left + w, yLabel + 14]);
+        label(p.id, left, yLabel, white, 24, 'left');
       }
-      g.setLineDash([]);
+      if (modified) label('MOD', 775, 728, mag, 25, 'right');
     }
-    if (flag('FPL')) drawMod(xy);
-    g.translate(400, 390);
-    if (Number.isFinite(trueH)) {
-      g.rotate(trueH * R);
-      line(white, 3, [0, -17, -10, 11, 0, 6, 10, 11, 0, -17]);
-    } else {
-      arc(0, 0, 6, white, 3);
-      tx('HDG', 0, -22, warn, 19);
-    }
+    if (valid) {
+      g.save();
+      g.translate(cx, cy);
+      if (Number.isFinite(trueH)) {
+        g.rotate(trueH * R);
+        const ship = [0, -21, -13, 14, 0, 8, 13, 14, 0, -21];
+        line(ink, 7, ship);
+        line(white, 3.5, ship);
+      } else {
+        arc(0, 0, 6, ink, 7);
+        arc(0, 0, 6, white, 3);
+        label('HDG', 0, -25, warn, 23);
+      }
+      g.restore();
+    } else label('POS', cx, cy, warn, 30);
+    label('ROUTE CHART', 25, 33, white, 27, 'left');
+    label('N UP', cx, 33, cyan, 26);
+    label(range + ' NM', 775, 33, white, 27, 'right');
+    if (valid)
+      label(
+        !show
+          ? 'FPL OFF'
+          : route.status || (!route.points.length ? 'NO CDU PLAN' : route.state === 2 ? 'ACTIVE' : 'PREVIEW'),
+        cx,
+        728,
+        show && route.state === 2 ? mag : warn,
+        25
+      );
     g.restore();
-    tx(
-      !flag('FPL')
-        ? 'FPL OFF'
-        : route.status || (!route.points.length ? 'NO CDU PLAN' : route.state === 2 ? 'ACTIVE' : 'PREVIEW'),
-      400,
-      735,
-      route.state === 2 ? mag : warn,
-      22
-    );
     return;
   }
   const source = map ? null : rrNavDisplay(read, side, fmsNext);
@@ -570,7 +633,8 @@ export function rrNearby() {
     }
     const sdk = window.rr17sdk;
     if (!loader) {
-      bus = new sdk.EventBus();
+      if (window.rr17Sim2020) installLegacyFacilities(sdk);
+      bus = rrBus(sdk);
       loader = new sdk.FacilityLoader(sdk.FacilityRepository.getRepository(bus));
     }
     await loader.awaitInitialization();
