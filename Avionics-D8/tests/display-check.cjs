@@ -58,6 +58,14 @@ const fs = require('node:fs');
 const dir = require('node:path').join(__dirname, '../overlay/SimObjects/Airplanes/C17/model/');
 const xml = fs.readFileSync(dir + 'C17INT.xml', 'utf8');
 const g = JSON.parse(fs.readFileSync(dir + 'C17int.gltf', 'utf8'));
+// All native multi-material meshes in this 4.7.0 cockpit use a single
+// packed index stream. Multiple sliced streams are unsafe to assume.
+for (const m of g.meshes) {
+  assert.equal(new Set(m.primitives.map(p=>p.indices)).size, 1, m.name);
+}
+assert(!g.accessors.some(a=>a.name?.startsWith('RR17_Rocker_')));
+const bodies = g.nodes.filter(n=>g.meshes[n.mesh]?.name === 'Cube.275');
+assert.equal(bodies.length,4);
 for (let n = 1; n <= 4; n++) {
   for (const key of ['BRT', 'BKGND']) {
     const root = 'RR17_MFD' + n + '_' + key;
@@ -65,6 +73,16 @@ for (let n = 1; n <= 4; n++) {
       const name = root + suffix;
       const hits = g.nodes.filter((x) => x.name === name);
       assert.equal(hits.length, 1, name);
+      const target = hits[0];
+      assert(bodies.some(body=>body.children.includes(g.nodes.indexOf(target))));
+      const primitive=g.meshes[target.mesh].primitives[0];
+      assert.equal(primitive.extras.ASOBO_primitive.PrimitiveCount,2);
+      assert(g.materials[primitive.material].extensions.ASOBO_material_invisible);
+      const [x,y,z]=target.translation;
+      assert(x>0.004075 && x<0.0044);
+      assert.equal(y>0,suffix==='_INC');
+      assert.equal(z<-.02,key==='BRT');
+      assert(Math.abs(y)>target.scale[0]*.004194);
       assert(
         g.meshes[hits[0].mesh].primitives.every(
           (p) => g.accessors[p.indices].count === p.extras.ASOBO_primitive.PrimitiveCount * 3

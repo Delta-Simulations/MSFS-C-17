@@ -1,64 +1,46 @@
 'use strict';
 const assert = require('node:assert/strict');
 
-// The four displays share one pair of solid rockers. Split the body, leaving
-// the arrow decals and their independent backlight animations untouched.
-// Contiguous triangle runs in Delta 4.7.0 mesh Cube.275, grouped by centroid
-// (local Y positive is up, Z below -0.02 is the right-hand BRT rocker).
-const halves = [
-  ['BKGND', 'INC', [[0, 13], [26, 33], [41, 47], [48, 49]]],
-  ['BKGND', 'DEC', [[13, 26], [33, 41], [47, 48], [49, 56]]],
-  ['BRT', 'INC', [[56, 63], [71, 84], [97, 103], [104, 105]]],
-  ['BRT', 'DEC', [[63, 71], [84, 97], [103, 104], [105, 112]]],
-];
-
-function splitBody(g) {
-  const source = g.meshes.find(m => m.name === 'Cube.275');
-  assert.equal(source.primitives.length, 1);
-  const part = source.primitives[0], indices = g.accessors[part.indices];
-  assert.equal(indices.count, 336);
-  assert.equal(indices.componentType, 5123);
-  assert.equal(part.extras.ASOBO_primitive.PrimitiveCount, 112);
-  assert.equal(part.extras.ASOBO_primitive.VertexCount, 120);
-  assert.equal(part.extras.ASOBO_primitive.StartIndex || 0, 0);
-  return halves.map(([control, direction, runs]) => {
-    const name = 'RR17_Rocker_' + control + '_' + direction;
-    const primitives = runs.map(([first, end]) => {
-      // A sliced index accessor serves both standard glTF and MSFS. StartIndex
-      // stays zero within the slice. No vertices or binary files are changed.
-      const length = end - first;
-      const index = { ...indices, name: name + '_' + first,
-        byteOffset: indices.byteOffset + first * 3 * 2, count: length * 3 };
-      const accessor = g.accessors.findIndex(a => a.name === index.name);
-      if (accessor >= 0) assert.deepEqual(g.accessors[accessor], index);
-      const meta = { ...part.extras.ASOBO_primitive, PrimitiveCount: length };
-      return { ...part, indices: accessor >= 0 ? accessor : g.accessors.push(index) - 1,
-        extras: { ...part.extras, ASOBO_primitive: meta } };
-    });
-    const mesh = { name, primitives };
-    const existing = g.meshes.findIndex(m => m.name === name);
-    if (existing >= 0) assert.deepEqual(g.meshes[existing], mesh);
-    return existing >= 0 ? existing : g.meshes.push(mesh) - 1;
-  });
+// Keep Delta's Cube.275 intact. The MSFS packed model uses one index
+// accessor per mesh, including meshes with multiple draw ranges. The
+// rocker surfaces are noncontiguous, so use separate hit targets instead.
+function rockerTarget(g) {
+  const name = 'RR17_Rocker_Target';
+  const plane = g.meshes.find((m) => m.name === 'Cube.062');
+  const hidden = g.materials.findIndex((m) => m.name === 'Invis');
+  assert(hidden >= 0 && g.materials[hidden].extensions.ASOBO_material_invisible);
+  assert.equal(plane.primitives.length, 1);
+  assert.equal(plane.primitives[0].extras.ASOBO_primitive.PrimitiveCount, 2);
+  const target = { name, primitives: [{ ...plane.primitives[0], material: hidden }] };
+  const index = g.meshes.findIndex((m) => m.name === name);
+  if (index < 0) return g.meshes.push(target) - 1;
+  assert.deepEqual(g.meshes[index], target);
+  return index;
 }
 
 module.exports = function rockers(g, xml) {
-  const mesh = splitBody(g), controls = [];
+  const mesh = rockerTarget(g), controls = [];
+  const halves = [['BKGND', 'INC'], ['BKGND', 'DEC'], ['BRT', 'INC'], ['BRT', 'DEC']];
+  const source = g.meshes.findIndex((m) => m.name === 'Cube.275');
+  assert.equal(g.meshes[source].primitives[0].extras.ASOBO_primitive.PrimitiveCount, 112);
   for (let n = 1; n <= 4; ++n) {
-    const face = g.nodes.findIndex(node => node.name === 'PFD' + n);
-    const panel = g.nodes.find(node => node.children?.includes(face));
-    const body = panel.children.map(i => g.nodes[i]).find(node =>
+    const face = g.nodes.findIndex((node) => node.name === 'PFD' + n);
+    const panel = g.nodes.find((node) => node.children?.includes(face));
+    const body = panel.children.map((i) => g.nodes[i]).find((node) =>
       /^ControlsPFD(\.(002|004|006))?$/.test(node.name));
-    if (body.mesh !== undefined) {
-      assert.equal(g.meshes[body.mesh].name, 'Cube.275');
-      assert(!body.children);
-      delete body.mesh;
-      body.children = [];
-    }
+    assert.equal(body.mesh,source);
+    body.children ||= [];
     halves.forEach(([control, direction], i) => {
       const variable = 'RR17_MFD' + n + '_' + control;
       const name = variable + '_' + direction;
-      const target = { name, mesh: mesh[i], extensions: { ASOBO_unique_id: { id: name } } };
+      // Plane is 8.388 x 2.272 mm in XZ. Rotate onto the front of the
+      // rocker (+X), with a 0.2 mm gap between the two halves.
+      const target = {
+        name, mesh, extensions: { ASOBO_unique_id: { id: name } },
+        translation: [0.00422, direction === 'INC' ? 0.0035 : -0.0035, control === 'BRT' ? -0.0363725 : 0.000053],
+        rotation: [0,0,Math.SQRT1_2,Math.SQRT1_2],
+        scale: [0.81,1,2.955]
+      };
       if (body.children.length === i) body.children.push(g.nodes.push(target) - 1);
       else assert.deepEqual(g.nodes[body.children[i]], target);
       const up = direction === 'INC';
