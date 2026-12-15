@@ -1,7 +1,7 @@
 const vm=require('vm'),fs=require('fs'),assert=require('assert/strict');
 process.chdir(__dirname);
 const read=p=>fs.readFileSync(p,'utf8'),root='../overlay',dir=root+'/html_ui/Pages/VCockpit/Instruments/C17/RR_CENTER_01/';
-const keys=[],values={'PLANE LATITUDE':25.81,'PLANE LONGITUDE':-80.29,'VELOCITY WORLD Z':180,'AIRSPEED TRUE':180};const vars={},sim={GetSimVarValue:k=>vars[k]||0,SetSimVarValue:async(k,u,v)=>{vars[k]=v},GetRegisteredId:k=>keys.includes(k)?keys.indexOf(k):keys.push(k)-1,GetSimVarValueFastReg:k=>values[keys[k]]||0};
+const keys=[],values={'PLANE LATITUDE':25.81,'PLANE LONGITUDE':-80.29,'VELOCITY WORLD Z':180,'AIRSPEED TRUE':180};const vars={'VELOCITY WORLD Z':180,'VELOCITY WORLD X':0},sim={GetSimVarValue:k=>vars[k]||0,SetSimVarValue:async(k,u,v)=>{vars[k]=v},GetRegisteredId:k=>keys.includes(k)?keys.indexOf(k):keys.push(k)-1,GetSimVarValueFastReg:k=>values[keys[k]]||0};
 let Gauge;
 const env={Utils:{Clamp:(a,b,c)=>Math.min(c,Math.max(a,b))},Simplane:{getIsGrounded:()=>true,getAltitude:()=>0},console,SimVar:sim,setTimeout,clearTimeout,setInterval,clearInterval,performance,requestAnimationFrame:()=>0,cancelAnimationFrame(){},addEventListener(){},document:{addEventListener(){}},simvar:{getValueReg:k=>values[keys[k]]||0},Coherent:{on(){},call:async(k,i,v)=>{if(k.startsWith('setValueReg'))vars[keys[i]]=v;return 0}},RegisterGenericDataListener:()=>({onDataReceived(){},send(){}}),RegisterViewListener:()=>({on(){},triggerToAllSubscribers(){}}),Avionics:{Utils:{DEG2RAD:Math.PI/180,RAD2DEG:180/Math.PI}},ApproachType:{APPROACH_TYPE_UNKNOWN:0,APPROACH_TYPE_ILS:4,APPROACH_TYPE_RNAV:10},RunwayDesignator:{RUNWAY_DESIGNATOR_NONE:0},BaseInstrument:class{connectedCallback(){}Update(){}},registerInstrument:(t,g)=>Gauge=g};
 env.window=env;
@@ -83,7 +83,7 @@ async function test(){
   for(let n=0;n<12;n++){values['PLANE LATITUDE']=25.94+n*.04;values['PLANE LONGITUDE']=-80.30-n*.012;h.d6.step(Date.now());await new Promise(ok=>setTimeout(ok,15))}
   const after=h.planner.getFlightPlan(0).activeLateralLeg;
   console.log('SEQ',before,after,'WP',vars['GPS WP NEXT ID'],'TRACK',vars['GPS WP DESIRED TRACK'],vars['GPS WP CROSS TRK']);
-  assert(after>before);assert.equal(vars['GPS WP NEXT ID'],'LIIVV');Object.assign(vars,{'PLANE LATITUDE':26.4,'PLANE LONGITUDE':-80.45,'GPS GROUND SPEED':180,'INDICATED ALTITUDE':7500,'GPS DRIVES NAV1':1,'AUTOPILOT NAV1 LOCK':1,'AUTOPILOT MASTER':1,'SIM ON GROUND':0,'AUTOPILOT ALTITUDE LOCK VAR':5000});
+  assert(after>before);assert.equal(vars['GPS WP NEXT ID'],'LIIVV');Object.assign(vars,{'PLANE LATITUDE':26.4,'PLANE LONGITUDE':-80.45,'VELOCITY WORLD Z':180,'INDICATED ALTITUDE':7500,'GPS DRIVES NAV1':1,'AUTOPILOT NAV1 LOCK':1,'AUTOPILOT MASTER':1,'SIM ON GROUND':0,'AUTOPILOT ALTITUDE LOCK VAR':5000});
   h.d6.step(Date.now());await h.d6.action(12);assert.equal(vars['K:AP_PANEL_VS_ON'],1);
   vars['AUTOPILOT VERTICAL HOLD']=1;h.d6.step(Date.now());assert(vars['K:AP_VS_VAR_SET_ENGLISH']<0);
   console.log('GPS NAV to AUTO VS',vars['K:AP_VS_VAR_SET_ENGLISH']);await h.d6.action(13);assert(!h.d6.vertical.active());

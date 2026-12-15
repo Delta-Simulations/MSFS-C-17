@@ -1,3 +1,9 @@
+// MSFS may bind a persistent Coherent texture once. MapUpdated supplies its
+// handle, not a heartbeat. Ordinary bitmap sources still need fresh frames.
+function rrLiveTerrain(radar,bound,awake,uid,sourceUid,src,width,height,failed){
+ return !radar&&bound&&awake&&!failed&&uid===sourceUid&&Number.isFinite(uid)&&
+  width>0&&height>0&&typeof src==='string'&&src.indexOf('JS_BINGMAP_')===0&&src.endsWith('_'+uid)
+}
 // Native terrain and weather are behind both alternating Coherent canvases.
 function rrLayers(canvas){
  let root,component,weather,wxColors,gain=-1,colors,loading=false,dead=false,retry=0,last=0,page=-1,oldRange=0;
@@ -7,7 +13,7 @@ function rrLayers(canvas){
   const old=component;component=null;
   if(old)try{old.destroy()}catch(_){}
   if(root)root.remove();
-  root=null;page=-1;oldRange=0;last=0;state.frameAt=0;state.visible=false;imageReady=false;failedImage=false
+  root=null;page=-1;oldRange=0;last=0;state.frameAt=0;state.uid=null;state.texture=false;state.visible=false;imageReady=false;failedImage=false
  }
  async function create(){
   loading=true;started=Date.now();attempt++;state.attempt=attempt;state.status='LOADING';
@@ -40,13 +46,14 @@ function rrLayers(canvas){
     earthColorsElevationRange:sdk.Vec2Subject.create(sdk.Vec2Math.create(0,20000)),wxrMode:weather,wxrColors:wxColors,
     resolution:sdk.Vec2Subject.create(sdk.Vec2Math.create(1024,1024))});
    component=node.instance;
-   // A bound image URL can survive page changes. Count simulator frames by UID.
+   // Track the bound resource even if the first callback occurs before wake.
    const owner=component,onFrame=component.onMapUpdate;
    component.onMapUpdate=(uid,src)=>{
     if(owner!==component||dead)return;
     onFrame(uid,src);
-    if(!dead&&component&&component.uid===uid&&src&&component.isAwake()){
-     state.frames++;state.frameAt=Date.now();state.uid=uid
+    if(component&&component.uid===uid&&src){
+     state.uid=uid;
+     if(component.isAwake()){state.frames++;state.frameAt=Date.now()}
     }
    };
    F.render(node,root);
@@ -100,18 +107,20 @@ function rrLayers(canvas){
     Object.assign(root.style,{left:(92+(400-half)*1.045)+'px',top:(73+(y-half)*1.067)+'px',width:2*half*1.045+'px',height:2*half*1.067+'px',display:'block'});
    }
    if(page!==mode||oldRange!==range||now-last>=250||now<last){
-    component.setPositionRadius(new LatLong(lat,lon),range*1852*half/scale);last=now;oldRange=range
+    component.setPositionRadius(new LatLong(lat,lon),range*1852*half/scale);last=now;oldRange=range;
+    state.center=[lat,lon];state.positions=(state.positions||0)+1
    }
    page=mode;root.style.transform=mode===2?'scale(1.045,1.067) rotate('+(-h)+'deg) scale('+1/1.045+','+1/1.067+')':'rotate(0deg)';
    const img=root.querySelector('img');
    state.age=now-(state.frameAt||requested);
    const src=img&&img.getAttribute('src');
    const ready=img&&src&&!failedImage&&(imageReady||img.naturalWidth>0||/^coui:\/\//i.test(src));
-   state.visible=!!(component.isBound()&&state.frameAt&&state.age<6500&&ready);
+   state.texture=rrLiveTerrain(radar,component.isBound(),component.isAwake(),component.uid,state.uid,src,img&&img.naturalWidth,img&&img.naturalHeight,failedImage);
+   state.visible=state.texture||!!(component.isBound()&&component.isAwake()&&state.frameAt&&state.age<6500&&ready);
    state.status=state.visible?'IMAGE':state.age>=6500?'STALE':!component.isBound()?'BINDING':failedImage?'IMAGE ERROR':'WAIT';
    if(state.visible){state.error='';state.lastOk=now}
    if(!state.visible&&now-(state.lastOk||started)>12000&&now-requested>12000){
-    state.error=component.isBound()?'No fresh simulator image':'No native map binding';
+    state.error=component.isBound()?'No usable simulator image':'No native map binding';
     state.status='RETRY';state.lastOk=0;dispose();retry=now+Math.min(30000,1000*attempt)
    }
   }catch(e){state.error=String(e);state.status='ERROR';dispose();retry=now+10000}

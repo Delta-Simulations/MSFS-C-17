@@ -20,7 +20,7 @@ Keep the backup printed by the installer. To restore with the sim closed, remove
 ## Review
 The source directory feeds build.cjs. Run node build.cjs to regenerate the CDU, map, routes, MFD and FMS scripts. Remaining templates, model files and runtime dependencies are in overlay. The package includes the tablet, HUD and cockpit changes. Lighting knob positions are session settings.
 
-Offline tests include mixed facility lookup and preserving the active plan during draft edits. D8 has not been flight-tested. Weather radar, terrain, HUD and autopilot sequencing remain subject to in-simulator verification. No navigation database or account information is bundled. Map data derives from Natural Earth (public domain). See LICENSES.txt and the upstream license.
+Offline tests include mixed facility lookup and preserving the active plan during draft edits. Simulated inputs cannot validate a flight. See the limited live checks below. Weather radar, HUD and three consecutive autopilot leg changes remain unverified. No navigation database or account information is bundled. Map data derives from Natural Earth (public domain). See LICENSES.txt and the upstream license.
 
 ## D8 navigation and terrain revision
 
@@ -28,7 +28,18 @@ From FLT PLN DRAFT, enter FROM and TO. Select DEP/ARR at L4. L1 lists departures
 
 The FMS sends the active waypoint and remaining distance to the displays. FOLLOW rejects a conflicting simulator identifier. If the identifier is empty, it requires an active GPS override, matching leg coordinates, desired track, distance and the current plan revision. The airborne, AP master and approach checks still apply. An approach selection loads lateral procedure data. It does not tune ILS or guarantee localizer or glideslope capture. Vertical guidance remains limited.
 
-ND MAP and CHART use native simulator elevation colors referenced to mean sea level. TERR MSL labels the elevation layer, not obstacle clearance or a terrain warning system. A stalled map requests a fresh binding. The tablet samples position on its own 500 ms redraw and alternates canvas surfaces. Neither change requires an external terrain key.
+ND MAP and CHART use native simulator elevation colors referenced to mean sea level. TERR MSL labels the elevation layer, not obstacle clearance or a terrain warning system. The simulator can reuse one native texture while moving the map. Rebinding is reserved for missing, failed or invalid resources. Bitmap images still have a freshness timeout. The tablet samples position on its own 500 ms redraw and alternates canvas surfaces. Neither change requires an external terrain key.
+
+### D8 display and guidance checks
+
+- PROVEN IN SIM for the live session only. The expanded ENG drawing moved up 60 display units. The same 1024 × 1024 terrain texture stayed visible across CHART and MAP while the map center moved. The live FMS corrected a feedback loop by using east and north world velocity for speed and track. AP and NAV stayed engaged as the aircraft rolled out and began intercepting the KMIA to PBI leg. The live debugger supplied those inputs to the existing FMS. The packaged revision reads them directly in guidance.js.
+- OFFLINE ONLY for the packaged build. The pedestal lighting revision gives 14 lettering meshes a separate emissive material. Check lettering with the pedestal dimmer and the floods off, then dim to zero and check that it extinguishes. The separate cockpit illumination selector in NVG forces flood lights off. NORM allows individual adjustment.
+- OFFLINE ONLY for automatic sequencing through three leg changes. The short KMIA to PBI to KMCO route cannot establish this. Use a longer route for the full test.
+
+Run the isolated motion and map checks with Node 24 from this folder.
+
+    node tests/motion-check.cjs
+    node tests/display-check.cjs
 
 Run the SDK-based synthetic route test with Node 24 from this folder.
 

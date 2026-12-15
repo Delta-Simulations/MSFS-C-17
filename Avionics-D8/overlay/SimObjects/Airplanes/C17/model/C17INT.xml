@@ -1762,34 +1762,88 @@
   <CW_ANIMTIP>OH PNL BACKLIGHT</CW_ANIMTIP>
   <CCW_ANIMTIP>OH PNL BACKLIGHT</CCW_ANIMTIP>
 </UseTemplate>
-<Component ID="RR17_Key_Light_005" Node="DecalSheetNew.005">
+<Component ID="RR17_Legend_DecalSheetNew_004" Node="DecalSheetNew.004">
   <UseTemplate Name="ASOBO_GT_Material_Emissive_Code">
     <EMISSIVE_CODE>(L:C17_PEDESTAL_PNL_BACKLIGHT, percent) 0 max 100 min 100 / (L:RR17_KEYS_SET,bool) ! 0.12 * max (A:CIRCUIT ON:65,bool) *</EMISSIVE_CODE>
+    <DONT_OVERRIDE_BASE_EMISSIVE>True</DONT_OVERRIDE_BASE_EMISSIVE>
   </UseTemplate>
 </Component>
-<Component ID="RR17_Key_Light_006" Node="DecalSheetNew.006">
+<Component ID="RR17_Legend_DecalSheetNew" Node="DecalSheetNew">
   <UseTemplate Name="ASOBO_GT_Material_Emissive_Code">
     <EMISSIVE_CODE>(L:C17_PEDESTAL_PNL_BACKLIGHT, percent) 0 max 100 min 100 / (L:RR17_KEYS_SET,bool) ! 0.12 * max (A:CIRCUIT ON:65,bool) *</EMISSIVE_CODE>
+    <DONT_OVERRIDE_BASE_EMISSIVE>True</DONT_OVERRIDE_BASE_EMISSIVE>
   </UseTemplate>
 </Component>
-<Component ID="RR17_Key_Light_001" Node="DecalSheetNew.001">
+<Component ID="RR17_Legend_DecalSheetNew_039" Node="DecalSheetNew.039">
   <UseTemplate Name="ASOBO_GT_Material_Emissive_Code">
     <EMISSIVE_CODE>(L:C17_PEDESTAL_PNL_BACKLIGHT, percent) 0 max 100 min 100 / (L:RR17_KEYS_SET,bool) ! 0.12 * max (A:CIRCUIT ON:65,bool) *</EMISSIVE_CODE>
+    <DONT_OVERRIDE_BASE_EMISSIVE>True</DONT_OVERRIDE_BASE_EMISSIVE>
   </UseTemplate>
 </Component>
-<Component ID="RR17_Key_Light_003" Node="DecalSheetNew.003">
+<Component ID="RR17_Legend_Cube_336" Node="Cube.336">
   <UseTemplate Name="ASOBO_GT_Material_Emissive_Code">
     <EMISSIVE_CODE>(L:C17_PEDESTAL_PNL_BACKLIGHT, percent) 0 max 100 min 100 / (L:RR17_KEYS_SET,bool) ! 0.12 * max (A:CIRCUIT ON:65,bool) *</EMISSIVE_CODE>
+    <DONT_OVERRIDE_BASE_EMISSIVE>True</DONT_OVERRIDE_BASE_EMISSIVE>
   </UseTemplate>
 </Component>
-<Component ID="RR17_Key_Light_008" Node="DecalSheetNew.008">
+<Component ID="RR17_Legend_DecalSheetNew_001" Node="DecalSheetNew.001">
   <UseTemplate Name="ASOBO_GT_Material_Emissive_Code">
     <EMISSIVE_CODE>(L:C17_PEDESTAL_PNL_BACKLIGHT, percent) 0 max 100 min 100 / (L:RR17_KEYS_SET,bool) ! 0.12 * max (A:CIRCUIT ON:65,bool) *</EMISSIVE_CODE>
+    <DONT_OVERRIDE_BASE_EMISSIVE>True</DONT_OVERRIDE_BASE_EMISSIVE>
   </UseTemplate>
 </Component>
-<Component ID="RR17_Key_Light_009" Node="DecalSheetNew.009">
+<Component ID="RR17_Legend_Cube_153" Node="Cube.153">
   <UseTemplate Name="ASOBO_GT_Material_Emissive_Code">
     <EMISSIVE_CODE>(L:C17_PEDESTAL_PNL_BACKLIGHT, percent) 0 max 100 min 100 / (L:RR17_KEYS_SET,bool) ! 0.12 * max (A:CIRCUIT ON:65,bool) *</EMISSIVE_CODE>
+    <DONT_OVERRIDE_BASE_EMISSIVE>True</DONT_OVERRIDE_BASE_EMISSIVE>
+  </UseTemplate>
+</Component>
+<Component ID="RR17_Legend_DecalSheetNew_003" Node="DecalSheetNew.003">
+  <UseTemplate Name="ASOBO_GT_Material_Emissive_Code">
+    <EMISSIVE_CODE>(L:C17_PEDESTAL_PNL_BACKLIGHT, percent) 0 max 100 min 100 / (L:RR17_KEYS_SET,bool) ! 0.12 * max (A:CIRCUIT ON:65,bool) *</EMISSIVE_CODE>
+    <DONT_OVERRIDE_BASE_EMISSIVE>True</DONT_OVERRIDE_BASE_EMISSIVE>
+  </UseTemplate>
+</Component>
+<Component ID="RR17_Legend_Cube_466" Node="Cube.466">
+  <UseTemplate Name="ASOBO_GT_Material_Emissive_Code">
+    <EMISSIVE_CODE>(L:C17_PEDESTAL_PNL_BACKLIGHT, percent) 0 max 100 min 100 / (L:RR17_KEYS_SET,bool) ! 0.12 * max (A:CIRCUIT ON:65,bool) *</EMISSIVE_CODE>
+    <DONT_OVERRIDE_BASE_EMISSIVE>True</DONT_OVERRIDE_BASE_EMISSIVE>
+  </UseTemplate>
+</Component>
+<Component ID="RR17_Legend_DecalSheetNew_008" Node="DecalSheetNew.008">
+  <UseTemplate Name="ASOBO_GT_Material_Emissive_Code">
+    <EMISSIVE_CODE>(L:C17_PEDESTAL_PNL_BACKLIGHT, percent) 0 max 100 min 100 / (L:RR17_KEYS_SET,bool) ! 0.12 * max (A:CIRCUIT ON:65,bool) *</EMISSIVE_CODE>
+    <DONT_OVERRIDE_BASE_EMISSIVE>True</DONT_OVERRIDE_BASE_EMISSIVE>
+  </UseTemplate>
+</Component>
+<Component ID="RR17_Legend_Cube_474" Node="Cube.474">
+  <UseTemplate Name="ASOBO_GT_Material_Emissive_Code">
+    <EMISSIVE_CODE>(L:C17_PEDESTAL_PNL_BACKLIGHT, percent) 0 max 100 min 100 / (L:RR17_KEYS_SET,bool) ! 0.12 * max (A:CIRCUIT ON:65,bool) *</EMISSIVE_CODE>
+    <DONT_OVERRIDE_BASE_EMISSIVE>True</DONT_OVERRIDE_BASE_EMISSIVE>
+  </UseTemplate>
+</Component>
+<Component ID="RR17_Legend_DecalSheetNew_009" Node="DecalSheetNew.009">
+  <UseTemplate Name="ASOBO_GT_Material_Emissive_Code">
+    <EMISSIVE_CODE>(L:C17_PEDESTAL_PNL_BACKLIGHT, percent) 0 max 100 min 100 / (L:RR17_KEYS_SET,bool) ! 0.12 * max (A:CIRCUIT ON:65,bool) *</EMISSIVE_CODE>
+    <DONT_OVERRIDE_BASE_EMISSIVE>True</DONT_OVERRIDE_BASE_EMISSIVE>
+  </UseTemplate>
+</Component>
+<Component ID="RR17_Legend_DecalSheetNew_007" Node="DecalSheetNew.007">
+  <UseTemplate Name="ASOBO_GT_Material_Emissive_Code">
+    <EMISSIVE_CODE>(L:C17_PEDESTAL_PNL_BACKLIGHT, percent) 0 max 100 min 100 / (L:RR17_KEYS_SET,bool) ! 0.12 * max (A:CIRCUIT ON:65,bool) *</EMISSIVE_CODE>
+    <DONT_OVERRIDE_BASE_EMISSIVE>True</DONT_OVERRIDE_BASE_EMISSIVE>
+  </UseTemplate>
+</Component>
+<Component ID="RR17_Legend_DecalSheetNew_005" Node="DecalSheetNew.005">
+  <UseTemplate Name="ASOBO_GT_Material_Emissive_Code">
+    <EMISSIVE_CODE>(L:C17_PEDESTAL_PNL_BACKLIGHT, percent) 0 max 100 min 100 / (L:RR17_KEYS_SET,bool) ! 0.12 * max (A:CIRCUIT ON:65,bool) *</EMISSIVE_CODE>
+    <DONT_OVERRIDE_BASE_EMISSIVE>True</DONT_OVERRIDE_BASE_EMISSIVE>
+  </UseTemplate>
+</Component>
+<Component ID="RR17_Legend_DecalSheetNew_006" Node="DecalSheetNew.006">
+  <UseTemplate Name="ASOBO_GT_Material_Emissive_Code">
+    <EMISSIVE_CODE>(L:C17_PEDESTAL_PNL_BACKLIGHT, percent) 0 max 100 min 100 / (L:RR17_KEYS_SET,bool) ! 0.12 * max (A:CIRCUIT ON:65,bool) *</EMISSIVE_CODE>
+    <DONT_OVERRIDE_BASE_EMISSIVE>True</DONT_OVERRIDE_BASE_EMISSIVE>
   </UseTemplate>
 </Component>
 <UseTemplate Name="DELTASIM_Finite_Knob_Template">

@@ -250,19 +250,22 @@ function rrSystems(g, mode, read, state) {
       if(good(n)&&good(alt)&&n>0)rating=Math.max(23,n)*.00607+.86+alt*.00000515;
     }
     rating=bounded(rating,.85,1.85);
-    txt('LIMIT*  '+num(limit,2),47,155,26,W,'left');
-    txt('RATING*  '+num(rating,2),47,186,26,good(rating)?C:D,'left');
-    var hot=null;
+    var expanded=mode===4,revY=expanded?43:92,hot=null,reverse=false;
     es.forEach(function(e,i){
       if(e.rev>0){
         var x=[115,247,553,685][i],col=e.rev>=99?C:Y;
-        txt(e.rev>=99?'REV':'UNLK',x,92,24,col);arc(x,92,32,220,320,col);arc(x,92,32,40,140,col);
+        reverse=true;
+        txt(e.rev>=99?'REV':'UNLK',x,revY,24,col);arc(x,revY,32,220,320,col);arc(x,revY,32,40,140,col);
       }
       if(good(e.egt)&&e.ecolor!==G&&(!hot||e.egt>hot.egt))hot=e;
     });
     var max=time('thrAt',es.some(function(e){return e.n1>=99.5;}));
     var t=time('egtAt',!!hot);
-    if(max)txt('MAX THR TIME* '+max,50,33,25,C,'left');
+    if(max)txt('MAX THR TIME* '+max,50,expanded&&reverse?722:33,25,C,'left');
+    // Center the expanded page while leaving the top alert strip clear.
+    if(expanded)g.translate(0,-60);
+    txt('LIMIT*  '+num(limit,2),47,155,26,W,'left');
+    txt('RATING*  '+num(rating,2),47,186,26,good(rating)?C:D,'left');
     if(hot){
       txt('MAX EGT  '+num(hot.egt)+String.fromCharCode(176)+'C',740,155,24,hot.ecolor,'right');
       if(t)txt('TIME* '+t,740,186,25,t.indexOf('OVER')===0?(state.seconds-state.egtAt>=600?R:Y):G,'right');

@@ -202,6 +202,12 @@ function rrPfd(g,read,bg,side){
 
 (function(){
 "use strict";
+// MSFS may bind a persistent Coherent texture once. MapUpdated supplies its
+// handle, not a heartbeat. Ordinary bitmap sources still need fresh frames.
+function rrLiveTerrain(radar,bound,awake,uid,sourceUid,src,width,height,failed){
+ return !radar&&bound&&awake&&!failed&&uid===sourceUid&&Number.isFinite(uid)&&
+  width>0&&height>0&&typeof src==='string'&&src.indexOf('JS_BINGMAP_')===0&&src.endsWith('_'+uid)
+}
 // Native terrain and weather are behind both alternating Coherent canvases.
 function rrLayers(canvas){
  let root,component,weather,wxColors,gain=-1,colors,loading=false,dead=false,retry=0,last=0,page=-1,oldRange=0;
@@ -211,7 +217,7 @@ function rrLayers(canvas){
   const old=component;component=null;
   if(old)try{old.destroy()}catch(_){}
   if(root)root.remove();
-  root=null;page=-1;oldRange=0;last=0;state.frameAt=0;state.visible=false;imageReady=false;failedImage=false
+  root=null;page=-1;oldRange=0;last=0;state.frameAt=0;state.uid=null;state.texture=false;state.visible=false;imageReady=false;failedImage=false
  }
  async function create(){
   loading=true;started=Date.now();attempt++;state.attempt=attempt;state.status='LOADING';
@@ -244,13 +250,14 @@ function rrLayers(canvas){
     earthColorsElevationRange:sdk.Vec2Subject.create(sdk.Vec2Math.create(0,20000)),wxrMode:weather,wxrColors:wxColors,
     resolution:sdk.Vec2Subject.create(sdk.Vec2Math.create(1024,1024))});
    component=node.instance;
-   // A bound image URL can survive page changes. Count simulator frames by UID.
+   // Track the bound resource even if the first callback occurs before wake.
    const owner=component,onFrame=component.onMapUpdate;
    component.onMapUpdate=(uid,src)=>{
     if(owner!==component||dead)return;
     onFrame(uid,src);
-    if(!dead&&component&&component.uid===uid&&src&&component.isAwake()){
-     state.frames++;state.frameAt=Date.now();state.uid=uid
+    if(component&&component.uid===uid&&src){
+     state.uid=uid;
+     if(component.isAwake()){state.frames++;state.frameAt=Date.now()}
     }
    };
    F.render(node,root);
@@ -304,18 +311,20 @@ function rrLayers(canvas){
     Object.assign(root.style,{left:(92+(400-half)*1.045)+'px',top:(73+(y-half)*1.067)+'px',width:2*half*1.045+'px',height:2*half*1.067+'px',display:'block'});
    }
    if(page!==mode||oldRange!==range||now-last>=250||now<last){
-    component.setPositionRadius(new LatLong(lat,lon),range*1852*half/scale);last=now;oldRange=range
+    component.setPositionRadius(new LatLong(lat,lon),range*1852*half/scale);last=now;oldRange=range;
+    state.center=[lat,lon];state.positions=(state.positions||0)+1
    }
    page=mode;root.style.transform=mode===2?'scale(1.045,1.067) rotate('+(-h)+'deg) scale('+1/1.045+','+1/1.067+')':'rotate(0deg)';
    const img=root.querySelector('img');
    state.age=now-(state.frameAt||requested);
    const src=img&&img.getAttribute('src');
    const ready=img&&src&&!failedImage&&(imageReady||img.naturalWidth>0||/^coui:\/\//i.test(src));
-   state.visible=!!(component.isBound()&&state.frameAt&&state.age<6500&&ready);
+   state.texture=rrLiveTerrain(radar,component.isBound(),component.isAwake(),component.uid,state.uid,src,img&&img.naturalWidth,img&&img.naturalHeight,failedImage);
+   state.visible=state.texture||!!(component.isBound()&&component.isAwake()&&state.frameAt&&state.age<6500&&ready);
    state.status=state.visible?'IMAGE':state.age>=6500?'STALE':!component.isBound()?'BINDING':failedImage?'IMAGE ERROR':'WAIT';
    if(state.visible){state.error='';state.lastOk=now}
    if(!state.visible&&now-(state.lastOk||started)>12000&&now-requested>12000){
-    state.error=component.isBound()?'No fresh simulator image':'No native map binding';
+    state.error=component.isBound()?'No usable simulator image':'No native map binding';
     state.status='RETRY';state.lastOk=0;dispose();retry=now+Math.min(30000,1000*attempt)
    }
   }catch(e){state.error=String(e);state.status='ERROR';dispose();retry=now+10000}
@@ -613,19 +622,22 @@ function rrSystems(g, mode, read, state) {
       if(good(n)&&good(alt)&&n>0)rating=Math.max(23,n)*.00607+.86+alt*.00000515;
     }
     rating=bounded(rating,.85,1.85);
-    txt('LIMIT*  '+num(limit,2),47,155,26,W,'left');
-    txt('RATING*  '+num(rating,2),47,186,26,good(rating)?C:D,'left');
-    var hot=null;
+    var expanded=mode===4,revY=expanded?43:92,hot=null,reverse=false;
     es.forEach(function(e,i){
       if(e.rev>0){
         var x=[115,247,553,685][i],col=e.rev>=99?C:Y;
-        txt(e.rev>=99?'REV':'UNLK',x,92,24,col);arc(x,92,32,220,320,col);arc(x,92,32,40,140,col);
+        reverse=true;
+        txt(e.rev>=99?'REV':'UNLK',x,revY,24,col);arc(x,revY,32,220,320,col);arc(x,revY,32,40,140,col);
       }
       if(good(e.egt)&&e.ecolor!==G&&(!hot||e.egt>hot.egt))hot=e;
     });
     var max=time('thrAt',es.some(function(e){return e.n1>=99.5;}));
     var t=time('egtAt',!!hot);
-    if(max)txt('MAX THR TIME* '+max,50,33,25,C,'left');
+    if(max)txt('MAX THR TIME* '+max,50,expanded&&reverse?722:33,25,C,'left');
+    // Center the expanded page while leaving the top alert strip clear.
+    if(expanded)g.translate(0,-60);
+    txt('LIMIT*  '+num(limit,2),47,155,26,W,'left');
+    txt('RATING*  '+num(rating,2),47,186,26,good(rating)?C:D,'left');
     if(hot){
       txt('MAX EGT  '+num(hot.egt)+String.fromCharCode(176)+'C',740,155,24,hot.ecolor,'right');
       if(t)txt('TIME* '+t,740,186,25,t.indexOf('OVER')===0?(state.seconds-state.egtAt>=600?R:Y):G,'right');

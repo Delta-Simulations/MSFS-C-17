@@ -20,4 +20,15 @@ for(const [i,tag] of ['LWR_P','LWR_CP','UPR_P','UPR_CP'].entries()){
 }
 stage('RR17_D5/core.js',bundle(read('startup.js'),read('compare.js'),read('core.js').split('/* guidance */').join(read('vertical.js')+'\n'+read('guidance.js')),read('active.js')));
 
+// The two stock-derived model files already in the overlay also support
+// a repeated build. Verify the specific pedestal parts on every run.
+const mdl=path.join('overlay','SimObjects','Airplanes','C17','model');
+const gltf=path.join(mdl,'C17int.gltf'),xml=path.join(mdl,'C17INT.xml');
+const model=require('./source/pedestal.cjs')(JSON.parse(fs.readFileSync(gltf,'utf8')),fs.readFileSync(xml,'utf8'));
+for(const [name,content] of [[gltf,JSON.stringify(model.g)],[xml,model.xml]]){
+ const current=fs.readFileSync(name,'utf8');
+ if(process.argv.includes('--check'))assert.ok(content===current,name);
+ else if(content!==current)fs.writeFileSync(name,content)
+}
+
 

@@ -1,4 +1,12 @@
 // D6. WTLine owns both the active and temporary plans. No automatic AP engagement.
+// GPS override makes GPS GROUND SPEED and GPS GROUND TRUE TRACK outputs.
+// Use the simulator's world velocity for the LNAV input, including in a crosswind.
+function rrGroundMotion(east,north,heading){
+ if(!Number.isFinite(east)||!Number.isFinite(north))return null;
+ const gs=Math.hypot(east,north);
+ const track=gs<0.5?heading:(Math.atan2(east,north)*180/Math.PI+360)%360;
+ return Number.isFinite(track)?{gs,track}:null
+}
 function d6Start(h,s,repo){
  const {bus,planner,fac,fms}=h,read=(n,u)=>SimVar.GetSimVarValue(n,u||'number');
  // Keep the SDK synchronizer isolated when the pilot releases GPS output.
@@ -21,10 +29,12 @@ function d6Start(h,s,repo){
  function step(now){
   if(!h.published||!h.alive)return;
   const p=active(),lat=read('PLANE LATITUDE','degrees'),lon=read('PLANE LONGITUDE','degrees');
-  const gs=read('GPS GROUND SPEED','knots'),v=read('MAGVAR','degrees'),alt=read('INDICATED ALTITUDE','feet');
-  if(![lat,lon,gs,v,alt].every(Number.isFinite))return release();
+  const hdg=read('PLANE HEADING DEGREES TRUE','degrees'),v=read('MAGVAR','degrees'),alt=read('INDICATED ALTITUDE','feet');
+  const motion=rrGroundMotion(read('VELOCITY WORLD X','knots'),read('VELOCITY WORLD Z','knots'),hdg);
+  if(!motion||![lat,lon,hdg,v,alt].every(Number.isFinite))return release();
+  const gs=motion.gs;
   pub('gps-position',{lat,long:lon,alt:alt*.3048});pub('magvar',v);pub('ground_speed',gs);
-  pub('hdg_deg_true',read('PLANE HEADING DEGREES TRUE','degrees'));pub('track_deg_true',read('GPS GROUND TRUE TRACK','degrees'));pub('zulu_time',read('ZULU TIME','seconds'));
+  pub('hdg_deg_true',hdg);pub('track_deg_true',motion.track);pub('zulu_time',read('ZULU TIME','seconds'));
   if(!h.editingPlan)ln.update();
   const i=p.activeLateralLeg,l=p.tryGetLeg(i),c=l&&l.calculated;
   const good=!!(d.is_tracking&&c&&[d.dtk,d.xtk,d.leg_distance_remaining,c.endLat,c.endLon].every(Number.isFinite));
