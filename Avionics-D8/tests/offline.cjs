@@ -3,7 +3,12 @@ process.chdir(__dirname);
 const read=p=>fs.readFileSync(p,'utf8'),root='../overlay',dir=root+'/html_ui/Pages/VCockpit/Instruments/C17/RR_CENTER_01/';
 const keys=[],values={'PLANE LATITUDE':25.81,'PLANE LONGITUDE':-80.29,'VELOCITY WORLD Z':180,'AIRSPEED TRUE':180};const vars={'VELOCITY WORLD Z':180,'VELOCITY WORLD X':0},sim={GetSimVarValue:k=>vars[k]||0,SetSimVarValue:async(k,u,v)=>{vars[k]=v},GetRegisteredId:k=>keys.includes(k)?keys.indexOf(k):keys.push(k)-1,GetSimVarValueFastReg:k=>values[keys[k]]||0};
 let Gauge;
-const env={Utils:{Clamp:(a,b,c)=>Math.min(c,Math.max(a,b))},Simplane:{getIsGrounded:()=>true,getAltitude:()=>0},console,SimVar:sim,setTimeout,clearTimeout,setInterval,clearInterval,performance,requestAnimationFrame:()=>0,cancelAnimationFrame(){},addEventListener(){},document:{addEventListener(){}},simvar:{getValueReg:k=>values[keys[k]]||0},Coherent:{on(){},call:async(k,i,v)=>{if(k.startsWith('setValueReg'))vars[keys[i]]=v;return 0}},RegisterGenericDataListener:()=>({onDataReceived(){},send(){}}),RegisterViewListener:()=>({on(){},triggerToAllSubscribers(){}}),Avionics:{Utils:{DEG2RAD:Math.PI/180,RAD2DEG:180/Math.PI}},ApproachType:{APPROACH_TYPE_UNKNOWN:0,APPROACH_TYPE_ILS:4,APPROACH_TYPE_RNAV:10},RunwayDesignator:{RUNWAY_DESIGNATOR_NONE:0},BaseInstrument:class{connectedCallback(){}Update(){}},registerInstrument:(t,g)=>Gauge=g};
+const env={Utils:{Clamp:(a,b,c)=>Math.min(c,Math.max(a,b))},console,SimVar:sim,setTimeout,clearTimeout,setInterval,clearInterval,performance,requestAnimationFrame:()=>0,cancelAnimationFrame(){},addEventListener(){},document:{addEventListener(){}},simvar:{getValueReg:k=>values[keys[k]]||0},Coherent:{on(){},call:async(k,i,v)=>{if(k.startsWith('setValueReg'))vars[keys[i]]=v;return 0}},RegisterGenericDataListener:()=>({onDataReceived(){},send(){}}),RegisterViewListener:()=>({on(){},triggerToAllSubscribers(){}}),Avionics:{Utils:{DEG2RAD:Math.PI/180,RAD2DEG:180/Math.PI}},ApproachType:{APPROACH_TYPE_UNKNOWN:0,APPROACH_TYPE_ILS:4,APPROACH_TYPE_RNAV:10},RunwayDesignator:{RUNWAY_DESIGNATOR_NONE:0},BaseInstrument:class{connectedCallback(){}Update(){}},registerInstrument:(t,g)=>Gauge=g};
+// A runtime stub cannot mask a missing import in the actual hidden gauge.
+const template=read(dir+'../RR17_D5/template.html');
+const planeTag='<script type="text/html" import-script="/JS/SimPlane.js" import-async="false"></script>';
+assert(template.includes(planeTag)&&template.indexOf(planeTag)<template.indexOf('RR17_D5/core.js'),'Load SimPlane synchronously before core');
+env.Simplane={getIsGrounded:()=>true,getAltitude:()=>0};
 env.window=env;
 const ctx=vm.createContext(env),run=f=>vm.runInContext(read(f),ctx,{filename:f});
 run(dir+'C2SDK.js');const s=env.msfssdk=env.rr17sdk;
@@ -92,5 +97,6 @@ async function test(){
  }
  
  await (async()=>eval('(async()=>{'+read('replacement.js')+'})()'))();
+ await require('./airways.cjs')({s,h,Gauge,data,env,facility,fix,a,b});
 }
 test().then(()=>process.exit(0),e=>{console.error(e);process.exit(1)})

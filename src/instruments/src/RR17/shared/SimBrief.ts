@@ -1,73 +1,103 @@
-import { rrProcSpec } from './Procedures';
+import { rrProcSpec, MAX_ROUTE_LENGTH } from './Procedures';
 export interface ImportLeg {
   id: string;
   via: string;
   hint?: { lat: number; lon: number; type: string };
 }
-function rrTransferProc(o) {
-  const x = o.proc;
-  if (!x || !Array.isArray(x.fixes)) return null;
-  const p = rrProcSpec([x.sid, x.fixes.join(' DCT '), x.star].join(' '), '', '', x.dep, x.arr);
-  return p &&
-    ['sid', 'star', 'dep', 'arr'].every((k) => x[k] === p[k]) &&
-    JSON.stringify(x.fixes) === JSON.stringify(p.fixes)
-    ? p
-    : null;
+
+const MAX_LOG = 500;
+const MAX_DRAFT_LEGS = 158;
+const MAX_PACKET = 65536;
+const inlet = (v) => (typeof v === 'string' ? v.trim().toUpperCase() : '');
+const present = (v) => (typeof v === 'string' ? !!v.trim() && !/^(NONE|0)$/i.test(v.trim()) : !!v);
+
+function rrTransferProc(x) {
+  if (!x) return null;
+  let words = x.words;
+  // A previous EFB can leave an explicit DCT-only procedure record in storage.
+  // Convert its fields once. No procedure roles are inferred from the identifiers.
+  if (
+    words === undefined &&
+    Array.isArray(x.fixes) &&
+    x.fixes.length &&
+    [x.sid, x.star].every((v) => typeof v === 'string' && /^[A-Z0-9]{0,8}$/.test(v)) &&
+    x.fixes.every((v) => typeof v === 'string' && /^[A-Z0-9]{1,7}$/.test(v))
+  ) {
+    words = [x.sid, ...x.fixes.join(' DCT ').split(' '), x.star].filter(Boolean);
+  }
+  if (!Array.isArray(words) || !words.every((w) => typeof w === 'string')) return null;
+  const spec = rrProcSpec(words.join(' '), '', '', x.dep, x.arr);
+  if (
+    !spec ||
+    spec.dep !== x.dep ||
+    spec.arr !== x.arr ||
+    spec.words.length !== words.length ||
+    spec.words.some((w, i) => w !== words[i])
+  )
+    return null;
+  return spec;
 }
+
 function rrOnly(data) {
   const bad = () => {
     throw Error('CHECK PREVIEW');
   };
   if (
     !data ||
-    !(data.schema === 2) ||
+    data.schema !== 2 ||
     !Number.isSafeInteger(data.time) ||
     data.time > Date.now() + 5000 ||
-    Date.now() - data.time > 1800000
+    Date.now() - data.time > 1800000 ||
+    !Array.isArray(data.points) ||
+    data.points.length < 2 ||
+    data.points.length > MAX_LOG + 2
   )
     bad();
-  if (!Array.isArray(data.points) || data.points.length < 2 || data.points.length > 80) bad();
-  const proc = data.reason ? null : rrTransferProc(data);
-  // Optional labels preserve the actual inbound segment. They never authorize a leg.
-  const labels = data.labels;
+  const proc = data.reason ? null : rrTransferProc(data.proc);
+  const { labels, types } = data;
   if (
     labels != null &&
     (!Array.isArray(labels) ||
       labels.length !== data.points.length ||
-      labels.some((v) => typeof v !== 'string' || !/^[A-Z0-9]{0,7}$/.test(v)))
+      labels.some((v) => typeof v !== 'string' || !/^[A-Z0-9]{0,8}$/.test(v)))
+  )
+    bad();
+  if (
+    types != null &&
+    (!Array.isArray(types) ||
+      types.length !== data.points.length ||
+      types.some((v) => !['', 'W', 'V', 'N', 'A'].includes(v)))
   )
     bad();
   const points = data.points.map((p, i) => {
     if (!Array.isArray(p) || p.length !== 4) bad();
-    const name = p[0],
-      lat = p[1],
-      lon = p[2],
-      direct = p[3];
+    const [id, lat, lon, direct] = p;
+    const end = i === 0 || i === data.points.length - 1;
+    const missing = lat === null && lon === null;
     if (
-      typeof name !== 'string' ||
-      !/^[A-Z0-9]{2,7}$/.test(name) ||
-      !Number.isFinite(lat) ||
-      !Number.isFinite(lon) ||
-      Math.abs(lat) > 90 ||
-      Math.abs(lon) > 180 ||
+      typeof id !== 'string' ||
+      !(end ? /^[A-Z][A-Z0-9]{3}$/ : /^[A-Z0-9]{1,7}$/).test(id) ||
+      (!missing &&
+        (!Number.isFinite(lat) || !Number.isFinite(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180)) ||
       ![0, 1].includes(direct) ||
-      (direct && (i === 0 || i === data.points.length - 1))
+      (direct && end)
     )
       bad();
     const label = labels && labels[i];
     const via = !i
       ? 'DEP'
-      : i === data.points.length - 1
+      : end
         ? 'ARR'
         : direct
           ? 'DCT'
           : label && label !== 'DCT'
             ? label
-            : 'GAP';
-    return { id: name, lat, lon, via };
+            : proc
+              ? 'CHECK'
+              : 'GAP';
+    return { id, lat, lon, via, type: types ? types[i] : '' };
   });
-  if (!/^[A-Z][A-Z0-9]{3}$/.test(points[0].id) || !/^[A-Z][A-Z0-9]{3}$/.test(points[points.length - 1].id))
-    bad();
+  if (points[0].id === points[points.length - 1].id) bad();
   return {
     time: data.time,
     only: true,
@@ -85,6 +115,7 @@ function rrOnly(data) {
             'CHECK DEST',
             'ROUTE TOO LONG',
             'EMPTY ROUTE',
+            'CHECK FIX DATA',
           ].includes(data.reason)
         ? data.reason
         : 'CHECK TRANSFER',
@@ -92,64 +123,28 @@ function rrOnly(data) {
     plan: { preview: true, from: points[0].id, to: points[points.length - 1].id, legs: points },
   };
 }
-function rrLog(o, d, fixes, raw, from, to, labels: string[] = []) {
-  function pos(id, f, direct) {
-    const parse = (x) =>
-      typeof x === 'number'
-        ? x
-        : typeof x === 'string' && /^-?[0-9]+(?:[.][0-9]+)?$/.test(x)
-          ? Number(x)
-          : NaN;
-    const lat = parse(f.pos_lat),
-      lon = parse(f.pos_long);
-    if (!Number.isFinite(lat) || !Number.isFinite(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180)
-      return null;
-    return [id, lat, lon, direct ? 1 : 0];
+
+type LogPoint = [string, number | null, number | null, number];
+function logPosition(f): [number | null, number | null] {
+  function coordinate(x) {
+    if (x == null || x === '') return null;
+    if (typeof x === 'number') return x;
+    if (typeof x === 'string' && /^-?[0-9]+(?:[.][0-9]+)?$/.test(x.trim())) return Number(x);
+    return NaN;
   }
-  const start = pos(from, o, false),
-    end = pos(to, d, false);
-  if (!start || !end || from === to) return null;
-  const tokens = ' ' + raw.trim().replace(/\s+/g, ' ') + ' ',
-    out = [start];
-  let prev = '';
-  for (const f of fixes) {
-    if (!f) {
-      prev = '';
-      continue;
-    }
-    const id = String(f.ident || '').toUpperCase(),
-      type = String(f.type || '').toUpperCase();
-    if ((id === 'TOD' || id === 'TOC') && ['LTLG', 'PSEUDO', 'MISC', 'WPT', ''].includes(type)) continue;
-    if (
-      id === from ||
-      id === to ||
-      !/^[A-Z0-9]{2,7}$/.test(id) ||
-      !['WPT', 'VOR', 'NDB', 'FIX', 'INT', 'DME', 'VOR/DME', 'VORDME', 'APT'].includes(type)
-    ) {
-      prev = '';
-      continue;
-    }
-    const direct =
-      prev &&
-      String(f.via_airway).toUpperCase() === 'DCT' &&
-      tokens.includes(' ' + prev + ' DCT ' + id + ' ');
-    const p = pos(id, f, direct);
-    prev = '';
-    if (!p) continue;
-    // A named SID, STAR or airway is display metadata, never an implied direct path.
-    const via = String(f.via_airway || '')
-      .trim()
-      .toUpperCase();
-    labels.push(
-      via !== 'DCT' && /^[A-Z0-9]{1,7}$/.test(via) && tokens.includes(' ' + via + ' ') ? via : ''
-    );
-    out.push(p);
-    prev = id;
-  }
-  out.push(end);
-  labels.unshift('');
-  labels.push('');
-  return out.length > 2 && out.length <= 80 ? out : null;
+  const lat = coordinate(f.pos_lat),
+    lon = coordinate(f.pos_long);
+  if (lat === null && lon === null) return [null, null];
+  if (
+    lat === null ||
+    lon === null ||
+    !Number.isFinite(lat) ||
+    !Number.isFinite(lon) ||
+    Math.abs(lat) > 90 ||
+    Math.abs(lon) > 180
+  )
+    throw Error('CHECK FIX DATA');
+  return [lat, lon];
 }
 export function rrRouteTools(host) {
   const key = 'RR17.C2.REVIEW.1';
@@ -161,7 +156,14 @@ export function rrRouteTools(host) {
     throw Error(m);
   }
   function validate(p) {
-    if (!p || !apt(p.from) || !apt(p.to) || p.from === p.to || !Array.isArray(p.legs) || p.legs.length > 40)
+    if (
+      !p ||
+      !apt(p.from) ||
+      !apt(p.to) ||
+      p.from === p.to ||
+      !Array.isArray(p.legs) ||
+      p.legs.length > MAX_DRAFT_LEGS
+    )
       bad('CHECK ROUTE');
     const legs: ImportLeg[] = [];
     for (let a of p.legs) {
@@ -198,177 +200,111 @@ export function rrRouteTools(host) {
     if (!o || !d || !g || !apt(o.icao_code) || !apt(d.icao_code) || typeof g.route !== 'string')
       bad('CHECK OFP');
     const from = apt(o.icao_code),
-      to = apt(d.icao_code),
-      legs: ImportLeg[] = [],
-      warnings: string[] = [];
-    const warn = (w) => {
-      if (!warnings.includes(w)) warnings.push(w);
+      to = apt(d.icao_code);
+    const raw = g.route.trim().toUpperCase().replace(/\s+/g, ' ');
+    if (from === to || raw.length > MAX_ROUTE_LENGTH || /[^A-Z0-9 /.+_-]/.test(raw)) bad('CHECK ROUTE');
+    const spec = rrProcSpec(raw, from, to, o.plan_rwy, d.plan_rwy);
+    const words = spec ? spec.words : [];
+    const warnings: string[] = [];
+    const warn = (message: string) => {
+      if (!warnings.includes(message)) warnings.push(message);
     };
-    const raw = g.route.trim().toUpperCase();
-    if (raw.length > 1200 || /[^A-Z0-9 /.+_-]/.test(raw)) bad('CHECK ROUTE');
     if (!raw) warn('EMPTY ROUTE');
-    if (
-      [g.sid, g.star, g.approach, o.sid, d.star, d.approach].some(
-        (s) => typeof s === 'string' && s.trim() && !/^NONE$/i.test(s.trim())
-      )
-    )
-      warn('PROCEDURE GAP');
-    let points = data.navlog && data.navlog.fix;
-    if (!Array.isArray(points) || points.length > 500) bad('CHECK NAVLOG');
-    let fromSeen = false,
-      toSeen = false;
-    for (let item of points) {
+    if (!spec) warn('ROUTE FORMAT');
+    if (present(g.approach) || present(d.approach)) warn('APPROACH');
+    const procedureNames = [g.sid, o.sid, g.star, d.star].filter(present);
+    if (procedureNames.some((v) => !words.includes(inlet(v)))) warn('CHECK SID STAR');
+
+    // The OFP route is authoritative. The log can provide position and facility
+    // hints but can omit an exit or include every point on an airway.
+    const navlog = data.navlog && data.navlog.fix;
+    const points = navlog == null ? [] : Array.isArray(navlog) ? navlog : [navlog];
+    if (points.length > MAX_LOG) bad('CHECK NAVLOG');
+    const log: LogPoint[] = [[from, ...logPosition(o), 0]];
+    const labels: string[] = [''],
+      types: string[] = ['A'];
+    let destination = false,
+      direct = procedureNames.length === 0;
+    for (const item of points) {
       if (!item || typeof item.ident !== 'string') {
         warn('FIX GAP');
         continue;
       }
-      const id = fix(item.ident),
-        type = String(item.type || '').toUpperCase(),
-        via = code(item.via_airway, /^[A-Z0-9]{1,7}$/);
-      const endpoint =
-        item === points[points.length - 1] &&
-        id === to &&
-        type === 'APT' &&
-        legs.length > 0 &&
-        via === legs[legs.length - 1].id &&
-        legs.every((l) => !l.via);
-      if ((String(item.is_sid_star) === '1' && !endpoint) || /^(SID|STAR|APPROACH|RUNWAY|RWY)$/.test(type))
-        warn('PROCEDURE GAP');
-      if (id === from && !legs.length && !fromSeen) {
-        fromSeen = true;
+      const id = inlet(item.ident),
+        type = inlet(item.type),
+        via = inlet(item.via_airway);
+      if (id === from && log.length === 1) continue;
+      if (id === to && !destination) {
+        destination = true;
         continue;
       }
-      if (id === to && !toSeen) {
-        toSeen = true;
-        continue;
-      }
-      if (toSeen) {
+      if (destination) {
         warn('CHECK DEST');
         continue;
       }
       if (
-        (id === 'TOC' || id === 'TOD') &&
-        ['ltlg', 'pseudo', 'misc', 'wpt', ''].includes(type.toLowerCase())
+        !words.includes(id) &&
+        (id === 'TOD' || id === 'TOC') &&
+        ['LTLG', 'PSEUDO', 'MISC', 'WPT', ''].includes(type)
       )
         continue;
-      if (
-        ['RWY', 'RUNWAY', 'SID', 'STAR'].includes(type) &&
-        String(item.is_sid_star) === '1' &&
-        raw.split(/\s+/).indexOf(id) < 0
-      ) {
-        warn('PROCEDURE GAP');
+      if (['RWY', 'RUNWAY', 'SID', 'STAR'].includes(type)) {
+        direct = false;
         continue;
       }
       if (
-        !id ||
+        !/^[A-Z0-9]{1,7}$/.test(id) ||
         (type === 'APT' && !apt(id)) ||
-        !['WPT', 'VOR', 'NDB', 'FIX', 'INT', 'DME', 'VOR/DME', 'VORDME', 'APT'].includes(type)
+        !['WPT', 'VOR', 'NDB', 'FIX', 'INT', 'DME', 'VOR/DME', 'VORDME', 'APT', ''].includes(type)
       ) {
         warn('UNSUPPORTED FIX');
         continue;
       }
-      if (!via || !Object.prototype.hasOwnProperty.call(item, 'via_airway')) {
-        warn('ROUTING GAP');
-        continue;
-      }
-      if (!legs.length && via !== 'DCT') {
-        warn('AIRWAY GAP');
-        continue;
-      }
-      if (legs.length >= 40) {
-        warn('ROUTE TOO LONG');
-        continue;
-      }
-      const leg: ImportLeg = { id, via: via === 'DCT' ? '' : via };
-      const pos = (v) =>
-        typeof v === 'number'
-          ? v
-          : typeof v === 'string' && /^-?[0-9]+(?:[.][0-9]+)?$/.test(v)
-            ? Number(v)
-            : NaN;
-      const lat = pos(item.pos_lat),
-        lon = pos(item.pos_long);
-      if (Number.isFinite(lat) && Number.isFinite(lon))
-        leg.hint = {
-          lat,
-          lon,
-          type: ['VOR', 'DME', 'VOR/DME', 'VORDME'].includes(type)
-            ? 'V'
-            : type === 'NDB'
-              ? 'N'
-              : type === 'APT'
-                ? 'A'
-                : '',
-        };
-      legs.push(leg);
-    }
-    // A navlog can include intermediate airway fixes. Require a complete match to
-    // either its expanded or contracted token sequence before allowing transfer.
-    const variants: string[][] = [[], []];
-    for (let i = 0; i < legs.length; i++) {
-      const l = legs[i];
-      if (l.via) variants[0].push(l.via);
-      variants[0].push(l.id);
-      if (l.via && i && legs[i - 1].via === l.via) variants[1].pop();
-      else if (l.via) variants[1].push(l.via);
-      variants[1].push(l.id);
-    }
-    const tokens = raw.split(/\s+/).filter((x) => x && x !== 'DCT');
-    if (tokens[0] === from) tokens.shift();
-    if (tokens[tokens.length - 1] === to) tokens.pop();
-    if (!variants.some((v) => v.join(' ') === tokens.join(' '))) warn('ROUTING GAP');
-    const spec = rrProcSpec(raw, from, to, o.plan_rwy, d.plan_rwy);
-    const hasProc = spec && (spec.sid || spec.star);
-    const labels: string[] = [];
-    const log = rrLog(o, d, points, raw, from, to, labels);
-    const procedureLog = hasProc ? log : null;
-    const indexed =
-      procedureLog && spec && spec.fixes.map((id) => procedureLog.map((p) => p[0]).indexOf(id));
-    const consistent =
-      spec &&
-      procedureLog &&
-      indexed &&
-      indexed.every(
-        (i, j) =>
-          i > 0 &&
-          procedureLog.filter((p) => p[0] === spec.fixes[j]).length === 1 &&
-          (!j || (i === indexed[j - 1] + 1 && procedureLog[i][3] === 1))
-      );
-    if (!legs.length && raw !== 'DCT' && !consistent) warn('CHECK DIRECT');
-    if (hasProc) warn('PROCEDURE GAP');
-    if (!toSeen && points.length === 0) warn('NO NAVLOG');
-    let plan: ReturnType<typeof validate> | null = null;
-    if (!warnings.length) plan = validate({ from, to, legs });
-    const present = (v) =>
-      v != null &&
-      v !== false &&
-      v !== 0 &&
-      (typeof v !== 'string' || (!!v.trim() && !/^(NONE|0)$/i.test(v.trim())));
-    const approach = present(g.approach) || present(d.approach),
-      gap = warnings.some((w) => !['PROCEDURE GAP', 'AIRWAY GAP', 'ROUTING GAP'].includes(w));
-    const mismatch =
-      spec &&
-      [
-        [g.sid, o.sid],
-        [g.star, d.star],
-      ].some((a, i) =>
-        a.some((v) => present(v) && String(v).trim().toUpperCase() !== (i ? spec.star : spec.sid))
-      );
-    const issue = warnings.find((w) => !['PROCEDURE GAP', 'AIRWAY GAP', 'ROUTING GAP'].includes(w));
-    const reason = approach
-      ? 'APPROACH'
-      : gap || (hasProc && !consistent)
-        ? issue || 'NAVLOG GAP'
-        : !spec
-          ? 'ROUTE FORMAT'
-          : mismatch
-            ? 'CHECK SID STAR'
+      if (via !== 'DCT' || String(item.is_sid_star) === '1') direct = false;
+      const kind = ['VOR', 'VORDME', 'VOR/DME', 'DME'].includes(type)
+        ? 'V'
+        : type === 'NDB'
+          ? 'N'
+          : type === 'APT'
+            ? 'A'
             : '';
+      labels.push(via !== 'DCT' && words.includes(via) ? via : '');
+      types.push(kind);
+      log.push([id, ...logPosition(item), via === 'DCT' ? 1 : 0]);
+    }
+    log.push([to, ...logPosition(d), 0]);
+    labels.push('');
+    types.push('A');
+
+    // Keep the existing draft transfer for positively identified direct legs.
+    // Any additional route word (including an airway) goes through the CDU
+    // database, even if the log is missing all the intermediate waypoints.
+    const ids = words.filter((w) => w !== 'DCT'),
+      fixes = log.slice(1, -1);
+    let plan: ReturnType<typeof validate> | null = null;
+    if (
+      !warnings.length &&
+      direct &&
+      fixes.length <= MAX_DRAFT_LEGS &&
+      fixes.length === ids.length &&
+      !words.some((w, i) => w === 'DCT' && i && words[i - 1] === 'DCT') &&
+      (fixes.length > 0 || (words.length === 1 && words[0] === 'DCT')) &&
+      fixes.every(([id], i) => id === ids[i] && fix(id) && (!i || id !== ids[i - 1]))
+    ) {
+      const legs: ImportLeg[] = fixes.map(([id, lat, lon], i) => {
+        const leg: ImportLeg = { id, via: '' };
+        if (lat !== null && lon !== null) leg.hint = { lat, lon, type: types[i + 1] };
+        return leg;
+      });
+      plan = validate({ from, to, legs });
+    }
+    const reason = warnings[0] || '';
     return {
       reason,
-      proc: reason ? null : spec,
+      proc: reason || plan ? null : spec,
       log: plan ? null : log,
       labels: plan ? undefined : labels,
+      types: plan ? undefined : types,
       from,
       to,
       plan,
@@ -419,7 +355,7 @@ export function rrRouteTools(host) {
     if (typeof host.GetStoredData !== 'function') bad('NO TABLET LINK');
     const s = host.GetStoredData(key);
     if (!s) bad('NO TABLET DRAFT');
-    if (typeof s !== 'string' || s.length > 9000) bad('CHECK TRANSFER');
+    if (typeof s !== 'string' || s.length > MAX_PACKET) bad('CHECK TRANSFER');
     let obj;
     try {
       obj = JSON.parse(s);
@@ -438,18 +374,21 @@ export function rrRouteTools(host) {
     return { time: obj.time, plan: validate(obj.plan) };
   }
   function publish(preview) {
-    if (preview && !preview.plan && preview.log && preview.warnings.length) {
+    if (preview && !preview.plan && preview.log) {
       const packet = {
         schema: 2,
         time: Date.now(),
         points: preview.log,
         labels: preview.labels,
+        types: preview.types,
         reason: preview.reason,
         proc: preview.proc || null,
       };
       const expected = rrOnly(packet);
       if (typeof host.SetStoredData !== 'function') bad('NO TABLET LINK');
-      host.SetStoredData(key, JSON.stringify(packet));
+      const encoded = JSON.stringify(packet);
+      if (encoded.length > MAX_PACKET) bad('ROUTE TOO LONG');
+      host.SetStoredData(key, encoded);
       if (JSON.stringify(read()) !== JSON.stringify(expected)) bad('CHECK PREVIEW');
       return;
     }

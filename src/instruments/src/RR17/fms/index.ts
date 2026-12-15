@@ -1,5 +1,6 @@
 import { rr5Libraries } from './Startup';
-import { rrProof, rr5Match } from '../shared/RouteComparison';
+import { rrProof } from '../shared/RouteComparison';
+import { rrExpandedMatch } from '../shared/Expanded';
 import { shareActivePlan } from './ActivePlan';
 import { geometry, prefix, report, publish, write, split } from './Path';
 import { d6Start } from './Guidance';
@@ -102,13 +103,13 @@ async function boot(owner) {
         await mod.calculate(0);
         const check = await w.WTLineFlightPlanRouteUtils.createRouteFromFlightPlan(fac, mod);
         owner.readback = check;
-        if (!rr5Match(route, check)) throw Error('MOD ROUTE DIFF');
         const expectedLegs = Array.from(mod.legs(), (l: any) => [l.leg.type, l.leg.fixIcao]);
         const [a, b] = await Promise.all(
           [route.departureAirport, route.destinationAirport].map((q) =>
             fac.getFacility(s.FacilityType.Airport, q)
           )
         );
+        if (!(await rrExpandedMatch(s, fac, fms, route, check, mod, a, b))) throw Error('MOD ROUTE DIFF');
         const rows = geometry(s, mod, a, b);
         if (!owner.alive || op !== this.loadOpId) return false;
         fms.execModFlightPlan();

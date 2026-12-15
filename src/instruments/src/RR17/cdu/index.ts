@@ -88,6 +88,8 @@ export function registerCdu(head: 1 | 2 | 3 | 4, tag: 'LWR_P' | 'LWR_CP' | 'UPR_
     preview?: boolean;
   }
   type ScreenRow = (string | number | boolean | undefined | null)[];
+  // The preview channel has room for 160 points including both airports.
+  const draftLimit = 158;
   const blankPlan = (): Draft => ({ from: '', to: '', legs: [] });
   const fmt = (x, d = 0) => (Number.isFinite(x) ? x.toFixed(d) : '---');
   const trim = (x, n = 12) => String(x || '').slice(0, n);
@@ -113,12 +115,11 @@ export function registerCdu(head: 1 | 2 | 3 | 4, tag: 'LWR_P' | 'LWR_CP' | 'UPR_
     const clean = (p) => ({
       from: p.from,
       to: p.to,
+      sid: p.sid,
       legs: p.legs.map((l) => ({ id: l.id, via: l.via || '', hint: l.hint })),
     });
     const current = () =>
-      ['TABLET', 'PROC'].includes(h.page) && h.transfer && h.transfer.only
-        ? h.transfer.plan
-        : clean(h.plan);
+      h.page === 'TABLET' && h.transfer && h.transfer.only ? h.transfer.plan : clean(h.plan);
     const pack = (s) => {
       let n = 0;
       if (!/^[A-Z0-9]{1,7}$/.test(s)) throw Error('IDENT');
@@ -137,15 +138,19 @@ export function registerCdu(head: 1 | 2 | 3 | 4, tag: 'LWR_P' | 'LWR_CP' | 'UPR_
       return [pack(i.ident), f.lat, f.lon, Math.max(0, 'AWVN'.indexOf(i.type) + 1)];
     }
     async function resolve(p, valid) {
-      if (!p.from || !p.to || p.from === p.to || p.legs.length > 40) throw Error('GAP');
+      if (!p.from || !p.to || p.from === p.to || p.legs.length > draftLimit) throw Error('GAP');
       const list = [point(await h.nav.lookup(p.from, true))];
-      let prev = null;
+      let prev = p.sid ? await h.nav.sidExit(p) : null;
+      if (prev && p.legs.length && (p.legs[0].via || p.legs[0].id !== prev.ident)) {
+        list.push(point(await h.nav.facility(prev)));
+      }
       for (const l of p.legs) {
         if (!valid()) throw Error('CHANGED');
         const f = await h.nav.lookup(l.id, false, l.hint);
         if (l.via) {
           const chain = await h.nav.airway(prev, f.icaoStruct, l.via);
-          if (!chain.length || list.length + chain.length >= 160) throw Error('GAP');
+          if (!chain.length) throw Error('GAP');
+          if (list.length + chain.length >= 160) return [];
           for (const i of chain) {
             if (!valid()) throw Error('CHANGED');
             list.push(point(await h.nav.facility(i)));
@@ -154,7 +159,7 @@ export function registerCdu(head: 1 | 2 | 3 | 4, tag: 'LWR_P' | 'LWR_CP' | 'UPR_
         prev = f.icaoStruct;
       }
       list.push(point(await h.nav.lookup(p.to, true)));
-      if (list.length > 160) throw Error('LIMIT');
+      if (list.length > 160) return [];
       return list;
     }
     async function publish(id, p, ack) {
@@ -163,17 +168,24 @@ export function registerCdu(head: 1 | 2 | 3 | 4, tag: 'LWR_P' | 'LWR_CP' | 'UPR_
         let list: number[][] = [],
           state = 0;
         if (p.preview) {
-          list = p.legs.map((l, i) => [
-            pack(l.id),
-            l.lat,
-            l.lon,
-            (i === 0 || i === p.legs.length - 1 ? 1 : 2) + (l.via !== 'DCT' ? 10 : 0),
-          ]);
-          state = 3;
+          // An OFP may have a valid route string but no positional navlog. Never invent coordinates.
+          if (
+            p.legs.length > 2 &&
+            p.legs.length <= 160 &&
+            p.legs.every((l) => Number.isFinite(l.lat) && Number.isFinite(l.lon))
+          ) {
+            list = p.legs.map((l, i) => [
+              pack(l.id),
+              l.lat,
+              l.lon,
+              (i === 0 || i === p.legs.length - 1 ? 1 : 2) + (l.via === 'GAP' ? 10 : 0),
+            ]);
+            state = 3;
+          }
         } else if (p.from || p.to || p.legs.length) {
           try {
             list = await resolve(p, valid);
-            state = ack ? 2 : 1;
+            state = !list.length ? 0 : ack ? 2 : 1;
           } catch (_) {
             state = -1;
             retryAt = Date.now() + 30000;
@@ -632,13 +644,12 @@ export function registerCdu(head: 1 | 2 | 3 | 4, tag: 'LWR_P' | 'LWR_CP' | 'UPR_
             'AUTOPILOT MASTER',
             'AUTOPILOT NAV1 LOCK',
             'AUTOPILOT APPROACH HOLD',
-            'GPS IS ACTIVE FLIGHT PLAN',
-            'GPS IS ACTIVE WAY POINT',
             'GPS IS DIRECTTO FLIGHTPLAN',
             'GPS IS APPROACH ACTIVE',
-          ].every((n) => io.read(n, 'Bool') === 0);
+          ].every((n) => io.read(n, 'Bool') === 0) &&
+          io.read('L:RR17_D1_5_GUIDE', 'number') !== 1;
         if (!route || !this.transfer.proc) this.fail('CHECK PROC FIRST');
-        else if (!live()) this.fail('PARK EMPTY GPS');
+        else if (!live()) this.fail('PARK / NAV OFF');
         else {
           this.readyRoute = null;
           this.ack = null;
@@ -657,6 +668,12 @@ export function registerCdu(head: 1 | 2 | 3 | 4, tag: 'LWR_P' | 'LWR_CP' | 'UPR_
               });
             },
             (m) => {
+              this.ack = {
+                route,
+                gps: false,
+                first: this.nav.first(route),
+                draft: JSON.stringify(this.plan),
+              };
               this.goto('AFPL');
               this.msg = m;
             }
@@ -968,11 +985,18 @@ export function registerCdu(head: 1 | 2 | 3 | 4, tag: 'LWR_P' | 'LWR_CP' | 'UPR_
               async () => {
                 if (JSON.stringify((this.rrSource || this.link).read()) !== JSON.stringify(this.transfer))
                   throw Error('RELOAD TABLET');
-                return this.nav.rrProcedure(this.transfer);
+                // Keep the source transfer immutable for the EXEC-time freshness check.
+                const candidate = { ...this.transfer };
+                const route = await this.nav.rrProcedure(candidate);
+                if (!candidate.draft) throw Error('CHECK DRAFT');
+                if (candidate.draft.legs.length > draftLimit) throw Error('ROUTE TOO LONG');
+                return { draft: candidate.draft, route };
               },
-              (r) => {
+              ({ draft, route }) => {
+                this.plan = draft;
+                this.ack = null;
                 this.goto('PROC');
-                this.readyRoute = r;
+                this.readyRoute = route;
               }
             );
           } else if (this.transfer.only) this.fail(this.transfer.reason);
@@ -1161,7 +1185,7 @@ export function registerCdu(head: 1 | 2 | 3 | 4, tag: 'LWR_P' | 'LWR_CP' | 'UPR_
             const j = this.pageNo * 5 + row - 1,
               leg = plan.legs[j];
             if (x && leg && /^[A-Z0-9]{1,7}$/.test(x)) {
-              if (plan.legs.length >= 40) this.fail('ROUTE FULL');
+              if (plan.legs.length >= draftLimit) this.fail('ROUTE FULL');
               else
                 await this.run(
                   'CHECK AIRWAY',
@@ -1224,12 +1248,12 @@ export function registerCdu(head: 1 | 2 | 3 | 4, tag: 'LWR_P' | 'LWR_CP' | 'UPR_
               this.scratch = '';
               this.pageNo = Math.min(this.pageNo, this.pages() - 1);
             } else if (!m) this.fail('FIX OR VIA/FIX');
-            else if (j === 0 && m[1]) this.fail('ENTER ENTRY FIX');
-            else if (j >= 40) this.fail('ROUTE FULL');
+            else if (j === 0 && m[1] && m[1] !== 'DCT' && !plan.sid) this.fail('ENTER ENTRY FIX');
+            else if (j >= draftLimit) this.fail('ROUTE FULL');
             else if ([plan.legs[j - 1], plan.legs[j + 1]].some((v) => v && v.id === m[2]))
               this.fail('DUPLICATE FIX');
             else {
-              const leg = { id: m[2], via: m[1] || '' };
+              const leg = { id: m[2], via: m[1] === 'DCT' ? '' : m[1] || '' };
               plan.legs[j] = leg;
               this.scratch = '';
               this.ack = null;
@@ -1264,7 +1288,7 @@ export function registerCdu(head: 1 | 2 | 3 | 4, tag: 'LWR_P' | 'LWR_CP' | 'UPR_
             d = this.plan;
           if (x || !f) return this.fail('SEARCH FIX FIRST');
           const id = f.icaoStruct.ident;
-          if (d.legs.length >= 40) return this.fail('ROUTE FULL');
+          if (d.legs.length >= draftLimit) return this.fail('ROUTE FULL');
           if (d.legs.length && d.legs[d.legs.length - 1].id === id) return this.fail('DUPLICATE FIX');
           d.legs.push({
             id,
@@ -1384,6 +1408,15 @@ export function registerCdu(head: 1 | 2 | 3 | 4, tag: 'LWR_P' | 'LWR_CP' | 'UPR_
         }
       );
     }
+    transferRows(): ScreenRow[] {
+      const { plan, proc, only } = this.transfer;
+      const legs = only ? plan.legs.slice(1, -1) : plan.legs;
+      if (proc && (!legs.length || plan.legs.length > 160)) {
+        // The nav database classifies each word when CHECK PROC is pressed.
+        return proc.words.map((word: string, i: number) => [word, String(i + 1)]);
+      }
+      return legs.map((l) => [l.id, proc && (!l.via || l.via === 'GAP') ? 'CHECK' : l.via || 'DCT']);
+    }
     pages() {
       if (this.page === 'DRAFTLIST' && this.draftPicker)
         return Math.max(1, Math.ceil(this.draftPicker.list.length / 5));
@@ -1391,16 +1424,15 @@ export function registerCdu(head: 1 | 2 | 3 | 4, tag: 'LWR_P' | 'LWR_CP' | 'UPR_
       if (this.page === 'ALEGS' && this.shared) return Math.max(1, Math.ceil(this.shared.legs.length / 5));
       if (this.page === 'FIXLIST') return Math.ceil(this.pick.list.length / 5);
       if (this.page === 'IDX' || this.page === 'MSN') return 2;
-      if (this.page === 'TABLET')
-        return Math.max(1, Math.ceil((this.transfer.plan.legs.length - (this.transfer.only ? 2 : 0)) / 4));
+      if (this.page === 'TABLET') return Math.max(1, Math.ceil(this.transferRows().length / 4));
       if (this.page === 'EFB') return Math.max(1, Math.ceil(this.efb.length / 5));
       if (this.page === 'REVIEW')
-        return (
-          Math.max(1, Math.ceil(this.plan.legs.length / 4)) +
-          (this.plan.sid || this.plan.star || this.plan.app ? 1 : 0)
+        return Math.max(
+          1,
+          Math.ceil(this.plan.legs.length / 4) + (this.plan.sid || this.plan.star || this.plan.app ? 1 : 0)
         );
       if (this.page === 'LEGS' || this.page === 'SLEGS')
-        return Math.min(8, 1 + Math.floor(this.activePlan().legs.length / 5));
+        return 1 + Math.floor(this.activePlan().legs.length / 5);
       return 1;
     }
     model() {
@@ -1531,8 +1563,8 @@ export function registerCdu(head: 1 | 2 | 3 | 4, tag: 'LWR_P' | 'LWR_CP' | 'UPR_
         const w = this.transfer.proc;
         rows = [
           [this.transfer.plan.from + ' ' + w.dep, this.transfer.plan.to + ' ' + w.arr, 'FROM', 'TO'],
-          [w.sid, w.star, 'SID', 'STAR'],
-          [w.fixes[0], w.fixes[w.fixes.length - 1], 'EXIT', 'ENTRY'],
+          [plan.sid?.name || 'NONE', plan.star?.name || 'NONE', 'SID', 'STAR'],
+          [plan.sid?.tr || '--', plan.star?.tr || '--', 'EXIT', 'ENTRY'],
           ['MSFS AVIONICS'],
           ['NO GPS LOAD'],
           ['<CANCEL', 'USE EXEC'],
@@ -1540,24 +1572,13 @@ export function registerCdu(head: 1 | 2 | 3 | 4, tag: 'LWR_P' | 'LWR_CP' | 'UPR_
       } else if (p === 'TABLET') {
         title = this.transfer.only
           ? this.transfer.proc
-            ? 'CHECK SID / STAR'
+            ? 'SIMBRIEF ROUTE'
             : 'PREVIEW / GAPS'
           : 'SIMBRIEF REVIEW';
         const x = this.transfer.plan;
         rows = [[x.from, x.to, 'DEP', 'ARR']];
-        for (let j = 0; j < 4; j++) {
-          const i = o * 4 + j + (this.transfer.only ? 1 : 0),
-            v = this.transfer.only && i >= x.legs.length - 1 ? null : x.legs[i];
-          let label = (v && v.via) || 'DCT';
-          const proc = this.transfer.proc;
-          if (v && proc && label === 'GAP') {
-            const first = x.legs.findIndex((l) => l.id === proc.fixes[0]),
-              last = x.legs.findIndex((l) => l.id === proc.fixes[proc.fixes.length - 1]);
-            if (proc.sid && first > 0 && i <= first) label = proc.sid;
-            else if (proc.star && last >= first && last > 0 && i > last) label = proc.star;
-          }
-          rows.push(v ? [v.id, label] : []);
-        }
+        const transferRows = this.transferRows();
+        for (let j = 0; j < 4; j++) rows.push(transferRows[o * 4 + j] || []);
         rows.push([
           '<CANCEL',
           o === this.pages() - 1
@@ -1916,7 +1937,7 @@ export function registerCdu(head: 1 | 2 | 3 | 4, tag: 'LWR_P' | 'LWR_CP' | 'UPR_
                     l.via || '',
                     l.hint && l.hint.selected ? l.hint.type + ' ' + l.hint.selected.region : '',
                   ]
-                : j === plan.legs.length && j < 40
+                : j === plan.legs.length && j < draftLimit
                   ? ['-----', '']
                   : []
           );

@@ -27,12 +27,12 @@ export function rrProof(r: FlightPlanRoute) {
     }),
   ]);
 }
-export function rr5Match(a: FlightPlanRoute | null, b: FlightPlanRoute | null): boolean {
-  const text = (v) =>
-    String(v || '')
-      .trim()
-      .toUpperCase();
-  const id = (q) => text(q && q.ident);
+const text = (v) =>
+  String(v || '')
+    .trim()
+    .toUpperCase();
+const id = (q) => text(q && q.ident);
+export function rrRouteHeadersMatch(a: FlightPlanRoute | null, b: FlightPlanRoute | null): boolean {
   const rw = (q) => {
     const n = q && (q.number || q.runwayNumber);
     return n ? String(Number(n)) + text(q.designator) : '';
@@ -44,7 +44,10 @@ export function rr5Match(a: FlightPlanRoute | null, b: FlightPlanRoute | null): 
     if (rw(a[field]) !== rw(b[field])) return false;
   for (const field of ['departure', 'arrival', 'departureTransition', 'arrivalTransition'])
     if (text(a[field]) !== text(b[field])) return false;
-  if (rrAppKey(a) !== rrAppKey(b)) return false;
+  return rrAppKey(a) === rrAppKey(b);
+}
+export function rr5Match(a: FlightPlanRoute | null, b: FlightPlanRoute | null): boolean {
+  if (!a || !b || !rrRouteHeadersMatch(a, b)) return false;
   const ids = (r: FlightPlanRoute) => r.enroute.map((e) => id(e && e.fixIcao));
   const left = ids(a),
     right = ids(b);

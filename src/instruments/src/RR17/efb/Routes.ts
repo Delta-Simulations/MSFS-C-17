@@ -163,7 +163,7 @@ function rrTablet(el, host, qrMaker) {
       out.textContent = p.from + '  /  ' + p.to + '    AIRAC ' + p.cycle + '\n' + p.route;
       msg.textContent =
         p.log && p.proc
-          ? 'Check on CDU / ' + [p.proc.sid, ...p.proc.fixes, p.proc.star].filter(Boolean).join(' ')
+          ? 'Review on CDU and select CHECK PROC to resolve this route against the simulator database.'
           : p.warnings.length
             ? (p.log ? 'Preview only / ' : 'Review only / ') + (p.reason || p.warnings.join(' / '))
             : 'Check airports and route. CDU validation still required.';

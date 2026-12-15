@@ -16,13 +16,17 @@ Keep the backup printed by the installer. To restore with the sim closed, remove
 
 ## SimBrief import
 
-OFFLINE ONLY for the revised importer. The tablet loads H1Routes.js and shares the CDU parser. Direct routes may include intermediate airports. For a procedure flight, choose Check on CDU, then open IDX page 2 and select TABLET. Review each page and use CHECK PROC. Confirm the runway and transition before pressing EXEC. A preview with missing fixes stays blocked. Named segments identify the planned inbound procedure or airway. The FMS calculates the active path after execution.
+OFFLINE ONLY for the revised importer. The tablet loads H1Routes.js and shares the CDU parser. Direct routes may include intermediate airports. For a procedure flight, choose Check on CDU, then open IDX page 2 and select TABLET. Review each page and use CHECK PROC. Confirm the runway and transition before pressing EXEC. The CDU checks the route words against simulator navdata even when the log has no intermediate coordinates. Unknown or ambiguous facilities block execution. Named segments identify the planned inbound procedure or airway. The FMS calculates the active path after execution.
 
 ## Test
 1. Open FIX or DATABASE → SEARCH. Enter an airport, intersection, VOR or NDB at L1. Check the region and coordinates before selecting a duplicate. ADD DRAFT at R5 appends the result to the local draft.
 2. Enter KMIA to KMCO with PBI as the intermediate point. REVIEW and EXEC. Check AVIONICS MATCH, the shared active plan and the ND. Draft changes remain local until execution.
-3. For an airway use the right key beside the entry fix in draft LEGS. Use DEP/ARR for procedures. Availability depends on simulator data.
+3. For an airway, enter VIA/EXIT in draft LEGS or use the right key beside an entry fix. After a SID the first VIA/EXIT can start at the departure exit. Use DEP/ARR for procedures. Availability depends on simulator data.
 4. In a simulator flight with the autopilot master on and a valid leg, FOLLOW requests GPS and NAV. Verify actual capture and sequencing. A blank GPS waypoint identifier can prevent confirmation.
+
+## Route checks
+
+**OFFLINE ONLY** for all twelve route cases. Both imported and typed entries passed the check for a SID with an airway and STAR, a SID with two airways and a direct segment before a STAR, either procedure alone, an airway alone and ten fixes. The suite uses synthetic facilities and the bundled WTLine flight planner. It checks the complete waypoint sequence and rejects an altered airway interior. A shared boundary fix counts once.
 
 ## Display controls and approach checks
 

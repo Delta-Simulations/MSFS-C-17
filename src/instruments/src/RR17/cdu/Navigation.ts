@@ -1,3 +1,5 @@
+import type { Icao } from '../shared/Types';
+import { boundary, resolveDraft } from './RouteDraft';
 import { timeout } from './IO';
 import { rrProof, rr5Match } from '../shared/RouteComparison';
 import { readFms } from './FlightPlan';
@@ -409,6 +411,16 @@ export function navService(host, head: number) {
     if (unique.length !== 1) throw Error(text + (unique.length ? ' AMBIGUOUS' : ' NOT FOUND'));
     return facility(unique[0]);
   }
+  async function sidExit(draft) {
+    if (!draft.sid) return null;
+    const airport = await lookup(draft.from, true);
+    return boundary(airport, draft.sid, true, sdk);
+  }
+  async function hasAirway(entry, via) {
+    if (!entry || !'WV'.includes(entry.type)) return false;
+    const record = await timeout(loader.getFacility(sdk.FacilityType.Intersection, entry), 4000);
+    return !!record && (record.routes || []).some((r) => r.name === via);
+  }
   async function airwayPoints(entry, via) {
     if (!entry || !via) throw Error('AIRWAY GAP');
     await ready();
@@ -525,8 +537,8 @@ export function navService(host, head: number) {
     const r = utils.emptyRoute();
     r.departureAirport = (await lookup(draft.from, true)).icaoStruct;
     r.destinationAirport = (await lookup(draft.to, true)).icaoStruct;
-    const full: any[] = [];
-    let prev = null;
+    const full: Icao[] = [];
+    let prev: Icao | null = null;
     const distance = (a, b) => {
       const rad = Math.PI / 180;
       const x =
@@ -554,15 +566,19 @@ export function navService(host, head: number) {
     )
       throw Error('CHECK AIRPORT');
     if (sid) {
+      prev = boundary(startA, sid, true, sdk);
       r.departure = sid.name;
       r.departureTransition = sid.tr;
       setRw(r.departureRunway, sid.rw);
     }
     if (star) {
+      boundary(endA, star, false, sdk);
       r.arrival = star.name;
       r.arrivalTransition = star.tr;
       setRw(r.destinationRunway, star.rw);
     }
+    if (!sid && draft.dep) setRw(r.departureRunway, draft.dep);
+    if (!star && !app && draft.arr) setRw(r.destinationRunway, draft.arr);
     if (app) {
       if (star && star.rw && app.rw && star.rw !== app.rw) throw Error('RWY MISMATCH');
       setRw(r.destinationRunway, app.rw);
@@ -586,6 +602,7 @@ export function navService(host, head: number) {
       if (!Number.isFinite(detour) || detour > Math.max(3 * direct, direct + 650))
         throw Error(leg.id + ' FAR CHECK ID');
       q.fixIcao = resolved.icaoStruct;
+      if (!leg.via && !r.enroute.length && sid && same(prev, q.fixIcao)) continue;
       if (leg.via) {
         for (const point of await airway(prev, q.fixIcao, leg.via)) full.push(point);
         q.via = leg.via;
@@ -600,94 +617,11 @@ export function navService(host, head: number) {
     return r;
   }
   async function rrProcedure(t) {
-    const spec = t.proc,
-      log = t.plan.legs;
-    if (!t.only || !spec) throw Error('NO PROCEDURE');
+    if (!t.only || !t.proc || !Array.isArray(t.proc.words)) throw Error('NO PROCEDURE');
     await ready();
-    const a = await lookup(t.plan.from, true),
-      b = await lookup(t.plan.to, true);
-    const near = (x, y) => !!x && !!y && Math.abs(x.lat - y.lat) < 0.05 && Math.abs(x.lon - y.lon) < 0.05;
-    if (!near(a, log[0]) || !near(b, log[log.length - 1])) throw Error('AIRPORT DIFF');
-    const f: { icao: any; index: number }[] = [];
-    for (let j = 0; j < spec.fixes.length; j++) {
-      const name = spec.fixes[j],
-        hits = log.map((l, i) => (l.id === name ? i : -1)).filter((i) => i >= 0);
-      if (hits.length !== 1 || (j && (hits[0] !== f[j - 1].index + 1 || log[hits[0]].via !== 'DCT')))
-        throw Error(name + ' LOG GAP');
-      const pos = log[hits[0]];
-      if (!Number.isFinite(pos.lat) || !Number.isFinite(pos.lon)) throw Error(name + ' POS DIFF');
-      const boundaries: any[][] = [];
-      for (const [enabled, options, label, dep] of [
-        [j === 0, a.departures, spec.sid, true],
-        [j === spec.fixes.length - 1, b.arrivals, spec.star, false],
-      ]) {
-        if (!enabled || !label) continue;
-        const selected = (options || []).filter((o) => o.name === label);
-        if (selected.length !== 1) throw Error(label + ' NOT FOUND');
-        const proc = selected[0],
-          trans = proc.enRouteTransitions || [];
-        const ends = (trans.length ? trans.filter((x) => x.name).map((x) => x.legs) : [proc.commonLegs])
-          .map((legs) => legs && legs[dep ? legs.length - 1 : 0])
-          .map((l) => l && l.fixIcaoStruct)
-          .filter((q) => q && id(q) === name);
-        if (!ends.length) throw Error(label + ' TRANS DIFF');
-        boundaries.push(ends);
-      }
-      const loc = await lookup(name, false, { lat: pos.lat, lon: pos.lon, boundaries });
-      if (!near(loc, log[hits[0]])) throw Error(name + ' POS DIFF');
-      f.push({ icao: loc.icaoStruct, index: hits[0] });
-    }
-    function match(airport, label, departure, runway, point) {
-      const options = (departure ? airport.departures : airport.arrivals) || [];
-      const list = options.filter((x) => x.name === label);
-      if (list.length !== 1) throw Error(label + ' NOT FOUND');
-      const proc = list[0],
-        runways = proc.runwayTransitions || [];
-      if (runways.length) {
-        if (!runway) throw Error(label + ' NEED RWY');
-        const hit = runways.filter(
-          (x) => sdk.RunwayUtils.getRunwayNameString(x.runwayNumber, x.runwayDesignation) === runway
-        );
-        if (hit.length !== 1) throw Error(label + ' RWY DIFF');
-      } else if (runway) {
-        const found = (airport.runways || []).some((rw, i) =>
-          sdk.RunwayUtils.getOneWayRunways(rw, i).some((end) => end.designation === runway)
-        );
-        if (!found) throw Error(label + ' RWY DIFF');
-      }
-      const endsAt = (legs) => {
-        const leg = legs && legs[departure ? legs.length - 1 : 0];
-        return leg && same(leg.fixIcaoStruct, point);
-      };
-      const transitions = proc.enRouteTransitions || [],
-        matched = transitions.filter((x) => x.name && endsAt(x.legs));
-      if (matched.length === 1) return matched[0].name;
-      if (!transitions.length && endsAt(proc.commonLegs)) return '';
-      throw Error(label + ' TRANS DIFF');
-    }
-    const utils = sdk.FlightPlanRouteUtils,
-      route = utils.emptyRoute();
-    route.departureAirport = a.icaoStruct;
-    route.destinationAirport = b.icaoStruct;
-    route.departure = spec.sid;
-    route.arrival = spec.star;
-    route.departureTransition = spec.sid ? match(a, spec.sid, true, spec.dep, f[0].icao) : '';
-    route.arrivalTransition = spec.star ? match(b, spec.star, false, spec.arr, f[f.length - 1].icao) : '';
-    for (const pair of [
-      [route.departureRunway, spec.dep],
-      [route.destinationRunway, spec.arr],
-    ]) {
-      if (pair[1]) {
-        pair[0].number = pair[1].slice(0, 2);
-        pair[0].designator = pair[1].slice(2);
-      }
-    }
-    // Retain the explicit DCT to the arrival entry so WTLine can merge its duplicate IF.
-    for (const q of f.slice(spec.sid ? 1 : 0)) {
-      const leg = utils.emptyEnrouteLeg();
-      leg.fixIcao = q.icao;
-      route.enroute.push(leg);
-    }
+    const draft = await resolveDraft(t, { lookup, facility, hasAirway, airwayPoints, same }, sdk);
+    const route = await prepare(draft);
+    t.draft = draft;
     return route;
   }
   const matches = rr5Match;
@@ -756,6 +690,7 @@ export function navService(host, head: number) {
   return {
     ready,
     airwayPoints,
+    sidExit,
     rrProcedure,
     lookup,
     current,

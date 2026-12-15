@@ -5,7 +5,7 @@ manager.sendRouteToAvionics=async r=>{assert(rr5Match(route,r));sync.set(r)};
 manager.requestAvionicsRoute=async()=>{requests.notify(manager,17);return 17};
 s.FacilityLoader.prototype.searchByIdentWithIcaoStructs=async(t,id)=>[data[id].icaoStruct];
 const ids=['KMIA','CSALT','DEALZ','LIIVV','PADUS','QUIZR','SURFR','HIJON','PARRX','HAANZ','WONMR','KMCO'];
-const packet={schema:2,time:Date.now(),proc:{sid:'FOLZZ3',star:'ALYNA4',fixes:['PADUS','QUIZR','SURFR'],dep:route.departureRunway.number,arr:route.destinationRunway.number},points:ids.map(id=>[id,data[id].lat,data[id].lon,['QUIZR','SURFR'].includes(id)?1:0])};
+const packet={schema:2,time:Date.now(),proc:{words:['FOLZZ3','PADUS','DCT','QUIZR','DCT','SURFR','ALYNA4'],dep:route.departureRunway.number,arr:route.destinationRunway.number},points:ids.map(id=>[id,data[id].lat,data[id].lon,['QUIZR','SURFR'].includes(id)?1:0])};
 env.GetStoredData=()=>JSON.stringify(packet);
 Object.assign(vars,{'CIRCUIT ON:70':1,'L:C17_Cpit_Pacs':1,'L:C17_DU_LWR_P_BRT':67,'SIM ON GROUND':1});
 env.BaseInstrument.prototype.querySelector=()=>({style:{}});
@@ -25,7 +25,7 @@ assert.equal(cdu.model().title,'ACT FLT PLN');assert.equal(cdu.model().rows[3][0
 await cdu.press('L3');assert.equal(cdu.model().title,'ACT LEGS');
 const names=[];for(let i=0;i<cdu.pages();i++){names.push(...cdu.model().rows.slice(0,5).map(r=>r[0]));await cdu.press('NEXTPAGE')}
 assert(names.includes('QUIZR')&&names.includes('CSALT')&&names.includes('WONMR'));
-await cdu.press('L6');await cdu.press('R5');assert.equal(cdu.page,'FPL');assert.equal(cdu.plan.legs.length,0);
+await cdu.press('L6');await cdu.press('R5');assert.equal(cdu.page,'FPL');assert.equal(cdu.plan.legs.map(l=>l.id).join(','),'QUIZR,SURFR');assert.equal(cdu.plan.sid.tr,'PADUS');assert.equal(cdu.plan.star.tr,'SURFR');
 await cdu.press('R4');assert.equal(cdu.page,'AFPL');
 if(process.env.D6){
  const worker=setInterval(()=>h.d6.poll(),40);
