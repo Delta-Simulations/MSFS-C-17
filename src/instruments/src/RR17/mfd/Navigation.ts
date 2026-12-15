@@ -1,0 +1,691 @@
+import type { Coordinates, DisplayRoute, SimRead, Side } from '../shared/Types';
+import { rrProject } from './Projection';
+import { rr17Include } from '../shared/LoadScript';
+function rrMod(read: SimRead, route: DisplayRoute) {
+  const v = (k) => read('L:RR17_D1_5_MOD' + k, 'number'),
+    n = v('N'),
+    id = v('REV');
+  if (route.source !== 5 || !Number.isInteger(n) || n < 2 || n > 512 || !id) return null;
+  if (route.modId === id) return route.modified;
+  const list: { lat: number; lon: number; gap: boolean }[] = [];
+  for (let i = 0; i < n; i++) {
+    const lat = v(i + 'A'),
+      lon = v(i + 'B');
+    if (!Number.isFinite(lat) || !Number.isFinite(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180)
+      return null;
+    list.push({ lat, lon, gap: !!v(i + 'G') });
+  }
+  if (n !== v('N') || id !== v('REV')) return null;
+  route.modId = id;
+  return (route.modified = rrSamples(list));
+}
+function rrActive(read: SimRead, route: DisplayRoute) {
+  if (
+    route.state !== 2 ||
+    read('GPS IS ACTIVE FLIGHT PLAN', 'Bool') !== 1 ||
+    read('GPS IS ACTIVE WAY POINT', 'Bool') !== 1 ||
+    read('GPS IS DIRECTTO FLIGHTPLAN', 'Bool') !== 0 ||
+    read('GPS IS APPROACH ACTIVE', 'Bool') !== 0
+  )
+    return -1;
+  const name = read('GPS WP NEXT ID', 'string'),
+    lat = read('GPS WP NEXT LAT', 'degrees'),
+    lon = read('GPS WP NEXT LON', 'degrees');
+  if (!name || !Number.isFinite(lat) || !Number.isFinite(lon)) return -1;
+  const hits: number[] = [];
+  route.points.forEach((p, i) => {
+    if (i && p.id === name && Math.abs(p.lat - lat) < 0.001 && Math.abs(p.lon - lon) < 0.001) hits.push(i);
+  });
+  return hits.length === 1 &&
+    read('GPS FLIGHT PLAN WP COUNT', 'number') === route.points.length &&
+    read('GPS FLIGHT PLAN WP INDEX', 'number') === hits[0]
+    ? hits[0]
+    : -1;
+}
+// Sample great circles so legs that cross the date line stay on the correct side of the plane.
+function rrSamples(points: (Coordinates & { gap: boolean })[]) {
+  const result: ({ lat: number; lon: number } | null)[] = [],
+    r = Math.PI / 180;
+  function vec(p) {
+    const a = p.lat * r,
+      b = p.lon * r;
+    return [Math.cos(a) * Math.cos(b), Math.cos(a) * Math.sin(b), Math.sin(a)];
+  }
+  for (let i = 1; i < points.length; i++) {
+    if (points[i].gap) {
+      result.push(null);
+      continue;
+    }
+    const a = vec(points[i - 1]),
+      b = vec(points[i]);
+    const angle = Math.acos(Math.max(-1, Math.min(1, a[0] * b[0] + a[1] * b[1] + a[2] * b[2])));
+    if (angle > Math.PI - 0.0001) {
+      result.push(null);
+      continue;
+    }
+    const n = Math.max(1, Math.ceil((angle * 3440.065) / 20));
+    result.push(points[i - 1]);
+    for (let j = 1; j < n; j++) {
+      const f = Math.sin(angle * (1 - j / n)),
+        g = Math.sin((angle * j) / n),
+        v = a.map((x, k) => x * f + b[k] * g);
+      result.push({ lat: Math.atan2(v[2], Math.hypot(v[0], v[1])) / r, lon: Math.atan2(v[1], v[0]) / r });
+    }
+    result.push(points[i]);
+  }
+  return result;
+}
+function rrNext(read) {
+  const val = (k) => read('L:RR17_D1_5_' + k, 'number');
+  const age = Date.now() - (val('BEATHI') * 1000000 + val('BEAT'));
+  if (
+    !Number.isFinite(age) ||
+    age > 6000 ||
+    age < -5000 ||
+    val('STATE') !== 2 ||
+    val('TRACK') !== 1 ||
+    val('SUSP')
+  )
+    return '';
+  let code = val('NEXT'),
+    name = '';
+  if (!Number.isSafeInteger(code) || code <= 0 || code >= Math.pow(37, 7)) return '';
+  while (code) {
+    const n = code % 37;
+    if (!n) return '';
+    name = (n - 1).toString(36).toUpperCase() + name;
+    code = Math.floor(code / 37);
+  }
+  return name;
+}
+export function rrNav(
+  g: CanvasRenderingContext2D,
+  mode: number,
+  read: SimRead,
+  side: Side,
+  route: DisplayRoute,
+  near: Nearby,
+  nativeMap?: boolean
+) {
+  const fmsNext = rrNext(read);
+  const white = '#f3f6ff',
+    grey = '#929eab',
+    green = '#51ff76',
+    cyan = '#26e9ff',
+    mag = '#ff51fa',
+    warn = '#ffd654';
+  const R = Math.PI / 180,
+    map = mode === 2,
+    unit = side === 'P' ? 2 : 3;
+  const hdg = read('PLANE HEADING DEGREES MAGNETIC', 'degrees'),
+    trueH = read('PLANE HEADING DEGREES TRUE', 'degrees');
+  const gs = read('GPS GROUND SPEED', 'knots'),
+    track = read('GPS GROUND MAGNETIC TRACK', 'degrees');
+  const pos = { lat: read('PLANE LATITUDE', 'degrees'), lon: read('PLANE LONGITUDE', 'degrees') };
+  const flag = (k) => read('L:RR17_' + side + '_' + k, 'Bool') === 1,
+    range = [5, 10, 20, 40, 80, 160, 320][read('L:RR17_' + side + '_RANGE', 'enum')] || 20;
+  const diff = (x) => ((x + 540) % 360) - 180,
+    fmt = (v) =>
+      Number.isFinite(v) ? ('00' + (Math.round((v + 360) % 360) % 360 || 360)).slice(-3) : '---';
+  const x = 400,
+    y = map ? 565 : 369,
+    r = map ? 476 : 235,
+    span = map ? 45 : 180;
+  function tx(s, a, b, c, size, align?) {
+    g.fillStyle = c || white;
+    g.font = 'bold ' + (size || 25) + 'px Consolas, monospace';
+    g.textAlign = align || 'center';
+    g.textBaseline = 'middle';
+    g.fillText(s, a, b);
+  }
+  function line(c, w, p) {
+    g.strokeStyle = c;
+    g.lineWidth = w;
+    g.beginPath();
+    g.moveTo(p[0], p[1]);
+    for (let i = 2; i < p.length; i += 2) g.lineTo(p[i], p[i + 1]);
+    g.stroke();
+  }
+  function arc(a, b, rad, c, w, start?, end?) {
+    g.strokeStyle = c;
+    g.lineWidth = w;
+    g.beginPath();
+    g.arc(a, b, rad, start || 0, end === undefined ? Math.PI * 2 : end);
+    g.stroke();
+  }
+  function box(str, a, b, width) {
+    g.strokeStyle = grey;
+    g.lineWidth = 3;
+    g.strokeRect(a - width / 2, b - 21, width, 42);
+    tx(str, a, b, green, 35);
+  }
+  function drawMod(project) {
+    const path = rrMod(read, route);
+    if (!path) return;
+    g.save();
+    g.setLineDash([18, 6, 3, 6]);
+    g.beginPath();
+    let prev = null;
+    for (const p of path) {
+      if (!p) {
+        prev = null;
+        continue;
+      }
+      const a = project(p);
+      if (!prev || Math.hypot(a[0] - prev[0], a[1] - prev[1]) > 1200) g.moveTo(a[0], a[1]);
+      else g.lineTo(a[0], a[1]);
+      prev = a;
+    }
+    g.strokeStyle = mag;
+    g.lineWidth = 3;
+    g.stroke();
+    g.restore();
+    tx('MOD', 723, 114, mag, 21);
+  }
+  function rotate(deg, fn) {
+    g.save();
+    g.translate(x, y);
+    g.rotate(deg * R);
+    fn();
+    g.restore();
+  }
+  if (mode === 7) {
+    tx('ROUTE CHART', 25, 40, white, 25, 'left');
+    tx('N UP', 400, 40, cyan, 24);
+    tx(range + ' NM', 765, 40, white, 24, 'right');
+    if (!Number.isFinite(pos.lat) || !Number.isFinite(pos.lon)) {
+      tx('POS', 400, 350, warn, 30);
+      return;
+    }
+    const xy = (p) => {
+      const a = rrProject(pos, p, 0);
+      return [400 + (a[0] * 310) / range, 390 + (a[1] * 310) / range];
+    };
+    const step = range / 120,
+      dx = step / Math.max(0.08, Math.cos(pos.lat * R));
+    g.save();
+    g.beginPath();
+    g.rect(14, 78, 772, 630);
+    g.clip();
+    if (!nativeMap)
+      for (let j = -3; j <= 3; j++)
+        for (let k = -3; k <= 3; k++) {
+          const lat = Math.round(pos.lat / step) * step + j * step,
+            lon = Math.round(pos.lon / dx) * dx + k * dx;
+          if (Math.abs(lat) > 90) continue;
+          const a = xy({ lat, lon }),
+            u = a[0],
+            v = a[1];
+          line(grey, 1.4, [u - 8, v, u + 8, v]);
+          line(grey, 1.4, [u, v - 8, u, v + 8]);
+          if (k === -1) tx((lat < 0 ? 'S' : 'N') + Math.abs(lat).toFixed(2), u, v - 17, grey, 17);
+          if (j === 1 && k !== -1)
+            tx((lon < 0 ? 'W' : 'E') + Math.abs(lon).toFixed(2), u, v - 17, grey, 17);
+        }
+    if (flag('FPL')) {
+      g.setLineDash(route.state === 2 ? [] : [13, 5, 3, 5]);
+      let prev;
+      for (const p of route.points) {
+        const a = xy(p);
+        if (prev && !p.gap && prev.concat(a).every(Number.isFinite)) line(mag, 3, prev.concat(a));
+        prev = a;
+        if (!p.hidden && a[0] > 5 && a[0] < 792 && a[1] > 65 && a[1] < 715) {
+          arc(a[0], a[1], 6, mag, 2);
+          tx(p.id, a[0] + 10, a[1] - 12, white, 17, 'left');
+        }
+      }
+      g.setLineDash([]);
+    }
+    if (flag('FPL')) drawMod(xy);
+    g.translate(400, 390);
+    g.rotate((trueH || 0) * R);
+    line(white, 3, [0, -17, -10, 11, 0, 6, 10, 11, 0, -17]);
+    g.restore();
+    tx(
+      !flag('FPL')
+        ? 'FPL OFF'
+        : route.status || (!route.points.length ? 'NO CDU PLAN' : route.state === 2 ? 'ACTIVE' : 'PREVIEW'),
+      400,
+      735,
+      route.state === 2 ? mag : warn,
+      22
+    );
+    return;
+  }
+  const gps = read('GPS DRIVES NAV1', 'Bool') === 1,
+    rx = read('AUTOPILOT NAV SELECTED', 'number') === 2 ? 2 : 1;
+  const nav = (k) =>
+    read(
+      'NAV ' + k + ':' + rx,
+      k === 'HAS NAV' || k === 'HAS DME'
+        ? 'Bool'
+        : k === 'DME'
+          ? 'nautical miles'
+          : k === 'CDI'
+            ? 'number'
+            : 'degrees'
+    );
+  const obs = gps ? read('GPS WP DESIRED TRACK', 'degrees') : nav('OBS');
+  const good = gps ? read('GPS IS ACTIVE WAY POINT', 'Bool') === 1 : nav('HAS NAV') === 1;
+  const dist = gps ? read('GPS WP DISTANCE', 'nautical miles') : nav('DME');
+  if (!Number.isFinite(hdg)) {
+    tx('HDG', 400, 340, warn, 40);
+    return;
+  }
+  box(fmt(hdg), 400, 40, 98);
+  tx('M', 468, 42, white, 22);
+  line(white, 3, [400, 62, 400, y - r + 13]);
+  if (map) {
+    tx('RNG ' + range, 48, 43, white, 25, 'left');
+    if (flag('FPL')) tx('FPL', 48, 77, mag, 23, 'left');
+    if (near && near.status) tx(near.status, 750, 76, warn, 19, 'right');
+    if (flag('DCLT')) tx('DCLT', 748, 43, cyan, 23, 'right');
+    g.save();
+    g.setLineDash([26, 15]);
+    for (let j = 1; j < 4; j++) {
+      arc(x, y, (r * j) / 4, grey, 2, -Math.PI, 0);
+      tx((range * j) / 4, x - (r * j) / 4, y + 20, white, 21);
+    }
+    g.restore();
+  } else {
+    box(
+      good && Number.isFinite(dist) && (gps || nav('HAS DME') === 1) ? dist.toFixed(1) : '---',
+      111,
+      46,
+      133
+    );
+    tx('DIST', 111, 92, white, 23);
+    box(good ? fmt(obs) : '---', 689, 46, 108);
+    tx(gps ? 'DTK' : 'CRS', 689, 92, white, 23);
+  }
+  arc(x, y, r, grey, 3, (-90 - span) * R, (span - 90) * R);
+  for (let i = 0; i < 360; i += 5) {
+    const a = diff(i - hdg);
+    if (Math.abs(a) > span) continue;
+    rotate(a, () => {
+      line(white, 2.7, [0, -r, 0, -r + (i % 10 ? 11 : 22)]);
+      if (i % 30 === 0) tx(('0' + (i / 10 || 36)).slice(-2), 0, -r + 42, white, 26);
+    });
+  }
+  const bug = read('AUTOPILOT HEADING LOCK DIR', 'degrees');
+  if (Number.isFinite(bug))
+    rotate(Math.max(-span, Math.min(span, diff(bug - hdg))), () =>
+      line(read('AUTOPILOT HEADING LOCK', 'Bool') === 1 ? green : cyan, 4, [
+        -17,
+        -r - 14,
+        -17,
+        -r,
+        -6,
+        -r,
+        0,
+        -r - 7,
+        6,
+        -r,
+        17,
+        -r,
+        17,
+        -r - 14,
+        -17,
+        -r - 14,
+      ])
+    );
+  if (gs > 2 && Number.isFinite(track) && Math.abs(diff(track - hdg)) <= span)
+    rotate(track - hdg, () => {
+      if (map) line('#238b4b', 2, [0, -16, 0, -r + 12]);
+      line(green, 3, [-8, -r, 0, -r - 12, 8, -r, 0, -r + 12, -8, -r]);
+    });
+  if (map) {
+    if (
+      !Number.isFinite(pos.lat) ||
+      !Number.isFinite(pos.lon) ||
+      !Number.isFinite(trueH) ||
+      Math.abs(pos.lat) > 90 ||
+      Math.abs(pos.lon) > 180
+    ) {
+      tx('POS', 400, 365, warn, 32);
+      return;
+    }
+    const loc = (p) => {
+      const v = rrProject(pos, p, trueH);
+      return [x + (v[0] * r) / range, y + (v[1] * r) / range];
+    };
+    g.save();
+    g.beginPath();
+    g.rect(15, 90, 770, 541);
+    g.clip();
+    if (near && range <= 40 && flag('DATA') && !flag('DCLT')) {
+      const names = new Set(),
+        labels: number[][] = [];
+      for (const edge of near.airways || []) {
+        const a = loc(edge.a),
+          b = loc(edge.b);
+        if (!a.concat(b).every(Number.isFinite)) continue;
+        line('#496b88', 1.6, a.concat(b));
+        const u = (a[0] + b[0]) / 2,
+          v = (a[1] + b[1]) / 2;
+        if (
+          names.size >= 10 ||
+          names.has(edge.name) ||
+          u < 60 ||
+          u > 735 ||
+          v < 126 ||
+          v > 580 ||
+          Math.hypot(a[0] - b[0], a[1] - b[1]) < 55 ||
+          labels.some((p) => Math.abs(u - p[0]) < 70 && Math.abs(v - p[1]) < 22)
+        )
+          continue;
+        labels.push([u, v]);
+        names.add(edge.name);
+        tx(edge.name, u, v, '#98bed2', 16);
+      }
+    }
+    if (near && !flag('DCLT'))
+      for (const p of near) {
+        if (
+          (p.kind === 'Intersection' && (range > 40 || !flag('DATA'))) ||
+          (p.kind === 'Vor' && !flag('NVAD'))
+        )
+          continue;
+        const v = loc(p);
+        if (v[0] < 20 || v[0] > 780 || v[1] < 115 || v[1] > 605) continue;
+        const c = p.kind === 'Airport' ? cyan : p.kind === 'Intersection' ? '#bcc7d9' : green;
+        if (p.kind === 'Intersection' || p.kind === 'Vor') {
+          const n = p.kind === 'Vor' ? 6 : 3;
+          g.beginPath();
+          for (let b = 0; b < n; b++) {
+            const a = (b * 2 * Math.PI) / n - Math.PI / 2,
+              x = v[0] + 7 * Math.cos(a),
+              y = v[1] + 7 * Math.sin(a);
+            if (b) g.lineTo(x, y);
+            else g.moveTo(x, y);
+          }
+          g.closePath();
+          g.strokeStyle = c;
+          g.lineWidth = 2;
+          g.stroke();
+        } else {
+          arc(v[0], v[1], 7, c, 2);
+          if (p.kind === 'Ndb') arc(v[0], v[1], 3, c, 1);
+        }
+        tx(p.id, v[0] + 11, v[1], c, 18, 'left');
+      }
+    const active = route.source === 5 && route.state === 2 ? 0 : rrActive(read, route),
+      shown = flag('FPL');
+    if (shown && route.points.length) {
+      if (!route.samples) route.samples = rrSamples(route.points);
+      g.strokeStyle = mag;
+      g.lineWidth = 4;
+      g.beginPath();
+      let last: number[] | null = null;
+      for (const p of route.samples) {
+        if (!p) {
+          last = null;
+          continue;
+        }
+        const v = loc(p);
+        if (!last || Math.hypot(v[0] - last[0], v[1] - last[1]) > (r * 35) / range) g.moveTo(v[0], v[1]);
+        else g.lineTo(v[0], v[1]);
+        last = v;
+      }
+      if (active < 0) g.setLineDash(route.state === 3 ? [14, 10] : [25, 8, 4, 8]);
+      g.stroke();
+      g.setLineDash([]);
+      drawMod(loc);
+      const labels: number[][] = [];
+      route.points.forEach((p, i) => {
+        if (p.hidden) return;
+        const v = loc(p),
+          a = v[0],
+          b = v[1];
+        if (a < 0 || a > 800 || b < 80 || b > 640) return;
+        g.save();
+        g.translate(a, b);
+        g.fillStyle = '#000';
+        g.beginPath();
+        g.arc(0, 0, 9, 0, 2 * Math.PI);
+        g.fill();
+        if (p.type === 1) arc(0, 0, 11, mag, 3);
+        else if (p.type === 3) line(mag, 3, [-12, 0, -6, -10, 6, -10, 12, 0, 6, 10, -6, 10, -12, 0]);
+        else line(mag, 3, [0, -13, 4, -4, 13, 0, 4, 4, 0, 13, -4, 4, -13, 0, -4, -4, 0, -13]);
+        g.restore();
+        if (route.source === 5) {
+          for (const offset of [-14, 12, -40, 38, -66, 64]) {
+            const yLabel = b + offset;
+            if (yLabel < 110 || yLabel > 610) continue;
+            for (const sign of [1, -1]) {
+              const center = a + sign * 61;
+              if (
+                center < 50 ||
+                center > 750 ||
+                labels.some((l) => Math.abs(l[0] - center) < 98 && Math.abs(l[1] - yLabel) < 24)
+              )
+                continue;
+              tx(p.id, a + sign * 17, yLabel, mag, 21, sign === 1 ? 'left' : 'right');
+              labels.push([center, yLabel]);
+              return;
+            }
+          }
+          return;
+        }
+        const bx = a > 660 ? a - 16 : a + 16;
+        let by = b - 18;
+        while (labels.some((l) => Math.abs(l[0] - bx) < 90 && Math.abs(l[1] - by) < 24)) by += 25;
+        if (by < 616) {
+          tx(p.id, bx, by, mag, 24, a > 660 ? 'right' : 'left');
+          labels.push([bx, by]);
+        }
+      });
+    }
+    g.restore();
+    if (shown) {
+      const note =
+        route.status ||
+        (active >= 0
+          ? ''
+          : route.state === 2
+            ? 'CHECK GPS'
+            : route.state === 3
+              ? 'PREVIEW / GAPS'
+              : 'PROVISIONAL');
+      if (note) tx(note, 400, 652, route.status || route.state === 2 ? warn : mag, 23);
+      else if (route.source === 5 && fmsNext) {
+        const dist = read('L:RR17_D1_5_NEXTDIST', 'number');
+        tx(
+          'NEXT ' + fmsNext + (Number.isFinite(dist) ? '  ' + dist.toFixed(1) + ' NM' : ''),
+          400,
+          652,
+          mag,
+          21
+        );
+      }
+      if (route.points.length)
+        tx(route.points[0].id + ' / ' + route.points[route.points.length - 1].id, 400, 698, mag, 21);
+    } else tx('FLT PLN OFF', 400, 693, grey, 20);
+  } else if (good && Number.isFinite(obs)) {
+    rotate(obs - hdg, () => {
+      const c = gps ? mag : green;
+      line(c, 4, [0, -210, 0, -89]);
+      line(c, 4, [-15, -177, 0, -205, 15, -177]);
+      line(c, 4, [0, 89, 0, 210]);
+      for (const j of [-2, -1, 1, 2]) arc(j * 43, 0, 5, white, 2);
+      const raw = gps ? read('HSI CDI NEEDLE', 'number') : nav('CDI');
+      const fs = 127;
+      if (Number.isFinite(raw) && fs > 0) {
+        const off = Math.max(-1, Math.min(1, raw / fs)) * 86;
+        line(c, 5, [off, -77, off, 77]);
+      }
+    });
+  }
+  line(white, 4, [x, y - 26, x, y + 25]);
+  line(white, 4, [x - 24, y - 4, x + 24, y - 4]);
+  line(white, 4, [x - 10, y + 19, x + 10, y + 19]);
+  tx('GS ' + (Number.isFinite(gs) ? Math.round(gs) : '---'), 38, 702, green, 26, 'left');
+  tx(
+    'DA ' + (gs > 2 && Number.isFinite(track) ? Math.round(diff(track - hdg)) : '---'),
+    38,
+    666,
+    white,
+    23,
+    'left'
+  );
+  tx(gps ? 'GPS' : 'VOR ' + rx, 757, 658, gps ? mag : green, 23, 'right');
+  tx(
+    good
+      ? (gps
+          ? read('GPS WP NEXT ID', 'string') || (read('L:RR17_D1_5_GUIDE', 'number') === 1 ? fmsNext : '')
+          : read('NAV IDENT:' + rx, 'string')) || '---'
+      : '---',
+    757,
+    691,
+    green,
+    25,
+    'right'
+  );
+  tx('C ' + (good ? fmt(obs) : '---'), 757, 724, white, 22, 'right');
+}
+// Independent MFD instruments. All data reads are through the sim, never the EFB DOM.
+type Station = { kind: string; id: string; lat: number; lon: number; type: number };
+type Nearby = Station[] & { status?: string; airways?: { a: Station; b: Station; name: string }[] };
+export function rrNearby() {
+  let loader,
+    bus,
+    pending = false,
+    next = 0,
+    rows: Nearby = [],
+    status = '',
+    request = '';
+  const sessions = {};
+  async function scan(kinds, lat, lon, rng) {
+    if (!window.rr17sdk) {
+      if (!window.Avionics)
+        try {
+          await rr17Include(window, '/JS/Avionics.js');
+        } catch (_) {}
+      await rr17Include(window, '/Pages/VCockpit/Instruments/C17/RR_CENTER_01/C2SDK.js');
+    }
+    const sdk = window.rr17sdk;
+    if (!loader) {
+      bus = new sdk.EventBus();
+      loader = new sdk.FacilityLoader(sdk.FacilityRepository.getRepository(bus));
+    }
+    await loader.awaitInitialization();
+    const out: Nearby = [],
+      nodes = new Map(),
+      edges = new Map();
+    const code = (i) => [i.type, i.region, i.airport, i.ident].join('/');
+    const near = (f) =>
+      Math.hypot(
+        (f.lat - lat) * 60,
+        (((f.lon - lon + 540) % 360) - 180) * 60 * Math.cos((lat * Math.PI) / 180)
+      ) <= rng;
+    for (const key of kinds) {
+      const type = sdk.FacilitySearchType[key];
+      if (!sessions[key])
+        sessions[key] = {
+          set: new Map(),
+          search: await loader.startNearestSearchSessionWithIcaoStructs(type),
+        };
+      const q = sessions[key],
+        change = await q.search.searchNearest(
+          lat,
+          lon,
+          rng * 1852 * 1.14,
+          key === 'Intersection' ? 24 : 10
+        );
+      for (const i of change.removed) q.set.delete(code(i));
+      for (const i of change.added) q.set.set(code(i), i);
+      await Promise.all(
+        Array.from(q.set.values()).map(async (i: any) => {
+          try {
+            const f = await loader.getFacility(sdk.ICAO.getFacilityTypeFromValue(i), i);
+            if (!f || !Number.isFinite(f.lat) || !Number.isFinite(f.lon) || !near(f)) return;
+            out.push({ kind: key, id: i.ident, lat: f.lat, lon: f.lon, type });
+            if ((key === 'Intersection' || key === 'Vor') && kinds.includes('Intersection')) {
+              const q =
+                key === 'Intersection' ? f : await loader.getFacility(sdk.FacilityType.Intersection, i);
+              if (q) nodes.set(code(i), { i, f: q });
+            }
+          } catch (_) {
+            status = 'PARTIAL NAV';
+          }
+        })
+      );
+    }
+    const missing = new Map();
+    for (const [a, { f }] of nodes) {
+      for (const route of f.routes || [])
+        for (const q of [route.prevIcaoStruct, route.nextIcaoStruct]) {
+          if (!q || !q.ident || !route.name || edges.size >= 36) continue;
+          const b = code(q);
+          if (a === b) continue;
+          if (!nodes.has(b) && !missing.has(b)) {
+            if (missing.size >= 16) continue;
+            missing.set(b, q);
+          }
+          edges.set([a, b].sort().join('|') + '|' + route.name, { a, b, name: route.name });
+        }
+    }
+    await Promise.all(
+      Array.from(missing, async ([k, i]) => {
+        try {
+          const f = await loader.getFacility(sdk.FacilityType.Intersection, i);
+          if (f && Number.isFinite(f.lat) && Number.isFinite(f.lon)) nodes.set(k, { i, f });
+        } catch (_) {}
+      })
+    );
+    out.airways = [];
+    for (const e of edges.values())
+      if (nodes.has(e.b)) out.airways.push({ a: nodes.get(e.a).f, b: nodes.get(e.b).f, name: e.name });
+    return out;
+  }
+  return (read, side, now) => {
+    const m = read('L:MFDX' + (side === 'P' ? 2 : 3) + ' MAP mode', 'enum'),
+      kinds: string[] = [];
+    if (m === 0 || m === 2) kinds.push('Airport');
+    if (read('L:RR17_' + side + '_NVAD', 'Bool') === 1) kinds.push('Vor', 'Ndb');
+    const data = read('L:RR17_' + side + '_DATA', 'Bool') === 1;
+    if (read('L:RR17_' + side + '_DCLT', 'Bool') === 1) return [];
+    const lat = read('PLANE LATITUDE', 'degrees'),
+      lon = read('PLANE LONGITUDE', 'degrees'),
+      range = [5, 10, 20, 40, 80, 160, 320][read('L:RR17_' + side + '_RANGE', 'enum')] || 20;
+    if (!Number.isFinite(lat) || !Number.isFinite(lon)) return [];
+    if (data && range <= 40) {
+      kinds.push('Intersection');
+      if (!kinds.includes('Vor')) kinds.push('Vor');
+    }
+    if (!kinds.length) return [];
+    const key = kinds.join() + range;
+    if (!pending && (key !== request || now >= next)) {
+      pending = true;
+      next = now + 12000;
+      status = '';
+      if (key !== request) rows = [];
+      request = key;
+      let timer;
+      Promise.race([
+        scan(kinds, lat, lon, range),
+        new Promise<never>((ok, bad) => {
+          timer = setTimeout(() => bad(Error()), 10000);
+        }),
+      ])
+        .then(
+          (r) => {
+            rows = r;
+          },
+          () => {
+            rows = [];
+            status = 'NAV DB N/A';
+          }
+        )
+        .then(() => {
+          clearTimeout(timer);
+          pending = false;
+        });
+    }
+    if (key !== request) return [];
+    rows.status = status;
+    return rows;
+  };
+}
+// D2 display state. A zero slot means no selection, so an unset value is distinct from PFD.
+// Physical button sends an absolute selection on both paths, never a relative advance.

@@ -1,0 +1,22 @@
+const { spawnSync } = require('node:child_process');
+const path = require('node:path');
+function run(test, settings = {}) {
+  const env = { ...process.env };
+  for (const key of ['D6', 'BLANK', 'NORWY']) delete env[key];
+  const result = spawnSync(process.execPath, [path.join(__dirname, test + '.cjs')], {
+    env: { ...env, ...settings },
+    stdio: 'inherit',
+    timeout: 60000,
+  });
+  if (result.error) throw result.error;
+  if (result.status !== 0) process.exit(result.status || 1);
+}
+run('entry-check');
+run('simbrief-check');
+run('display-check');
+run('motion-check');
+run('offline');
+run('offline', { D6: '1' });
+run('offline', { D6: '1', BLANK: 'blank' });
+run('offline', { D6: '1', BLANK: 'bad' });
+console.log('OFFLINE ONLY — D8 regression suite passed');

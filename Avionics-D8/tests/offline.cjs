@@ -10,7 +10,7 @@ run(dir+'C2SDK.js');const s=env.msfssdk=env.rr17sdk;
 const stage='../overlay/html_ui/Pages/VCockpit/Instruments/C17/';
 env.document.head={appendChild(tag){setImmediate(()=>{try{run('../overlay/html_ui'+tag.src);tag.onload()}catch(e){console.error(e);tag.onerror()}})}};
 env.document.createElement=()=>({});
-run(stage+'RR17_D5/core.js');run('../source/compare.js');
+run(stage+'RR17_D5/core.js');const {rr5Match}=require('./load-ts.cjs')('shared/RouteComparison');
 const sync=s.Subject.create(null),requests=new s.SubEvent(),answers=[];
 const manager={syncedAvionicsRoute:sync,avionicsRouteRequested:requests,replyToAvionicsRouteRequest:async(i,r)=>answers.push([i,r])};
 s.FlightPlanRouteManager.getManager=async()=>manager;
@@ -39,7 +39,7 @@ async function test(){
  for(let i=0;i<180&&!answers.length;i++)await new Promise(ok=>setTimeout(ok,50));
  console.log([...h.fms.getPrimaryFlightPlan().legs()].map(l=>[l.name,s.LegType[l.leg.type],l.calculated&&l.calculated.flightPath.length].join(':')).join(' '));console.log(h.status,h.path&&h.path.map(x=>x.name),answers.length);
  if(h.status!=='ACTIVE')console.log(h.readback&&[h.readback.departureRunway,h.readback.destinationRunway,h.readback.enroute.map(e=>e.fixIcao.ident)]);
- assert.equal(h.status,'ACTIVE');assert.equal(answers[0][0],17);assert(env.rr5Match(route,answers[0][1]));
+ assert.equal(h.status,'ACTIVE');assert.equal(answers[0][0],17);assert(rr5Match(route,answers[0][1]));
  assert(!Object.keys(vars).some(k=>k.startsWith('K:')));
  if(process.env.D6){
   if(!h.d6)throw Error(h.guidanceError);

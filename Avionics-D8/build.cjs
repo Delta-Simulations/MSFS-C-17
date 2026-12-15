@@ -1,34 +1,123 @@
-const assert=require('assert');const fs=require('fs'),path=require('path');
-process.chdir(__dirname);
-const read=f=>fs.readFileSync(path.join('source',f),'utf8');
-function stage(p,s){
- new (require('vm').Script)(s);
- const dest=path.join('overlay/html_ui/Pages/VCockpit/Instruments/C17',p);
- if(process.argv.includes('--check'))require('assert').ok(fs.readFileSync(dest,'utf8')===s,p);
- else fs.writeFileSync(dest,s)
-}
-function bundle(...units){return '(function(){\n"use strict";\n'+units.join('\n')+'\n})();\n'}
-function withSpec(name){
- const parts=read(name).split('/* shared import */').join(read('import.js')).split('/* shared procedure parser */');assert.equal(parts.length,2);
- return parts.join(read('Spec.js'))
-}
-stage('RR_CENTER_01/H1Map.js',read('H1Map.js').split('/* route reader */').join(read('MFD.js').split('function rrActive(')[0].split('function rrReadRoute(').map((v,i)=>i?'function rrReadRoute('+v:'').join('')));
-stage('RR_CENTER_01/H1Routes.js',withSpec('H1Routes.js'));
-for(const [i,tag] of ['LWR_P','LWR_CP','UPR_P','UPR_CP'].entries()){
- stage('RR_CENTER_01/'+tag+'.js',bundle('const head='+(i+1)+',tag="'+tag+'";',read('compare.js'),withSpec('CDU.js')));
- stage('RR17_D1/MFD'+(i+1)+'.js',bundle('const device='+(i+1)+';',read('PFD.js'),read('MFD.js').split('/* native layers */').join(read('displayLayers.js'))))
-}
-stage('RR17_D5/core.js',bundle(read('startup.js'),read('compare.js'),read('core.js').split('/* guidance */').join(read('vertical.js')+'\n'+read('guidance.js')),read('active.js')));
-
-// The two stock-derived model files already in the overlay also support
-// a repeated build. Verify the specific pedestal parts on every run.
-const mdl=path.join('overlay','SimObjects','Airplanes','C17','model');
-const gltf=path.join(mdl,'C17int.gltf'),xml=path.join(mdl,'C17INT.xml');
-const model=require('./source/pedestal.cjs')(JSON.parse(fs.readFileSync(gltf,'utf8')),fs.readFileSync(xml,'utf8'));
-for(const [name,content] of [[gltf,JSON.stringify(model.g)],[xml,model.xml]]){
- const current=fs.readFileSync(name,'utf8');
- if(process.argv.includes('--check'))assert.ok(content===current,name);
- else if(content!==current)fs.writeFileSync(name,content)
+// Compile the self-registering Coherent gauges without an extra React instrument template.
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+const ts = require('typescript');
+const { rollup } = require('rollup');
+const source = path.resolve(__dirname, '../src/instruments/src/RR17');
+const overlay = path.join(__dirname, 'overlay/html_ui/Pages/VCockpit/Instruments/C17');
+const check = process.argv.includes('--check');
+const entries = [
+  ['cdu/Mount', 'RR_CENTER_01/Mount'],
+  ['efb/Map', 'RR_CENTER_01/H1Map'],
+  ['efb/Routes', 'RR_CENTER_01/H1Routes'],
+  ['fms/index', 'RR17_D5/core'],
+  ['hud/index', 'LegacyHUD/template'],
+];
+for (const [index, tag] of ['LWR_P', 'LWR_CP', 'UPR_P', 'UPR_CP'].entries()) {
+  entries.push(
+    ['cdu/' + tag, 'RR_CENTER_01/' + tag],
+    ['mfd/MFD' + (index + 1), 'RR17_D1/MFD' + (index + 1)]
+  );
 }
 
+function compile() {
+  const config = ts.readConfigFile(path.join(source, 'tsconfig.json'), ts.sys.readFile);
+  if (config.error) throw Error(ts.flattenDiagnosticMessageText(config.error.messageText, '\n'));
+  const options = ts.parseJsonConfigFileContent(config.config, ts.sys, source, {
+    noEmit: false,
+    noEmitOnError: true,
+    newLine: ts.NewLineKind.LineFeed,
+  });
+  const program = ts.createProgram(options.fileNames, options.options);
+  const modules = new Map();
+  const result = program.emit(undefined, (_, text, bom, onError, sources) => {
+    modules.set(path.resolve(sources[0].fileName), text);
+  });
+  const diagnostics = [...options.errors, ...result.diagnostics];
+  if (result.emitSkipped || diagnostics.length) {
+    throw Error(
+      ts.formatDiagnostics(diagnostics, {
+        getCanonicalFileName: (n) => n,
+        getCurrentDirectory: () => process.cwd(),
+        getNewLine: () => '\n',
+      })
+    );
+  }
+  const vendor = path.join(source, 'vendor/qr.js');
+  modules.set(vendor, fs.readFileSync(vendor, 'utf8').replace(/\r\n/g, '\n'));
+  return {
+    name: 'rr17-typescript',
+    resolveId(id, importer) {
+      const target = importer ? path.resolve(path.dirname(importer), id) : path.resolve(id);
+      for (const file of [target, target + '.ts', target + '.js']) if (modules.has(file)) return file;
+      throw Error('Missing instrument module ' + id + ' from ' + (importer || source));
+    },
+    load(id) {
+      return modules.get(id);
+    },
+  };
+}
 
+async function build() {
+  const plugin = compile(),
+    outputs = new Map();
+  for (const [input, output] of entries) {
+    const bundle = await rollup({
+      input: path.join(source, input + '.ts'),
+      plugins: [plugin],
+      treeshake: false,
+      context: 'window',
+      onwarn(w) {
+        throw Error(w.message);
+      },
+    });
+    try {
+      const result = await bundle.generate({ format: 'iife' });
+      assert.equal(result.output.length, 1);
+      const [chunk] = result.output;
+      new vm.Script(chunk.code, { filename: output + '.js' });
+      outputs.set(path.join(overlay, output + '.js'), chunk.code);
+    } finally {
+      await bundle.close();
+    }
+  }
+  for (const [file, code] of outputs) {
+    const same = fs.existsSync(file) && fs.readFileSync(file, 'utf8') === code;
+    if (check) assert.ok(same, 'Stale gauge ' + file);
+    else if (!same) fs.writeFileSync(file, code);
+  }
+  verifyPedestal();
+  console.log(
+    'OFFLINE ONLY — ' +
+      outputs.size +
+      ' gauge scripts ' +
+      (check ? 'verified' : 'built') +
+      ' and pedestal assets checked'
+  );
+}
+
+function verifyPedestal() {
+  // The two stock-derived model files already in the overlay also support
+  // a repeated build. Verify the specific pedestal parts on every run.
+  const mdl = path.join(__dirname, 'overlay', 'SimObjects', 'Airplanes', 'C17', 'model');
+  const gltf = path.join(mdl, 'C17int.gltf'),
+    xml = path.join(mdl, 'C17INT.xml');
+  const model = require('./source/pedestal.cjs')(
+    JSON.parse(fs.readFileSync(gltf, 'utf8')),
+    fs.readFileSync(xml, 'utf8')
+  );
+  for (const [name, content] of [
+    [gltf, JSON.stringify(model.g)],
+    [xml, model.xml],
+  ]) {
+    const current = fs.readFileSync(name, 'utf8');
+    if (process.argv.includes('--check')) assert.ok(content === current, name);
+    else if (content !== current) fs.writeFileSync(name, content);
+  }
+}
+build().catch((error) => {
+  console.error(error);
+  process.exitCode = 1;
+});

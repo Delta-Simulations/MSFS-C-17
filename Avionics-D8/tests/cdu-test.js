@@ -1,7 +1,7 @@
 const response=new s.SubEvent();
 manager.avionicsRouteRequestResponse=response;
 manager.replyToAvionicsRouteRequest=async(i,r)=>{answers.push([i,r]);response.notify(manager,{requestId:i,route:r})};
-manager.sendRouteToAvionics=async r=>{assert(env.rr5Match(route,r));sync.set(r)};
+manager.sendRouteToAvionics=async r=>{assert(rr5Match(route,r));sync.set(r)};
 manager.requestAvionicsRoute=async()=>{requests.notify(manager,17);return 17};
 s.FacilityLoader.prototype.searchByIdentWithIcaoStructs=async(t,id)=>[data[id].icaoStruct];
 const ids=['KMIA','CSALT','DEALZ','LIIVV','PADUS','QUIZR','SURFR','HIJON','PARRX','HAANZ','WONMR','KMCO'];
@@ -42,9 +42,9 @@ if(process.env.D6){
  }finally{clearInterval(worker)}
 }
 console.log('PASS active pages, paging, separate local draft');
-assert(!env.rr5Match(route,{...route,departure:'OTHER'}));
-assert(!env.rr5Match(route,{...route,enroute:route.enroute.slice().reverse()}));
-assert(!env.rr5Match(route,{...route,arrivalTransition:'BAD'}));
+assert(!rr5Match(route,{...route,departure:'OTHER'}));
+assert(!rr5Match(route,{...route,enroute:route.enroute.slice().reverse()}));
+assert(!rr5Match(route,{...route,arrivalTransition:'BAD'}));
 assert(!h.path.slice(0,-1).some(p=>p.type>=10));
 assert.equal(h.path.at(-1).name,'KMCO');assert(h.path.at(-1).type>=10,'no fabricated line from STAR to airport');
 assert.deepEqual(Array.from(h.path,p=>p.name).filter(id=>ids.includes(id)),ids);

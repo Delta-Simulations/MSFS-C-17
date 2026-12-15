@@ -1,1122 +1,2195 @@
-(function(){
-"use strict";
-const device=2;
-function rrPfd(g,read,bg,side){
-  const W='#ffffff', H='#ffffff', G='#00ff11', C='#00ffff', M='#ff00ff', A='#ffdc38', R='#ff5050', B='#010308';
-  const D=Math.PI/180, rad=229, ky=12.65, cy=324, cx=400, trim=(v,l,h)=>Math.min(h,Math.max(l,v));
-  const ok=Number.isFinite;
-  const get=(name,unit)=>{const n=read(name,unit);return ok(n)?n:null};
-  const on=name=>get(name,'Bool')===1, deg=name=>get(name,'degrees'), ft=name=>get(name,'feet');
-  const ap=name=>on('AUTOPILOT '+name);
-  const delta=a=>(a%360+540)%360-180;
-  const fmt=(n,width)=>('0000'+n).slice(-width);
-  const frame=(x,y,w,h,c)=>{g.strokeStyle=c||W;g.lineWidth=2.5;g.strokeRect(x,y,w,h)};
-  function line(c,w,p,fill){
-    g.beginPath();g.moveTo(p[0],p[1]);
-    for(let i=2;i<p.length;i+=2)g.lineTo(p[i],p[i+1]);
-    if(fill){g.closePath();g.fillStyle=fill;g.fill()}
-    g.strokeStyle=c;g.lineWidth=w;g.stroke();
-  }
-  function circle(x,y,r,c,fill){
-    g.beginPath();g.arc(x,y,r,0,Math.PI*2);
-    if(fill){g.fillStyle=fill;g.fill()}
-    g.strokeStyle=c;g.lineWidth=2.6;g.stroke()
-  }
-  function t(s,x,y,sz,col,align){
-    g.fillStyle=col||W;g.textAlign=align||'center';g.textBaseline='middle';
-    g.font='bold '+sz+'px Consolas, "Lucida Console", monospace';g.fillText(String(s),x,y)
-  }
-  const copilot=side==='CP', ref=ft('L:C17_Alt_Set_'+(copilot?'CP':'P'));
-  const roll=deg('ATTITUDE INDICATOR BANK DEGREES'),pit=deg('ATTITUDE INDICATOR PITCH DEGREES');
-  const speed=on('PARTIAL PANEL AIRSPEED')?null:get('AIRSPEED INDICATED','knots');
-  const alt=on('PARTIAL PANEL ALTIMETER')?null:ft('INDICATED ALTITUDE');
-  const vs=on('PARTIAL PANEL VERTICAL VELOCITY')?null:get('VERTICAL SPEED','feet per minute');
-  const ra=ft('RADIO HEIGHT'),mach=get('AIRSPEED MACH','mach'),hdg=deg('PLANE HEADING DEGREES GYRO');
-  const fd=ap('FLIGHT DIRECTOR ACTIVE'),master=ap('MASTER'),nav=ap('NAV1 LOCK'),gps=get('GPS DRIVES NAV1','Bool');
-  const loc=on('HSI HAS LOCALIZER'),gsi=on('HSI GSI NEEDLE VALID'),ils=ap('APPROACH HOLD');
-  const speedSet=get('AUTOPILOT AIRSPEED HOLD VAR','knots'),altSet=ft('AUTOPILOT ALTITUDE LOCK VAR');
-  const hdgSet=deg('AUTOPILOT HEADING LOCK DIR'),iasMode=ap('AIRSPEED HOLD'),altMode=ap('ALTITUDE LOCK'),hdgMode=ap('HEADING LOCK');
-  const navId=gps===1?'GPS':gps===0?(loc?'I1':'V1'):'';
-  const sourceValid=gps===1?on('GPS IS ACTIVE WAY POINT'):gps===0&&on('NAV HAS NAV:1');
-  const gs=get('GROUND VELOCITY','knots'),hdgTrue=deg('PLANE HEADING DEGREES TRUE'),track=deg('GPS GROUND TRUE TRACK');
-  const navCol=nav?G:C;
-  g.save();
-  try{
-    g.lineCap='butt';g.lineJoin='round';
-    // The simulator reports nose-down as positive pitch; use Delta's same sign conventions.
-    if(ok(pit)&&ok(roll)&&!on('PARTIAL PANEL ATTITUDE')){
-      g.save();g.translate(cx,cy);
-      g.beginPath();g.rect(-197,-rad,394,rad*2);g.clip();
-      g.beginPath();g.arc(0,0,rad,0,Math.PI*2);g.clip();
-      g.save();g.rotate(roll*D);g.translate(0,-pit*ky);
-      g.save();g.globalAlpha*=ok(bg)?trim(bg,.1,1):1;
-      g.fillStyle='#0000f7';g.fillRect(-250,-1500,500,1500);
-      g.fillStyle='#9f2900';g.fillRect(-250,0,500,1500);g.restore();
-      line(W,3,[-244,0,244,0]);
-      for(let a=-90;a<=90;a+=2.5){
-        if(!a||Math.abs(pit+a)>21)continue;
-        const y=-a*ky,s=a>0?1:-1;
-        for(let d=-1;d<=1;d+=2){
-          if(a%5 && Math.abs(a)>2.5)continue;
-          const out=a%5?91:a%10?132:139,inn=a%5?53:a%10?61:78;
-          if(s===1)line(W,3,[d*inn,y,d*out,y]);
-          else for(let x=inn;x<out;x+=23)line(W,3,[d*x,y,d*Math.min(x+15,out),y]);
-          line(W,3,[d*out,y,d*out,y+s*15]);
-          if(Math.abs(a)>30)line(W,3,[d*inn,y,d*(inn-14),y+s*16]);
-          if(a%10===0)t(Math.abs(a),d*164,y,23,W);
+(function () {
+    'use strict';
+
+    function rrPfd(g, read, bg, side) {
+        const W = '#ffffff', H = '#ffffff', G = '#00ff11', C = '#00ffff', M = '#ff00ff', A = '#ffdc38', R = '#ff5050', B = '#010308';
+        const D = Math.PI / 180, rad = 229, ky = 12.65, cy = 324, cx = 400, trim = (v, l, h) => Math.min(h, Math.max(l, v));
+        const ok = Number.isFinite;
+        const get = (name, unit) => {
+            const n = read(name, unit);
+            return ok(n) ? n : null;
+        };
+        const on = (name) => get(name, 'Bool') === 1, deg = (name) => get(name, 'degrees'), ft = (name) => get(name, 'feet');
+        const ap = (name) => on('AUTOPILOT ' + name);
+        const delta = (a) => (((a % 360) + 540) % 360) - 180;
+        const fmt = (n, width) => ('0000' + n).slice(-width);
+        const frame = (x, y, w, h, c) => {
+            g.strokeStyle = c || W;
+            g.lineWidth = 2.5;
+            g.strokeRect(x, y, w, h);
+        };
+        function line(c, w, p, fill) {
+            g.beginPath();
+            g.moveTo(p[0], p[1]);
+            for (let i = 2; i < p.length; i += 2)
+                g.lineTo(p[i], p[i + 1]);
+            if (fill) {
+                g.closePath();
+                g.fillStyle = fill;
+                g.fill();
+            }
+            g.strokeStyle = c;
+            g.lineWidth = w;
+            g.stroke();
         }
-      }
-      g.restore();
-      g.save();
-
-      g.rotate(roll*D);line(W,3,[0,-232,-10,-212,10,-212],B);
-      const slip=get('TURN COORDINATOR BALL','position');
-      if(ok(slip)){const k=trim(slip,-1,1)*17;line(W,3,[k-11,-207,k+11,-207,k+15,-199,k-15,-199],B)}
-      g.restore();
-      // Flight path vector approximated from MSFS true track, velocity and climb rate.
-      if(speed>=60&&gs>1&&ok(track)&&ok(hdgTrue)&&ok(vs)){
-        let x=delta(track-hdgTrue)*ky,y=-(pit+Math.atan2(vs,gs*101.2686)/D)*ky;
-        const mult=Math.max(1,Math.abs(x)/162,Math.sqrt(x*x+y*y)/201);
-        if(mult===1||Math.floor(Date.now()/320)%2===0){
-          x/=mult;y/=mult;
-          circle(x,y,14,W);line(W,3,[x-34,y,x-14,y]);line(W,3,[x+14,y,x+34,y]);line(W,3,[x,y-14,x,y-30])
+        function circle(x, y, r, c, fill) {
+            g.beginPath();
+            g.arc(x, y, r, 0, Math.PI * 2);
+            if (fill) {
+                g.fillStyle = fill;
+                g.fill();
+            }
+            g.strokeStyle = c;
+            g.lineWidth = 2.6;
+            g.stroke();
         }
-      }
-      if(fd){
-        const dp=deg('AUTOPILOT FLIGHT DIRECTOR PITCH'),db=deg('AUTOPILOT FLIGHT DIRECTOR BANK');
-        if(ok(dp)){const y=trim((dp-pit)*3,-140,140);line(M,6,[-124,y,124,y])}
-        if(ok(db)){const x=trim(delta(roll-db)*3,-140,140);line(M,6,[x,-120,x,120])}
-      }
-      const wing=[-43,0,-29,0,-13,18,0,4,13,18,29,0,43,0];
-      line(B,8,wing);line(W,3.5,wing);circle(0,-3,3.8,B,W);
-      g.restore();
-      g.save();g.translate(cx,cy);
-      g.beginPath();g.arc(0,0,235,-150*D,-30*D);g.strokeStyle=A;g.lineWidth=2.6;g.stroke();
-      for(let d=-1;d<=1;d+=2){
-        for(const a of [10,20,30,45,60]){
-          const x=Math.sin(a*d*D),y=-Math.cos(a*d*D),r=a%30?252:263;
-          line(W,3,[x*239,y*239,x*r,y*r])
+        function t(s, x, y, sz, col, align) {
+            g.fillStyle = col || W;
+            g.textAlign = align || 'center';
+            g.textBaseline = 'middle';
+            g.font = 'bold ' + sz + 'px Consolas, "Lucida Console", monospace';
+            g.fillText(String(s), x, y);
         }
-      }
-      line(W,3,[-13,-267,13,-267,0,-239],B);g.restore()
-    }else t('ATT',cx,cy,34,R);
-    // Selected targets park at scale limits. Current IAS and BA stay in fixed windows.
-    function chevron(x,raw,d,c){
-      const y=trim(raw,121,521);
-      for(let j=0;j<(raw!==y?2:1);j++){
-        let k=x-d*10*j;line(c,4,[k-d*13,y-12,k,y,k-d*13,y+12])
-      }
+        const copilot = side === 'CP', ref = ft('L:C17_Alt_Set_' + (copilot ? 'CP' : 'P'));
+        const roll = deg('ATTITUDE INDICATOR BANK DEGREES'), pit = deg('ATTITUDE INDICATOR PITCH DEGREES');
+        const speed = on('PARTIAL PANEL AIRSPEED') ? null : get('AIRSPEED INDICATED', 'knots');
+        const alt = on('PARTIAL PANEL ALTIMETER') ? null : ft('INDICATED ALTITUDE');
+        const vs = on('PARTIAL PANEL VERTICAL VELOCITY') ? null : get('VERTICAL SPEED', 'feet per minute');
+        const ra = ft('RADIO HEIGHT'), mach = get('AIRSPEED MACH', 'mach'), hdg = deg('PLANE HEADING DEGREES GYRO');
+        const fd = ap('FLIGHT DIRECTOR ACTIVE'), master = ap('MASTER'), nav = ap('NAV1 LOCK'), gps = get('GPS DRIVES NAV1', 'Bool');
+        const loc = on('HSI HAS LOCALIZER'), gsi = on('HSI GSI NEEDLE VALID'), ils = ap('APPROACH HOLD');
+        const speedSet = get('AUTOPILOT AIRSPEED HOLD VAR', 'knots'), altSet = ft('AUTOPILOT ALTITUDE LOCK VAR');
+        const hdgSet = deg('AUTOPILOT HEADING LOCK DIR'), iasMode = ap('AIRSPEED HOLD'), altMode = ap('ALTITUDE LOCK'), hdgMode = ap('HEADING LOCK');
+        const navId = gps === 1 ? 'GPS' : gps === 0 ? (loc ? 'I1' : 'V1') : '';
+        const sourceValid = gps === 1 ? on('GPS IS ACTIVE WAY POINT') : gps === 0 && on('NAV HAS NAV:1');
+        const gs = get('GROUND VELOCITY', 'knots'), hdgTrue = deg('PLANE HEADING DEGREES TRUE'), track = deg('GPS GROUND TRUE TRACK');
+        const navCol = nav ? G : C;
+        g.save();
+        try {
+            g.lineCap = 'butt';
+            g.lineJoin = 'round';
+            // The simulator reports nose-down as positive pitch; use Delta's same sign conventions.
+            if (ok(pit) && ok(roll) && !on('PARTIAL PANEL ATTITUDE')) {
+                g.save();
+                g.translate(cx, cy);
+                g.beginPath();
+                g.rect(-197, -rad, 394, rad * 2);
+                g.clip();
+                g.beginPath();
+                g.arc(0, 0, rad, 0, Math.PI * 2);
+                g.clip();
+                g.save();
+                g.rotate(roll * D);
+                g.translate(0, -pit * ky);
+                g.save();
+                g.globalAlpha *= ok(bg) ? trim(bg, 0.1, 1) : 1;
+                g.fillStyle = '#0000f7';
+                g.fillRect(-250, -1500, 500, 1500);
+                g.fillStyle = '#9f2900';
+                g.fillRect(-250, 0, 500, 1500);
+                g.restore();
+                line(W, 3, [-244, 0, 244, 0]);
+                for (let a = -90; a <= 90; a += 2.5) {
+                    if (!a || Math.abs(pit + a) > 21)
+                        continue;
+                    const y = -a * ky, s = a > 0 ? 1 : -1;
+                    for (let d = -1; d <= 1; d += 2) {
+                        if (a % 5 && Math.abs(a) > 2.5)
+                            continue;
+                        const out = a % 5 ? 91 : a % 10 ? 132 : 139, inn = a % 5 ? 53 : a % 10 ? 61 : 78;
+                        if (s === 1)
+                            line(W, 3, [d * inn, y, d * out, y]);
+                        else
+                            for (let x = inn; x < out; x += 23)
+                                line(W, 3, [d * x, y, d * Math.min(x + 15, out), y]);
+                        line(W, 3, [d * out, y, d * out, y + s * 15]);
+                        if (Math.abs(a) > 30)
+                            line(W, 3, [d * inn, y, d * (inn - 14), y + s * 16]);
+                        if (a % 10 === 0)
+                            t(Math.abs(a), d * 164, y, 23, W);
+                    }
+                }
+                g.restore();
+                g.save();
+                g.rotate(roll * D);
+                line(W, 3, [0, -232, -10, -212, 10, -212], B);
+                const slip = get('TURN COORDINATOR BALL', 'position');
+                if (ok(slip)) {
+                    const k = trim(slip, -1, 1) * 17;
+                    line(W, 3, [k - 11, -207, k + 11, -207, k + 15, -199, k - 15, -199], B);
+                }
+                g.restore();
+                // Flight path vector approximated from MSFS true track, velocity and climb rate.
+                if (speed >= 60 && gs > 1 && ok(track) && ok(hdgTrue) && ok(vs)) {
+                    let x = delta(track - hdgTrue) * ky, y = -(pit + Math.atan2(vs, gs * 101.2686) / D) * ky;
+                    const mult = Math.max(1, Math.abs(x) / 162, Math.sqrt(x * x + y * y) / 201);
+                    if (mult === 1 || Math.floor(Date.now() / 320) % 2 === 0) {
+                        x /= mult;
+                        y /= mult;
+                        circle(x, y, 14, W);
+                        line(W, 3, [x - 34, y, x - 14, y]);
+                        line(W, 3, [x + 14, y, x + 34, y]);
+                        line(W, 3, [x, y - 14, x, y - 30]);
+                    }
+                }
+                if (fd) {
+                    const dp = deg('AUTOPILOT FLIGHT DIRECTOR PITCH'), db = deg('AUTOPILOT FLIGHT DIRECTOR BANK');
+                    if (ok(dp)) {
+                        const y = trim((dp - pit) * 3, -140, 140);
+                        line(M, 6, [-124, y, 124, y]);
+                    }
+                    if (ok(db)) {
+                        const x = trim(delta(roll - db) * 3, -140, 140);
+                        line(M, 6, [x, -120, x, 120]);
+                    }
+                }
+                const wing = [-43, 0, -29, 0, -13, 18, 0, 4, 13, 18, 29, 0, 43, 0];
+                line(B, 8, wing);
+                line(W, 3.5, wing);
+                circle(0, -3, 3.8, B, W);
+                g.restore();
+                g.save();
+                g.translate(cx, cy);
+                g.beginPath();
+                g.arc(0, 0, 235, -150 * D, -30 * D);
+                g.strokeStyle = A;
+                g.lineWidth = 2.6;
+                g.stroke();
+                for (let d = -1; d <= 1; d += 2) {
+                    for (const a of [10, 20, 30, 45, 60]) {
+                        const x = Math.sin(a * d * D), y = -Math.cos(a * d * D), r = a % 30 ? 252 : 263;
+                        line(W, 3, [x * 239, y * 239, x * r, y * r]);
+                    }
+                }
+                line(W, 3, [-13, -267, 13, -267, 0, -239], B);
+                g.restore();
+            }
+            else
+                t('ATT', cx, cy, 34, R);
+            // Selected targets park at scale limits. Current IAS and BA stay in fixed windows.
+            function chevron(x, raw, d, c) {
+                const y = trim(raw, 121, 521);
+                for (let j = 0; j < (raw !== y ? 2 : 1); j++) {
+                    let k = x - d * 10 * j;
+                    line(c, 4, [k - d * 13, y - 12, k, y, k - d * 13, y + 12]);
+                }
+            }
+            if (ok(speed)) {
+                for (let a = 40; a <= 450; a += 10) {
+                    const y = cy + (a - speed) * 4.7;
+                    if (y < 130 || y > 523)
+                        continue;
+                    line(W, 2.6, [a % 20 ? 118 : 106, y, 135, y]);
+                    if (a % 20 === 0 && Math.abs(y - cy) > 48)
+                        t(a, 98, y, 28, W, 'right');
+                }
+            }
+            // Uniform 100 ft divisions, major marks every 500 feet.
+            function ordinate(n) {
+                return n * 0.175;
+            }
+            if (ok(alt)) {
+                const center = ordinate(alt);
+                for (let a = Math.floor((alt - 1100) / 20) * 20; a <= alt + 1100; a += 20) {
+                    if (a < -1000 || a > 50000)
+                        continue;
+                    const step = 100;
+                    if (a % step)
+                        continue;
+                    const y = cy + center - ordinate(a);
+                    if (y < 129 || y > 524)
+                        continue;
+                    const major = a % (5 * step) === 0;
+                    line(H, 2.5, [642, y, major ? 670 : 659, y]);
+                    if (major && Math.abs(y - cy) > 53)
+                        t(a, 787, y, 26, H, 'right');
+                }
+            }
+            line(H, 3, [
+                14, 302, 82, 302, 82, 282, 116, 282, 116, 302, 139, 324, 116, 346, 116, 366, 82, 366, 82, 346, 14,
+                346,
+            ], B);
+            line(H, 3, [640, 324, 659, 302, 729, 302, 729, 282, 788, 282, 788, 366, 729, 366, 729, 346, 659, 346], B);
+            t(ok(speed) ? Math.round(Math.max(0, speed)) : '---', 112, 325, 44, ok(speed) ? (on('OVERSPEED WARNING') ? R : G) : A, 'right');
+            const ba = ok(alt) ? (Math.abs(alt) < 50 ? Math.round(alt) : Math.round(alt / 10) * 10) : null;
+            t(ok(ba) ? ba : '----', 782, 325, ba !== null && ok(ba) && ba <= -10000 ? 30 : 37, ok(ba) ? G : A, 'right');
+            if (ok(speed) && speedSet > 0 && !ap('MACH HOLD'))
+                chevron(146, cy + (speedSet - speed) * 4.7, -1, iasMode ? G : C);
+            if (ok(alt) && ok(altSet))
+                chevron(637, cy + ordinate(alt) - ordinate(altSet), 1, altMode ? G : C);
+            // Deviation scales use the simulator's active HSI indications.
+            function deviation(x, y, vertical, n) {
+                g.save();
+                g.translate(x, y);
+                if (vertical)
+                    g.rotate(Math.PI / 2);
+                for (const i of [-2, -1, 1, 2])
+                    circle(i * 50, 0, 5, W);
+                if (ok(n)) {
+                    frame(-5, -10, 10, 20, W);
+                    let u = trim(n / 127, -1.1, 1.1) * 100;
+                    line(M, 4, [u - 12, 0, u, -12, u + 12, 0, u, 12, u - 12, 0]);
+                }
+                else {
+                    frame(-11, -10, 22, 20, A);
+                    line(A, 3, [-11, 10, 11, -10]);
+                }
+                g.restore();
+            }
+            if (navId)
+                deviation(400, 575, false, sourceValid ? get('HSI CDI NEEDLE', 'number') : null);
+            if (gps === 0 && (gsi || loc))
+                deviation(617, cy, true, gsi ? get('HSI GSI NEEDLE', 'number') : null);
+            // Bottom magnetic heading strip, 5 degree ticks, shortest-turn parking.
+            if (ok(hdg) && !on('PARTIAL PANEL HEADING')) {
+                for (let i = Math.ceil((hdg - 25) / 5) * 5; i <= hdg + 25; i += 5) {
+                    const x = 400 + (i - hdg) * 6.3;
+                    line(W, 2.7, [x, i % 10 ? 697 : 686, x, 711]);
+                    if (i % 10 === 0)
+                        t(fmt(((i + 360) % 360) / 10, 2), x, 734, 25, W);
+                }
+                line(G, 3, [390, 651, 410, 651, 400, 682], B);
+                t('M', 592, 711, 23, W);
+                if (ok(hdgSet))
+                    frame(389 + trim(delta(hdgSet - hdg), -25, 25) * 6.3, 622, 22, 21, hdgMode ? G : C);
+                const crs = gps === 1
+                    ? sourceValid
+                        ? deg('GPS WP DESIRED TRACK')
+                        : null
+                    : gps === 0
+                        ? deg('NAV OBS:1')
+                        : null;
+                if (ok(crs) && Math.abs(delta(crs - hdg)) <= 25) {
+                    const x = 400 + delta(crs - hdg) * 6.3;
+                    line(navCol, 3, [x - 10, 671, x + 10, 671]);
+                    line(navCol, 3, [x, 661, x, 681]);
+                }
+            }
+            t('VV', 619, 562, 25, G, 'left');
+            t(ok(vs) ? Math.round(vs / 20) * 20 : '---', 786, 562, 26, ok(vs) ? G : A, 'right');
+            const raClr = ok(ra) ? (ok(ref) && ref > 0 && ra <= ref ? A : G) : R;
+            t('RA', 619, 599, 25, raClr, 'left');
+            t(ok(ra) ? Math.round(Math.max(0, ra)) : '---', 786, 599, 26, raClr, 'right');
+            if (ok(mach) && ok(speed))
+                t('M ' + mach.toFixed(2), 15, 599, 25, G, 'left');
+            if (navId)
+                t(navId, 159, 566, 24, navCol, 'left');
+            const dist = gps === 1
+                ? sourceValid
+                    ? get('GPS WP DISTANCE', 'nautical miles')
+                    : null
+                : gps === 0 && on('NAV HAS DME:1')
+                    ? get('NAV DME:1', 'nautical miles')
+                    : null;
+            if (ok(dist) && dist >= 0)
+                t('D' + (dist < 100 ? dist.toFixed(1) : Math.round(dist)), 159, 600, 24, navCol, 'left');
+            const baro = get('KOHLSMAN SETTING HG:' + (copilot ? '2' : '1'), 'inches of mercury');
+            if (ok(baro) && baro > 0)
+                t(baro.toFixed(2), 785, 635, 23, G, 'right');
+            const force = get('G FORCE', 'G Force');
+            if (ok(force) && (force >= 1.4 || force <= 0.8) && get('SIM ON GROUND', 'Bool') === 0)
+                t(force.toFixed(1) + ' G', 785, 713, 26, G, 'right');
+            // Display only reported simulator modes. Avoid inferring a captured mode from a selected target.
+            function fma(s, x, y) {
+                if (!s)
+                    return;
+                frame(x, y, 157, 56, W);
+                line(W, 2, [x, y + 31, x + 157, y + 31]);
+                t(s, x + 78, y + 16, 24, G);
+            }
+            const vSet = get('AUTOPILOT VERTICAL HOLD VAR', 'feet per minute');
+            const mSet = get('AUTOPILOT MACH HOLD VAR', 'mach');
+            if (ap('TAKEOFF POWER ACTIVE'))
+                t('TOGA', 236, 28, 24, C);
+            if (iasMode)
+                fma('IAS' + (speedSet > 0 ? ' ' + Math.round(speedSet) : ''), 17, 13);
+            else if (ap('MACH HOLD'))
+                fma('MACH' + (ok(mSet) ? ' ' + mSet.toFixed(2) : ''), 17, 13);
+            let pitch = '';
+            if (ap('TAKEOFF POWER ACTIVE'))
+                pitch = 'TAKE OFF';
+            else if (ap('GLIDESLOPE ACTIVE'))
+                pitch = 'G/S';
+            else if (altMode)
+                pitch = 'ALT' + (ok(altSet) ? ' ' + Math.round(altSet) : '');
+            else if (ap('VERTICAL HOLD'))
+                pitch =
+                    (get('L:RR17_D1_5_VSTATE', 'number') === 2 ? 'VNAV' : 'VS') +
+                        (ok(vSet) ? ' ' + Math.round(vSet) : '');
+            else if (ap('PITCH HOLD'))
+                pitch = 'PITCH';
+            fma(pitch, 626, 13);
+            if (pitch && !altMode && ok(altSet))
+                t('ALT ' + fmt(Math.round(altSet / 100), 3), 704, 58, 21, W);
+            const lateral = hdgMode
+                ? 'HDG' + (ok(hdgSet) ? ' ' + fmt(Math.round(hdgSet) % 360, 3) : '')
+                : nav
+                    ? gps === 0 && loc
+                        ? 'LOC'
+                        : navId || 'NAV'
+                    : ap('WING LEVELER')
+                        ? 'LVL'
+                        : '';
+            fma(lateral, 17, 676);
+            if (ils && !ap('TAKEOFF POWER ACTIVE'))
+                t(ap('GLIDESLOPE ACTIVE') ? 'G/S' : ap('GLIDESLOPE ARM') ? 'GS ARM' : 'APPR', 236, 28, 22, C);
+            if (master)
+                t('AP', 513, 29, 24, G);
+            if (fd)
+                t('FD', 568, 29, 24, M);
+        }
+        finally {
+            g.restore();
+        }
     }
-    if(ok(speed)){
-      for(let a=40;a<=450;a+=10){
-        const y=cy+(a-speed)*4.7;if(y<130||y>523)continue;
-        line(W,2.6,[a%20?118:106,y,135,y]);
-        if(a%20===0&&Math.abs(y-cy)>48)t(a,98,y,28,W,'right')
-      }
-    }
-    // Uniform 100 ft divisions, major marks every 500 feet.
-    function ordinate(n){return n*.175}
-    if(ok(alt)){
-      const center=ordinate(alt);
-      for(let a=Math.floor((alt-1100)/20)*20;a<=alt+1100;a+=20){
-        if(a< -1000||a>50000)continue;
-        const step=100;
-        if(a%step)continue;
-        const y=cy+center-ordinate(a);if(y<129||y>524)continue;
-        const major=a%(5*step)===0;
-        line(H,2.5,[642,y,major?670:659,y]);
-        if(major&&Math.abs(y-cy)>53)t(a,787,y,26,H,'right')
-      }
-    }
-    line(H,3,[14,302,82,302,82,282,116,282,116,302,139,324,116,346,116,366,82,366,82,346,14,346],B);
-    line(H,3,[640,324,659,302,729,302,729,282,788,282,788,366,729,366,729,346,659,346],B);
-    t(ok(speed)?Math.round(Math.max(0,speed)):'---',112,325,44,ok(speed)?(on('OVERSPEED WARNING')?R:G):A,'right');
-    const ba=ok(alt)?(Math.abs(alt)<50?Math.round(alt):Math.round(alt/10)*10):null;
-    t(ok(ba)?ba:'----',782,325,ok(ba)&&ba<=-10000?30:37,ok(ba)?G:A,'right');
-    if(ok(speed)&&speedSet>0&&!ap('MACH HOLD'))chevron(146,cy+(speedSet-speed)*4.7,-1,iasMode?G:C);
-    if(ok(alt)&&ok(altSet))chevron(637,cy+ordinate(alt)-ordinate(altSet),1,altMode?G:C);
-    // Deviation scales use the simulator's active HSI indications.
-    function deviation(x,y,vertical,n){
-      g.save();g.translate(x,y);if(vertical)g.rotate(Math.PI/2);
-      for(const i of [-2,-1,1,2])circle(i*50,0,5,W);
-      if(ok(n)){
-        frame(-5,-10,10,20,W);
-        let u=trim(n/127,-1.1,1.1)*100;
-        line(M,4,[u-12,0,u,-12,u+12,0,u,12,u-12,0])
-      }else{frame(-11,-10,22,20,A);line(A,3,[-11,10,11,-10])}
-      g.restore()
-    }
-    if(navId)deviation(400,575,false,sourceValid?get('HSI CDI NEEDLE','number'):null);
-    if(gps===0&&(gsi||loc))deviation(617,cy,true,gsi?get('HSI GSI NEEDLE','number'):null);
-    // Bottom magnetic heading strip, 5 degree ticks, shortest-turn parking.
-    if(ok(hdg)&&!on('PARTIAL PANEL HEADING')){
-      for(let i=Math.ceil((hdg-25)/5)*5;i<=hdg+25;i+=5){
-        const x=400+(i-hdg)*6.3;
-        line(W,2.7,[x,i%10?697:686,x,711]);
-        if(i%10===0)t(fmt(((i+360)%360)/10,2),x,734,25,W)
-      }
-      line(G,3,[390,651,410,651,400,682],B);t('M',592,711,23,W);
-      if(ok(hdgSet))frame(389+trim(delta(hdgSet-hdg),-25,25)*6.3,622,22,21,hdgMode?G:C);
-      const crs=gps===1?(sourceValid?deg('GPS WP DESIRED TRACK'):null):gps===0?deg('NAV OBS:1'):null;
-      if(ok(crs)&&Math.abs(delta(crs-hdg))<=25){
-        const x=400+delta(crs-hdg)*6.3;line(navCol,3,[x-10,671,x+10,671]);line(navCol,3,[x,661,x,681])
-      }
-    }
-    t('VV',619,562,25,G,'left');t(ok(vs)?Math.round(vs/20)*20:'---',786,562,26,ok(vs)?G:A,'right');
-    const raClr=ok(ra)?(ok(ref)&&ref>0&&ra<=ref?A:G):R;
-    t('RA',619,599,25,raClr,'left');t(ok(ra)?Math.round(Math.max(0,ra)):'---',786,599,26,raClr,'right');
-    if(ok(mach)&&ok(speed))t('M '+mach.toFixed(2),15,599,25,G,'left');
-    if(navId)t(navId,159,566,24,navCol,'left');
-    const dist=gps===1?(sourceValid?get('GPS WP DISTANCE','nautical miles'):null):
-      gps===0&&on('NAV HAS DME:1')?get('NAV DME:1','nautical miles'):null;
-    if(ok(dist)&&dist>=0)t('D'+(dist<100?dist.toFixed(1):Math.round(dist)),159,600,24,navCol,'left');
-    const baro=get('KOHLSMAN SETTING HG:'+(copilot?'2':'1'),'inches of mercury');
-    if(ok(baro)&&baro>0)t(baro.toFixed(2),785,635,23,G,'right');
-    const force=get('G FORCE','G Force');
-    if(ok(force)&&(force>=1.4||force<=.8)&&get('SIM ON GROUND','Bool')===0)t(force.toFixed(1)+' G',785,713,26,G,'right');
-    // Display only reported simulator modes. Avoid inferring a captured mode from a selected target.
-    function fma(s,x,y){
-      if(!s)return;
-      frame(x,y,157,56,W);line(W,2,[x,y+31,x+157,y+31]);t(s,x+78,y+16,24,G)
-    }
-    const vSet=get('AUTOPILOT VERTICAL HOLD VAR','feet per minute');
-    const mSet=get('AUTOPILOT MACH HOLD VAR','mach');
-    if(ap('TAKEOFF POWER ACTIVE'))t('TOGA',236,28,24,C);
-    if(iasMode)fma('IAS'+(speedSet>0?' '+Math.round(speedSet):''),17,13);
-    else if(ap('MACH HOLD'))fma('MACH'+(ok(mSet)?' '+mSet.toFixed(2):''),17,13);
-    let pitch='';
-    if(ap('TAKEOFF POWER ACTIVE'))pitch='TAKE OFF';
-    else if(ap('GLIDESLOPE ACTIVE'))pitch='G/S';
-    else if(altMode)pitch='ALT'+(ok(altSet)?' '+Math.round(altSet):'');
-    else if(ap('VERTICAL HOLD'))pitch=(get('L:RR17_D1_5_VSTATE','number')===2?'VNAV':'VS')+(ok(vSet)?' '+Math.round(vSet):'');
-    else if(ap('PITCH HOLD'))pitch='PITCH';
-    fma(pitch,626,13);
-    if(pitch&&!altMode&&ok(altSet))t('ALT '+fmt(Math.round(altSet/100),3),704,58,21,W);
-    const lateral=hdgMode?'HDG'+(ok(hdgSet)?' '+fmt(Math.round(hdgSet)%360,3):''):nav?(gps===0&&loc?'LOC':navId||'NAV'):ap('WING LEVELER')?'LVL':'';
-    fma(lateral,17,676);
-    if(ils&&!ap("TAKEOFF POWER ACTIVE"))t(ap('GLIDESLOPE ACTIVE')?'G/S':ap('GLIDESLOPE ARM')?'GS ARM':'APPR',236,28,22,C);
-    if(master)t('AP',513,29,24,G);
-    if(fd)t('FD',568,29,24,M);
-  }finally{g.restore()}
-}
 
-(function(){
-"use strict";
-// MSFS may bind a persistent Coherent texture once. MapUpdated supplies its
-// handle, not a heartbeat. Ordinary bitmap sources still need fresh frames.
-function rrLiveTerrain(radar,bound,awake,uid,sourceUid,src,width,height,failed){
- return !radar&&bound&&awake&&!failed&&uid===sourceUid&&Number.isFinite(uid)&&
-  width>0&&height>0&&typeof src==='string'&&src.indexOf('JS_BINGMAP_')===0&&src.endsWith('_'+uid)
-}
-// Native terrain and weather are behind both alternating Coherent canvases.
-function rrLayers(canvas){
- let root,component,weather,wxColors,gain=-1,colors,loading=false,dead=false,retry=0,last=0,page=-1,oldRange=0;
- const state={status:'WAIT',traffic:null,at:0,frameAt:0,frames:0};let requested=0,attempt=0,imageReady=false,failedImage=false,started=0;
- let listener,busy=false,query=0;
- function dispose(){
-  const old=component;component=null;
-  if(old)try{old.destroy()}catch(_){}
-  if(root)root.remove();
-  root=null;page=-1;oldRange=0;last=0;state.frameAt=0;state.uid=null;state.texture=false;state.visible=false;imageReady=false;failedImage=false
- }
- async function create(){
-  loading=true;started=Date.now();attempt++;state.attempt=attempt;state.status='LOADING';
-  try{
-   if(typeof EWeatherRadar==='undefined'||typeof EBingMode==='undefined'||typeof EBingReference==='undefined'||typeof BingMapsFlags==='undefined'){
-    await rr17Include(window,'/JS/NetBingMap.js')
-   }
-   if(!window.rr17sdk){
-    if(!window.Avionics)await rr17Include(window,'/JS/Avionics.js');
-    await rr17Include(window,'/Pages/VCockpit/Instruments/C17/RR_CENTER_01/C2SDK.js')
-   }
-   if(dead)return;
-   const sdk=window.rr17sdk,F=sdk.FSComponent,B=sdk.BingComponent;
-   root=document.createElement('div');root.style.cssText='position:absolute;display:none;overflow:hidden;pointer-events:none;transform-origin:50% 50%';
-   canvas.parentNode.insertBefore(root,canvas);
-   const bands=['103f79','206048','327347','548547','86904c','af934e','ae7842','98623e','865039','774b3d','765c50','846e60','908074','a7998d','c1b7b0','d6d2ce','fbfbff'];
-   // 100 ft bands near sea level and smoother shading up to 20,000 ft MSL.
-   const stops=[0,100,300,600,1000,1600,2400,3500,5000,6500,8500,10500,12500,15000,17500,20000];
-   state.terrain=[B.hexaToRGBColor('#093a75')];
-   for(let ft=0;ft<=20000;ft+=100){
-    let i=1;while(stops[i]<ft)i++;
-    const mix=(ft-stops[i-1])/(stops[i]-stops[i-1]);
-    const rgb=[0,2,4].map(j=>Math.round((1-mix)*parseInt(bands[i].slice(j,j+2),16)+mix*parseInt(bands[i+1].slice(j,j+2),16)));
-    state.terrain.push(B.rgbColor(rgb[0],rgb[1],rgb[2]))
-   }
-   colors=sdk.ArraySubject.create(state.terrain);
-   weather=sdk.Subject.create({mode:EWeatherRadar.OFF,arcRadians:Math.PI/2});
-   wxColors=sdk.ArraySubject.create(Array.from(B.DEFAULT_WEATHER_COLORS));
-   const node=F.buildComponent(B,{id:'RR17_NATIVE_'+device+'_'+attempt,mode:EBingMode.PLANE,reference:sdk.Subject.create(EBingReference.SEA),earthColors:colors,
-    earthColorsElevationRange:sdk.Vec2Subject.create(sdk.Vec2Math.create(0,20000)),wxrMode:weather,wxrColors:wxColors,
-    resolution:sdk.Vec2Subject.create(sdk.Vec2Math.create(1024,1024))});
-   component=node.instance;
-   // Track the bound resource even if the first callback occurs before wake.
-   const owner=component,onFrame=component.onMapUpdate;
-   component.onMapUpdate=(uid,src)=>{
-    if(owner!==component||dead)return;
-    onFrame(uid,src);
-    if(component&&component.uid===uid&&src){
-     state.uid=uid;
-     if(component.isAwake()){state.frames++;state.frameAt=Date.now()}
+    function rrProject(origin, point, heading) {
+        const r = Math.PI / 180, a = origin.lat * r, b = point.lat * r, d = (point.lon - origin.lon) * r;
+        const east = Math.sin(d) * Math.cos(b), north = Math.cos(a) * Math.sin(b) - Math.sin(a) * Math.cos(b) * Math.cos(d);
+        const nm = 3440.065 *
+            Math.atan2(Math.hypot(east, north), Math.sin(a) * Math.sin(b) + Math.cos(a) * Math.cos(b) * Math.cos(d));
+        const t = Math.atan2(east, north) - heading * r;
+        return [Math.sin(t) * nm, -Math.cos(t) * nm];
     }
-   };
-   F.render(node,root);
-   const image=root.querySelector('img');
-   image.onload=()=>{if(owner===component){imageReady=true;failedImage=false}};
-   image.onerror=()=>{if(owner===component){imageReady=false;failedImage=true}};
-   component.sleep();state.status='BINDING'
-  }catch(e){state.error=String(e);state.status='ERROR';retry=Date.now()+10000;dispose()}
-  finally{loading=false}
- }
- function hide(){if(root)root.style.display='none';if(component&&component.isAwake())component.sleep();page=-1}
- function traffic(now){
-  if(typeof RegisterViewListener!=='function'||busy||now<query)return;
-  query=now+1000;
-  if(!listener){
-   busy=true;
-   try{listener=RegisterViewListener('JS_LISTENER_AIR_TRAFFIC',()=>{busy=false})}catch(e){busy=false}
-   return
-  }
-  busy=true;
-  Promise.race([Promise.resolve().then(()=>listener.call('GET_AIR_TRAFFIC')),new Promise(ok=>setTimeout(ok,1800))]).then(rows=>{
-   if(!dead&&Array.isArray(rows)){state.traffic=rows;state.at=Date.now()}
-  }).catch(()=>{}).then(()=>{busy=false})
- }
- state.update=(mode,read,side,now)=>{
-  state.visible=false;
-  try{
-   if(mode===8)traffic(now);
-   if(mode!==2&&mode!==7&&mode!==10){hide();return}
-   const lat=read('PLANE LATITUDE','degrees'),lon=read('PLANE LONGITUDE','degrees'),h=read('PLANE HEADING DEGREES TRUE','degrees');
-   if(typeof RegisterViewListener!=='function'||![lat,lon,h].every(Number.isFinite)||Math.abs(lat)>85){hide();return}
-   if(!component){if(!loading&&now>=retry)create();return}
-   // In legacy panels the SDK's gamestate attribute may not arrive after a late gauge load.
-   if(!component.isBound()&&!component.mapListener&&now-started>3000&&typeof component.registerListener==='function'){
-    if(component.gameStateSub)component.gameStateSub.destroy();
-    component.registerListener()
-   }
-   const range=[5,10,20,40,80,160,320][read('L:RR17_'+side+'_RANGE','enum')]||20;
-   const radar=mode===10,chart=mode===7,scale=chart?310:radar?590:476,half=chart?520:radar?590:630,y=chart?390:radar?676:565;
-   const selected=read('L:RR17_'+side+'_WX_GAIN','number')||0;
-   if(radar&&gain!==selected){
-    const factor=[1,.55,1.8][selected]||1;
-    wxColors.set(window.rr17sdk.BingComponent.DEFAULT_WEATHER_COLORS.map(x=>[x[0],x[1]*factor]));
-    gain=selected;requested=now;state.frameAt=0
-   }
-   if(page!==mode||oldRange!==range){requested=now;state.frameAt=0}
-   if(page!==mode){
-    component.wake();state.frameAt=0;
-    colors.set(radar?state.terrain.map(()=>0):state.terrain);
-    weather.set({mode:radar?EWeatherRadar.HORIZONTAL:EWeatherRadar.OFF,arcRadians:Math.PI/2});
-    Object.assign(root.style,{left:(92+(400-half)*1.045)+'px',top:(73+(y-half)*1.067)+'px',width:2*half*1.045+'px',height:2*half*1.067+'px',display:'block'});
-   }
-   if(page!==mode||oldRange!==range||now-last>=250||now<last){
-    component.setPositionRadius(new LatLong(lat,lon),range*1852*half/scale);last=now;oldRange=range;
-    state.center=[lat,lon];state.positions=(state.positions||0)+1
-   }
-   page=mode;root.style.transform=mode===2?'scale(1.045,1.067) rotate('+(-h)+'deg) scale('+1/1.045+','+1/1.067+')':'rotate(0deg)';
-   const img=root.querySelector('img');
-   state.age=now-(state.frameAt||requested);
-   const src=img&&img.getAttribute('src');
-   const ready=img&&src&&!failedImage&&(imageReady||img.naturalWidth>0||/^coui:\/\//i.test(src));
-   state.texture=rrLiveTerrain(radar,component.isBound(),component.isAwake(),component.uid,state.uid,src,img&&img.naturalWidth,img&&img.naturalHeight,failedImage);
-   state.visible=state.texture||!!(component.isBound()&&component.isAwake()&&state.frameAt&&state.age<6500&&ready);
-   state.status=state.visible?'IMAGE':state.age>=6500?'STALE':!component.isBound()?'BINDING':failedImage?'IMAGE ERROR':'WAIT';
-   if(state.visible){state.error='';state.lastOk=now}
-   if(!state.visible&&now-(state.lastOk||started)>12000&&now-requested>12000){
-    state.error=component.isBound()?'No usable simulator image':'No native map binding';
-    state.status='RETRY';state.lastOk=0;dispose();retry=now+Math.min(30000,1000*attempt)
-   }
-  }catch(e){state.error=String(e);state.status='ERROR';dispose();retry=now+10000}
- };
- state.destroy=()=>{dead=true;dispose()};
- return state
-}
-function rrPpi(g,mode,read,side,layer){
- const r=[5,10,20,40,80,160,320][read('L:RR17_'+side+'_RANGE','enum')]||20;
- const white='#e4f1ff',blue='#56dfff',amber='#ffd056',hdg=read('PLANE HEADING DEGREES MAGNETIC','degrees'),h=read('PLANE HEADING DEGREES TRUE','degrees');
- function text(s,x,y,c,n){g.font='bold '+(n||24)+'px Consolas,monospace';g.fillStyle=c||white;g.textAlign='center';g.fillText(s,x,y)}
- function line(x,y,a,b){g.beginPath();g.moveTo(x,y);g.lineTo(a,b);g.stroke()}
- const radar=mode===10,traffic=mode===8,Y=radar?676:375,R=radar?590:296;
- g.save();g.translate(400,Y);g.strokeStyle='#97aec4';g.lineWidth=2;
- if(radar){
-  if(layer.visible){g.save();g.beginPath();g.moveTo(0,0);g.arc(0,0,R,-3*Math.PI/4,-Math.PI/4);g.clip();g.clearRect(-400,-R,800,R);g.restore()}
-  line(0,0,-400,-400);line(0,0,400,-400)
- }
- for(let i=1;i<=4;i++){
-  g.setLineDash(i===4?[]:[16,11]);g.beginPath();g.arc(0,0,R*i/4,radar?-3*Math.PI/4:0,radar?-Math.PI/4:2*Math.PI);g.stroke();
-  text(String(r*i/4),-40,-R*i/4+21,white,18)
- }
- g.setLineDash([]);line(0,20,0,-26);line(-20,0,20,0);line(-8,12,8,12);
- if(!radar)for(let i=0;i<36;i++){line(0,-R,0,-R+(i%3?8:17));g.rotate(Math.PI/18)}
- if(traffic){
-  const pos={lat:read('PLANE LATITUDE','degrees'),lon:read('PLANE LONGITUDE','degrees')},alt=read('PLANE ALTITUDE','feet');
-  if(!layer.traffic||Date.now()-layer.at>4000)text('TRAFFIC UNAVAILABLE',0,150,amber);
-  else if(![pos.lat,pos.lon,h,alt].every(Number.isFinite))text('POS UNAVAILABLE',0,150,amber);
-  else{
-   const list=[];
-   for(const a of layer.traffic){
-    if(![a.lat,a.lon,a.alt].every(Number.isFinite))continue;
-    const p=rrProject(pos,a,h),d=Math.hypot(p[0],p[1]);
-    if(d<=r)list.push({p,d,z:Math.round((a.alt/0.3048-alt)/100)})
-   }
-   for(const t of list.sort((a,b)=>a.d-b.d).slice(0,32)){
-    g.save();g.translate(t.p[0]*R/r,t.p[1]*R/r);g.strokeStyle=blue;g.rotate(Math.PI/4);g.strokeRect(-7,-7,14,14);g.rotate(-Math.PI/4);
-    text((t.z>=0?'+':'')+t.z,0,t.z>=0?-15:28,blue,19);g.restore()
-   }
-  }
- }else if(!radar)text('NO SKE SOURCE',0,150,amber);
- else if(!layer.visible)text(layer.status==='STALE'?'WX STALE':layer.status==='WAIT'?'WX WAIT':'WX UNAVAILABLE',0,-180,amber);
- g.restore();
- text(traffic?'TRAFFIC':radar?'WX RADAR':'SKE',104,45,blue);
- text(Number.isFinite(hdg)?('00'+(Math.round(hdg)%360||360)).slice(-3)+' M':'---',400,45);
- text(r+' NM',695,45);text('GS '+Math.round(read('GPS GROUND SPEED','knots')),100,730);
- text(traffic?'DISPLAY ONLY':radar?'90 DEG '+(['NORM','HIGH','LOW'][read('L:RR17_'+side+'_WX_GAIN','number')]||'NORM'):'STATION KEEPING',620,730,blue,21)
-}
-// device is supplied by the position wrapper
-function rr17Include(host,path){
- const d=host.document;if(!d||!d.createElement)return Promise.reject(Error('SDK UNAVAILABLE'));
- const cache=host.rr17Pending||(host.rr17Pending={});
- if(cache[path])return cache[path];
- const task=new Promise((ok,fail)=>{
-  const s=d.createElement('script');
-  let done=false;
-  const finish=loaded=>{if(done)return;done=true;clearTimeout(timer);s.onerror=s.onload=null;loaded?ok():fail(Error('RESOURCE OFFLINE'))};
-  const timer=setTimeout(()=>finish(false),8000);
-  s.onload=()=>finish(true);s.onerror=()=>finish(false);s.async=true;s.src=path;
-  (d.head||d.body).appendChild(s);
- });
- cache[path]=task;task.catch(()=>{delete cache[path]});return task;
-}
-// D1: original MSFS PFD drawing, 800 x 760. Reference dimensions from Fig 1-189,
-// colors and ordinary indications from Fig 1-193. No command/event writes.
-// PFD supplied by the bundle.
-// Delta C-17 MSFS only. FM PDF pp. 90–96 and 545–548. Coordinates are in 800 x 760 active glass.
-// read is a read-only numeric SimVar adapter. Optional state.seconds is monotonic sim time.
-// Asterisk denotes a Delta model estimate. A dash denotes unavailable data.
-function rrSystems(g, mode, read, state) {
-  'use strict';
-  var W='#f2f7ff', D='#abb8c4', G='#40ff56', C='#33f6ff', Y='#ffdc38', R='#ff5050';
-  var rad=Math.PI/180, good=Number.isFinite;
-  function get(name,unit){
-    try { var n=read(name,unit); return good(n)?n:null; }catch(e){return null;}
-  }
-  function bounded(n,a,b){return good(n)&&n>=a&&n<=b?n:null;}
-  function clamp(n,a,b){return Math.min(b,Math.max(a,n));}
-  function num(n,p){return good(n)?n.toFixed(p||0):'---';}
-  function txt(s,x,y,size,col,align){
-    g.font='bold '+size+'px Consolas, "Lucida Console", monospace';g.textAlign=align||'center';
-    g.textBaseline='middle';g.fillStyle=col||W;g.fillText(String(s),x,y);
-  }
-  function line(x,y,u,v,col,w){
-    g.beginPath();g.moveTo(x,y);g.lineTo(u,v);g.strokeStyle=col||W;g.lineWidth=w||3;g.stroke();
-  }
-  function box(x,y,w,h,col,solid){
-    if(solid){g.fillStyle=col;g.fillRect(x,y,w,h);}
-    else{g.lineWidth=2.6;g.strokeStyle=col;g.strokeRect(x,y,w,h);}
-  }
-  function arc(x,y,r,start,end,col,w){
-    g.beginPath();g.arc(x,y,r,start*rad,end*rad);g.strokeStyle=col;g.lineWidth=w||3;g.stroke();
-  }
-  function pointer(x,y,angle){
-    g.save();g.translate(x,y);g.rotate(angle*rad);
-    line(-9,-17,0,0,G,4);line(0,0,9,-17,G,4);g.restore();
-  }
-  function vert(x,y,lo,hi,min,max,value,label1,label2){
-    var h=100,step=h/(hi-lo);
-    line(x,y,x,y+h);
-    for(var n=hi;n>=lo;n-=5){
-      var pos=y+(hi-n)*step;
-      line(x-12,pos,x,pos);
-      if(n===hi||n===lo||n===0)txt(n===lo&&lo<0?Math.abs(n):n,x-20,pos,23,W,'right');
-    }
-    txt(label1,x+14,y+1,24,W,'left');txt(label2,x+14,y+h,24,W,'left');
-    if(good(value)&&value>=min&&value<=max)pointer(x+3,y+(hi-value)*step,90);
-    else if(!good(value))txt('--',x+18,y+50,18,D);
-  }
-  function deflect(x,y,w,n,sign,count){
-    if(!good(n)){txt('?',x+w/2,y+sign*18,20,D);return;}
-    if(Math.abs(n)<1)return;
-    var h=clamp(n,-100,100)*sign*.43,d=h>0?1:-1;
-    for(var k=0;k<count;k++)box(x+k*w/count,y,w/count-4,h,G,true);
-    [x-3,x+w-1].forEach(function(u){
-      line(u,y,u,y+d*43,D,2);
-      for(var t=0;t<=2;t++)line(u,y+t*d*21.5,u+(u<x?6:-6),y+t*d*21.5,D,2);
-    });
-  }
-  function cfg(){
-    var rud=get('RUDDER TRIM','degrees'),stab=get('ELEVATOR TRIM POSITION','degrees');
-    var ail=get('AILERON TRIM','degrees');
-    txt('RUD TRIM',400,30,27);
-    txt('NL',316,69,24);txt('NR',484,69,24);line(350,68,450,68);
-    for(var i=-10;i<=10;i+=5){
-      line(400+i*5,68,400+i*5,81);
-      if(i%10===0)txt(Math.abs(i),400+i*5,99,23);
-    }
-    if(good(rud)&&Math.abs(rud)<=12.9)pointer(400+rud*5,65,0);
-    else if(!good(rud))txt('--',400,52,18,D);
-    vert(543,85,-5,15,-5,13,stab,'NU','ND');
-    txt('STAB',631,122,24);txt('TRIM',631,149,24);
-    vert(712,304,-10,10,-14.2,16.6,ail,'','');
-    txt('AIL',710,205,24);txt('TRIM',710,231,24);
-    txt('RWD',710,268,24);txt('LWD',710,440,24);
 
-    // Aft view. Delta uses opposing aileron polarity on the two sim surfaces.
-    var elevator=get('ELEVATOR DEFLECTION PCT','percent'),rudder=get('RUDDER DEFLECTION PCT','percent');
-    var flap=get('FLAPS HANDLE INDEX','number'),idx=get('L:Flaps Index','number');
-    var onGround=get('SIM ON GROUND','bool'),spd=get('SPOILERS HANDLE POSITION','percent');
-    g.beginPath();g.moveTo(400,432);g.bezierCurveTo(360,432,343,421,355,372);
-    [[131,372],[121,350],[132,350],[141,360],[391,360],[393,159],[311,159],[311,147],
-     [489,147],[489,159],[407,159],[409,360],[659,360],[668,350],[679,350],[669,372],[445,372]]
-      .forEach(function(pt){g.lineTo(pt[0],pt[1]);});
-    g.bezierCurveTo(457,421,440,432,400,432);g.strokeStyle=D;g.lineWidth=3;g.stroke();
-    for(var k=0;k<2;k++){
-      var side=k?'RIGHT':'LEFT',sp=get('SPOILERS '+side+' POSITION','percent');
-      var a=get('AILERON '+side+' DEFLECTION PCT','percent');
-      var f=get('TRAILING EDGE FLAPS '+side+' PERCENT','percent');
-      var sl=get('LEADING EDGE FLAPS '+side+' PERCENT','percent');
-      deflect(k?419:322,147,63,elevator,-1,2);
-      deflect(k?578:151,366,72,a,k?-1:1,1);
-      deflect(k?456:240,371,104,f,1,2);
-      deflect(k?450:234,359,116,sp,-1,4);
-      if(sp>1){
-        var ann=onGround===1?'GND':spd>1&&flap!==null&&flap<2?'SPD BR':'';
-        if(ann)txt(ann,k?508:292,288,24,C);
-      }
-      if(sl>1)for(var j=0;j<4;j++)box((k?462:204)+j*34,516,26,16,G,sl>=99);
-      else if(sl===null)txt('---',k?528:272,524,23,D);
+    function rr17Include(host, path) {
+        const d = host.document;
+        if (!d || !d.createElement)
+            return Promise.reject(Error('SDK UNAVAILABLE'));
+        const cache = host.rr17Pending || (host.rr17Pending = {});
+        if (cache[path])
+            return cache[path];
+        const task = new Promise((ok, fail) => {
+            const s = d.createElement('script');
+            let done = false;
+            const finish = (loaded) => {
+                if (done)
+                    return;
+                done = true;
+                clearTimeout(timer);
+                s.onerror = s.onload = null;
+                loaded ? ok() : fail(Error('RESOURCE OFFLINE'));
+            };
+            const timer = setTimeout(() => finish(false), 8000);
+            s.onload = () => finish(true);
+            s.onerror = () => finish(false);
+            s.async = true;
+            s.src = path;
+            (d.head || d.body).appendChild(s);
+        });
+        cache[path] = task;
+        task.catch(() => {
+            delete cache[path];
+        });
+        return task;
     }
-    g.save();g.translate(400,200);g.rotate(Math.PI/2);
-    deflect(0,0,112,rudder,-1,2);g.restore();
-    txt('FLAPS '+(['UP','UP','1/2','1/2','3/4','FULL'][flap]||'---'),400,456,26);
-    if(flap>1)txt('INDEX '+num(good(idx)?bounded(100-10*idx,0,100):null),400,489,26);
-    const leftFlap=get('TRAILING EDGE FLAPS LEFT PERCENT','percent'),rightFlap=get('TRAILING EDGE FLAPS RIGHT PERCENT','percent');
-    if(good(leftFlap)&&good(rightFlap)){txt(num(leftFlap)+'%',246,465,22,G);txt(num(rightFlap)+'%',554,465,22,G)}
-    txt('SLATS',400,525,25);txt('GEAR',400,560,25);
-    // MSFS models the pair on each side as a single extension state.
-    function gear(x,y,n,w,h){
-      if(n===null)txt('?',x,y,25,D);
-      else if(n>.01)box(x-w/2,y-h/2,w,h,n>=99.99?G:R,true);
-    }
-    gear(400,605,get('GEAR CENTER POSITION','percent'),26,32);
-    for(var b=0;b<2;b++){
-      var main=get(b?'GEAR RIGHT POSITION':'GEAR LEFT POSITION','percent');
-      var cx=b?620:180;
-      txt('BRAKE TEMP '+String.fromCharCode(176)+'C',cx,616,24);
-      for(var z=0;z<2;z++){
-        var cy=658+z*56;
-        gear(b?427:373,cy,main,34,44);
-        // Delta has no 12-channel brake temperature source.
-        for(var t=-1;t<=1;t++)txt('---',cx+t*87,cy,26,D);
-      }
-    }
-    if(get('BRAKE PARKING POSITION','bool')===1)txt('PARK BRAKE',400,747,20,C);
-  }
-  function engine(i){
-    function sim(key,u){return get(key+':'+i,u);}
-    var data={};
-    if(mode===5){
-      data.p=sim('GENERAL ENG OIL PRESSURE','psi');
-      data.t=sim('GENERAL ENG OIL TEMPERATURE','celsius');
-      var leaked=bounded(sim('GENERAL ENG OIL LEAKED PERCENT','percent'),0,100);
-      data.q=good(leaked)?(100-leaked)*.23:null;
-      data.used=bounded(sim('GENERAL ENG FUEL USED SINCE START','pounds'),0,999999);
-      return data;
-    }
-    data.flow=bounded(sim('TURB ENG FUEL FLOW PPH','pounds per hour'),0,99999);
-    data.n1=sim('TURB ENG N1','percent');
-    data.n2=sim('TURB ENG N2','percent');
-    data.start=sim('GENERAL ENG STARTER ACTIVE','bool')===1;
-    data.rev=sim('TURB ENG REVERSE NOZZLE PERCENT','percent');
-    data.egt=sim('GENERAL ENG EXHAUST GAS TEMPERATURE','celsius');
-    data.high=data.start?495:655;
-    data.epr=bounded(sim('TURB ENG PRESSURE RATIO','ratio'),.01,5);
-    data.n1color=data.n1>100.5?R:data.start&&data.n1<=15?Y:G;
-    data.n2color=data.n2>100?R:data.start&&data.n2<54?Y:G;
-    data.ecolor=data.egt>=data.high?R:data.egt>625?Y:G;
-    return data;
-  }
-  function dial(x,y,v,max,marks,color,precision,flag){
-    var r=71,lo=147,span=156;
-    function angle(t){return (lo+span*clamp(t/max,0,1))*rad;}
-    arc(x,y,r,lo,lo+span,W,3.3);
-    marks.forEach(function(m){
-      var a=angle(m[0]),u=Math.cos(a),w=Math.sin(a);
-      line(x+(r-4)*u,y+(r-4)*w,x+(r+10)*u,y+(r+10)*w,m[1],4);
-    });
-    if(good(v)){
-      var a=angle(v);
-      line(x,y,x+(r-3)*Math.cos(a),y+(r-3)*Math.sin(a),color,4);
-    }
-    txt(num(v,precision)+(flag&&good(v)?'*':''),x,y+31,32,good(v)?color:D);
-  }
-  function labels(name,unit,y){
-    txt(name,400,y-18,26);txt(unit,400,y+14,24);
-  }
-  function multi(es,oil,limit){
-    var X=[126,285,515,674];
-    if(oil){
-      txt('ENGINE OIL',400,83,32);
-      labels('PRESS','PSI',218);labels('TEMP',String.fromCharCode(176)+'C',379);
-      labels('QTY','QTS',540);labels('FUEL','USED',687);
-    }else{
-      txt('EPR',400,223,26);labels('N1','% RPM',330);labels('N2','% RPM',474);
-      labels('EGT',String.fromCharCode(176)+'C',618);labels('FF','PPH',715);
-    }
-    es.forEach(function(e,i){
-      var x=X[i];
-      if(oil){
-        dial(x,224,e.p,250,[[70,R]],e.p<70?R:G);
-        dial(x,385,e.t,200,[[39,Y],[163,Y],[177,R]],e.t>177?R:e.t<39||e.t>163?Y:G);
-        dial(x,546,e.q,23,[[4,Y]],e.q<4?Y:G,0,true);
-        txt(good(e.used)?Math.round(e.used/10)*10:'---',x,685,29,good(e.used)?C:D);
-      }else{
-        txt(num(e.epr,2),x,223,29,good(e.epr)?e.epr>limit?Y:G:D);
-        dial(x,336,e.n1,110,[[15,Y],[100.5,R]],e.n1color,1);
-        dial(x,480,e.n2,110,e.start?[[54,Y],[100,R]]:[[100,R]],e.n2color,1);
-        dial(x,624,e.egt,720,e.start?[[495,R]]:[[625,Y],[655,R]],e.ecolor);
-        txt(good(e.flow)?Math.round(e.flow/10)*10:'---',x,716,30,good(e.flow)?G:D);
-      }
-    });
-  }
-  function normal(es,limit,rating){
-    var X=[170,301,499,630],someRev=es.some(function(e){return e.rev>0;});
-    function scale(p){return 593-373*clamp(p-.85,0,1);}
-    var total=es.every(function(e){return good(e.flow);})?
-      es.reduce(function(sum,e){return sum+e.flow;},0):null;
-    txt('FF  PPH',400,79,25);
-    box(334,101,132,44,W);txt(good(total)?Math.round(total/100)*100:'---',400,124,32,good(total)?G:D);
-    for(var k=9;k<=18;k++)txt((k/10).toFixed(1),400,scale(k/10),26);
-    txt('EPR',400,646,26);
-    // Keep N1 visible beside EPR in normal format.
-    var n1=true;
-    if(n1)labels('N1','% RPM',706);
-    es.forEach(function(e,i){
-      var x=X[i],s=i<2?1:-1;
-      box(x-9,220,18,373,W);
-      for(var j=9;j<=18;j++)line(x+s*9,scale(j/10),x+s*34,scale(j/10),W,2.5);
-      var col=e.epr>limit?Y:G;
-      if(good(e.epr))box(x-7,scale(e.epr),14,593-scale(e.epr),col,true);
-      txt(num(e.epr,2),x,646,32,good(e.epr)?col:D);
-      if(n1)txt(num(e.n1,1),x,706,32,good(e.n1)?e.n1color:D);
-    });
-    function ref(v,c,key){line(100,scale(v),364,scale(v),c,3.4);line(436,scale(v),700,scale(v),c,3.4);txt(key,79,scale(v),28,c);}
-    ref(limit,Y,'L');
-    if(good(rating)&&rating<=limit&&!someRev)ref(rating,C,'R');
-  }
-  function time(k,on){
-    if(!state||!good(state.seconds))return '';
-    if(!on){state[k]=null;return '';}
-    if(!good(state[k])||state[k]>state.seconds)state[k]=state.seconds;
-    var remaining=300-Math.floor(state.seconds-state[k]),s=Math.min(5999,Math.abs(remaining));
-    return (remaining>=0?'REM ':'OVER ')+('0'+Math.floor(s/60)).slice(-2)+':'+('0'+s%60).slice(-2);
-  }
-  function eng(){
-    var es=[1,2,3,4].map(engine);
-    if(mode===5){multi(es,true);return;}
-    // Delta 4.7.0 engines.cfg epr_max. Fixed simulator ceiling, not a computed rating.
-    var limit=1.70,sed=get('L:C17_SED_MODE','enum');
-    var rating=sed===2?get('L:AP N1 rating display','number'):null;
-    if(sed>2){
-      var n=get('L:AP N1 rating','number'),alt=get('INDICATED ALTITUDE','feet');
-      if(good(n)&&good(alt)&&n>0)rating=Math.max(23,n)*.00607+.86+alt*.00000515;
-    }
-    rating=bounded(rating,.85,1.85);
-    var expanded=mode===4,revY=expanded?43:92,hot=null,reverse=false;
-    es.forEach(function(e,i){
-      if(e.rev>0){
-        var x=[115,247,553,685][i],col=e.rev>=99?C:Y;
-        reverse=true;
-        txt(e.rev>=99?'REV':'UNLK',x,revY,24,col);arc(x,revY,32,220,320,col);arc(x,revY,32,40,140,col);
-      }
-      if(good(e.egt)&&e.ecolor!==G&&(!hot||e.egt>hot.egt))hot=e;
-    });
-    var max=time('thrAt',es.some(function(e){return e.n1>=99.5;}));
-    var t=time('egtAt',!!hot);
-    if(max)txt('MAX THR TIME* '+max,50,expanded&&reverse?722:33,25,C,'left');
-    // Center the expanded page while leaving the top alert strip clear.
-    if(expanded)g.translate(0,-60);
-    txt('LIMIT*  '+num(limit,2),47,155,26,W,'left');
-    txt('RATING*  '+num(rating,2),47,186,26,good(rating)?C:D,'left');
-    if(hot){
-      txt('MAX EGT  '+num(hot.egt)+String.fromCharCode(176)+'C',740,155,24,hot.ecolor,'right');
-      if(t)txt('TIME* '+t,740,186,25,t.indexOf('OVER')===0?(state.seconds-state.egtAt>=600?R:Y):G,'right');
-    }
-    if(mode===3)normal(es,limit,rating);else multi(es,false,limit);
-  }
-  g.save();
-  try{
-    if(mode===6)cfg();
-    else if(mode===3||mode===4||mode===5)eng();
-  }finally{g.restore();}
-}
 
-// D1, ordinary sim navigation. C-17 FM figures 1-196 and 1-198.
-// A short-lived committed slot prevents a partially updated route drawing as direct.
-function rrReadRoute(read,mem,now){
- const stamp=(k,name)=>{
-  const hi=read(k+name+'HI','number'),lo=read(k+name,'number');
-  return Number.isInteger(hi)&&hi>0&&Number.isInteger(lo)&&lo>=0&&lo<1000000?hi*1000000+lo:0
- };
- let latest=0,prefix='',source=0;
- for(let i=1;i<=5;i++){
-  const k='L:RR17_D1_'+i+'_',beat=stamp(k,'BEAT');
-  if(!beat||beat<now-6000||beat>now+5000)continue;
-  const serial=stamp(k,'SERIAL');
-  if(serial>0&&serial<=now+5000&&(serial>latest&&i!==5||i===5&&(!source||serial>=latest||read(prefix+'STATE','number')!==2))){latest=serial;prefix=k;source=i}
- }
- if(!prefix)return {points:[],status:'NO CDU PLAN'};
- const get=k=>k==='COMMIT'||k==='SERIAL'?stamp(prefix,k):read(prefix+k,'number');
- if(get('COMMIT')!==latest)return {points:[],status:'RESOLVING'};
- const state=get('STATE'),n=get('N');
- if(!state)return {points:[],status:'NO CDU PLAN'};
- const gap={points:[],status:'ROUTE GAP'};
- if(![1,2,3].includes(state)||!Number.isInteger(n)||n<2||n>(source===5?512:160))return gap;
- if(mem.value&&mem.source===source&&mem.serial===latest&&state===mem.value.state)return mem.value;
- const points=[];
- for(let i=0;i<n;i++){
-  const f=j=>get('P'+i+'_'+j),lat=f(1),lon=f(2),type=f(3);
-  let code=f(0),id='';
-  if(!Number.isSafeInteger(code)||code<=0||code>=Math.pow(37,7)||!Number.isFinite(lat)||!Number.isFinite(lon)||Math.abs(lat)>90||Math.abs(lon)>180)return gap;
-  while(code){const digit=code%37;if(!digit)return gap;id=(digit-1).toString(36).toUpperCase()+id;code=Math.floor(code/37)}
-  points.push({id,lat,lon,type:type%10,gap:type>=10,hidden:source===5&&type%10===9});
- }
- if(get('SERIAL')!==latest||get('COMMIT')!==latest)return gap;
- mem.serial=latest;mem.source=source;
- return mem.value={state,points,source};
-}
-function rrMod(read,route){
- const v=k=>read('L:RR17_D1_5_MOD'+k,'number'),n=v('N'),id=v('REV');
- if(route.source!==5||!Number.isInteger(n)||n<2||n>512||!id)return null;
- if(route.modId===id)return route.modified;
- const list=[];for(let i=0;i<n;i++){
-  const lat=v(i+'A'),lon=v(i+'B');
-  if(!Number.isFinite(lat)||!Number.isFinite(lon)||Math.abs(lat)>90||Math.abs(lon)>180)return null;
-  list.push({lat,lon,gap:!!v(i+'G')})
- }
- if(n!==v('N')||id!==v('REV'))return null;
- route.modId=id;return route.modified=rrSamples(list)
-}
-function rrActive(read,route){
- if(route.state!==2||read('GPS IS ACTIVE FLIGHT PLAN','Bool')!==1||read('GPS IS ACTIVE WAY POINT','Bool')!==1||
-  read('GPS IS DIRECTTO FLIGHTPLAN','Bool')!==0||read('GPS IS APPROACH ACTIVE','Bool')!==0)return -1;
- const name=read('GPS WP NEXT ID','string'),lat=read('GPS WP NEXT LAT','degrees'),lon=read('GPS WP NEXT LON','degrees');
- if(!name||!Number.isFinite(lat)||!Number.isFinite(lon))return -1;
- const hits=[];
- route.points.forEach((p,i)=>{if(i&&p.id===name&&Math.abs(p.lat-lat)<.001&&Math.abs(p.lon-lon)<.001)hits.push(i)});
- return hits.length===1&&read('GPS FLIGHT PLAN WP COUNT','number')===route.points.length&&read('GPS FLIGHT PLAN WP INDEX','number')===hits[0]?hits[0]:-1;
-}
-function rrProject(origin,point,heading){
- const r=Math.PI/180,a=origin.lat*r,b=point.lat*r,d=(point.lon-origin.lon)*r;
- const east=Math.sin(d)*Math.cos(b),north=Math.cos(a)*Math.sin(b)-Math.sin(a)*Math.cos(b)*Math.cos(d);
- const nm=3440.065*Math.atan2(Math.hypot(east,north),Math.sin(a)*Math.sin(b)+Math.cos(a)*Math.cos(b)*Math.cos(d));
- const t=Math.atan2(east,north)-heading*r;
- return [Math.sin(t)*nm,-Math.cos(t)*nm];
-}
-// Great-circle samples ensure a leg across the date line cannot wrap back through the aircraft.
-function rrSamples(points){
- const result=[],r=Math.PI/180;
- function vec(p){const a=p.lat*r,b=p.lon*r;return [Math.cos(a)*Math.cos(b),Math.cos(a)*Math.sin(b),Math.sin(a)]}
- for(let i=1;i<points.length;i++){
-  if(points[i].gap){result.push(null);continue}
-  const a=vec(points[i-1]),b=vec(points[i]);
-  const angle=Math.acos(Math.max(-1,Math.min(1,a[0]*b[0]+a[1]*b[1]+a[2]*b[2])));
-  if(angle>Math.PI-.0001){result.push(null);continue}
-  const n=Math.max(1,Math.ceil(angle*3440.065/20));
-  result.push(points[i-1]);
-  for(let j=1;j<n;j++){
-   const f=Math.sin(angle*(1-j/n)),g=Math.sin(angle*j/n),v=a.map((x,k)=>x*f+b[k]*g);
-   result.push({lat:Math.atan2(v[2],Math.hypot(v[0],v[1]))/r,lon:Math.atan2(v[1],v[0])/r});
-  }
-  result.push(points[i]);
- }
- return result;
-}
-function rrNext(read){
- const val=k=>read('L:RR17_D1_5_'+k,'number');
- const age=Date.now()-(val('BEATHI')*1000000+val('BEAT'));
- if(!Number.isFinite(age)||age>6000||age< -5000||val('STATE')!==2||val('TRACK')!==1||val('SUSP'))return '';
- let code=val('NEXT'),name='';
- if(!Number.isSafeInteger(code)||code<=0||code>=Math.pow(37,7))return '';
- while(code){const n=code%37;if(!n)return '';name=(n-1).toString(36).toUpperCase()+name;code=Math.floor(code/37)}
- return name
-}
-function rrNav(g,mode,read,side,route,near,nativeMap){
- const fmsNext=rrNext(read);
- const white='#f3f6ff',grey='#929eab',green='#51ff76',cyan='#26e9ff',mag='#ff51fa',warn='#ffd654';
- const R=Math.PI/180,map=mode===2,unit=side==='P'?2:3;
- const hdg=read('PLANE HEADING DEGREES MAGNETIC','degrees'),trueH=read('PLANE HEADING DEGREES TRUE','degrees');
- const gs=read('GPS GROUND SPEED','knots'),track=read('GPS GROUND MAGNETIC TRACK','degrees');
- const pos={lat:read('PLANE LATITUDE','degrees'),lon:read('PLANE LONGITUDE','degrees')};
- const flag=k=>read('L:RR17_'+side+'_'+k,'Bool')===1,range=[5,10,20,40,80,160,320][read('L:RR17_'+side+'_RANGE','enum')]||20;
- const diff=x=>((x+540)%360)-180,fmt=v=>Number.isFinite(v)?('00'+(Math.round((v+360)%360)%360||360)).slice(-3):'---';
- const x=400,y=map?565:369,r=map?476:235,span=map?45:180;
- function tx(s,a,b,c,size,align){
-  g.fillStyle=c||white;g.font='bold '+(size||25)+'px Consolas, monospace';g.textAlign=align||'center';g.textBaseline='middle';g.fillText(s,a,b)
- }
- function line(c,w,p){g.strokeStyle=c;g.lineWidth=w;g.beginPath();g.moveTo(p[0],p[1]);for(let i=2;i<p.length;i+=2)g.lineTo(p[i],p[i+1]);g.stroke()}
- function arc(a,b,rad,c,w,start,end){g.strokeStyle=c;g.lineWidth=w;g.beginPath();g.arc(a,b,rad,start||0,end===undefined?Math.PI*2:end);g.stroke()}
- function box(str,a,b,width){g.strokeStyle=grey;g.lineWidth=3;g.strokeRect(a-width/2,b-21,width,42);tx(str,a,b,green,35)}
- function drawMod(project){
-  const path=rrMod(read,route);if(!path)return;
-  g.save();g.setLineDash([18,6,3,6]);g.beginPath();let prev=null;
-  for(const p of path){if(!p){prev=null;continue}const a=project(p);
-   if(!prev||Math.hypot(a[0]-prev[0],a[1]-prev[1])>1200)g.moveTo(a[0],a[1]);else g.lineTo(a[0],a[1]);prev=a}
-  g.strokeStyle=mag;g.lineWidth=3;g.stroke();g.restore();tx('MOD',723,114,mag,21)
- }
- function rotate(deg,fn){g.save();g.translate(x,y);g.rotate(deg*R);fn();g.restore()}
- if(mode===7){
-  tx('ROUTE CHART',25,40,white,25,'left');tx('N UP',400,40,cyan,24);tx(range+' NM',765,40,white,24,'right');
-  if(!Number.isFinite(pos.lat)||!Number.isFinite(pos.lon)){tx('POS',400,350,warn,30);return}
-  const xy=p=>{const a=rrProject(pos,p,0);return [400+a[0]*310/range,390+a[1]*310/range]};
-  const step=range/120,dx=step/Math.max(.08,Math.cos(pos.lat*R));
-  g.save();g.beginPath();g.rect(14,78,772,630);g.clip();
-  if(!nativeMap)for(let j=-3;j<=3;j++)for(let k=-3;k<=3;k++){
-   const lat=Math.round(pos.lat/step)*step+j*step,lon=Math.round(pos.lon/dx)*dx+k*dx;
-   if(Math.abs(lat)>90)continue;
-   const a=xy({lat,lon}),u=a[0],v=a[1];line(grey,1.4,[u-8,v,u+8,v]);line(grey,1.4,[u,v-8,u,v+8]);
-   if(k===-1)tx((lat<0?'S':'N')+Math.abs(lat).toFixed(2),u,v-17,grey,17);
-   if(j===1&&k!==-1)tx((lon<0?'W':'E')+Math.abs(lon).toFixed(2),u,v-17,grey,17)
-  }
-  if(flag('FPL')){
-   g.setLineDash(route.state===2?[]:[13,5,3,5]);let prev;
-   for(const p of route.points){
-    const a=xy(p);
-    if(prev&&!p.gap&&prev.concat(a).every(Number.isFinite))line(mag,3,prev.concat(a));prev=a;
-    if(!p.hidden&&a[0]>5&&a[0]<792&&a[1]>65&&a[1]<715){arc(a[0],a[1],6,mag,2);tx(p.id,a[0]+10,a[1]-12,white,17,'left')}
-   }
-   g.setLineDash([])
-  }
-  if(flag('FPL'))drawMod(xy);
-  g.translate(400,390);g.rotate((trueH||0)*R);line(white,3,[0,-17,-10,11,0,6,10,11,0,-17]);g.restore();
-  tx(!flag('FPL')?'FPL OFF':route.status||(!route.points.length?'NO CDU PLAN':route.state===2?'ACTIVE':'PREVIEW'),400,735,route.state===2?mag:warn,22);return
- }
- const gps=read('GPS DRIVES NAV1','Bool')===1,rx=read('AUTOPILOT NAV SELECTED','number')===2?2:1;
- const nav=k=>read('NAV '+k+':'+rx,k==='HAS NAV'||k==='HAS DME'?'Bool':k==='DME'?'nautical miles':k==='CDI'?'number':'degrees');
- const obs=gps?read('GPS WP DESIRED TRACK','degrees'):nav('OBS');
- const good=gps?read('GPS IS ACTIVE WAY POINT','Bool')===1:nav('HAS NAV')===1;
- const dist=gps?read('GPS WP DISTANCE','nautical miles'):nav('DME');
- if(!Number.isFinite(hdg)){tx('HDG',400,340,warn,40);return}
- box(fmt(hdg),400,40,98);tx('M',468,42,white,22);line(white,3,[400,62,400,y-r+13]);
- if(map){
-  tx('RNG '+range,48,43,white,25,'left');
-  if(flag('FPL'))tx('FPL',48,77,mag,23,'left');
-  if(near&&near.status)tx(near.status,750,76,warn,19,'right');
-  if(flag('DCLT'))tx('DCLT',748,43,cyan,23,'right');
-  g.save();g.setLineDash([26,15]);
-  for(let j=1;j<4;j++){arc(x,y,r*j/4,grey,2,-Math.PI,0);tx(range*j/4,x-r*j/4,y+20,white,21)}
-  g.restore()
- }else{
-  box(good&&Number.isFinite(dist)&&(gps||nav('HAS DME')===1)?dist.toFixed(1):'---',111,46,133);
-  tx('DIST',111,92,white,23);box(good?fmt(obs):'---',689,46,108);tx(gps?'DTK':'CRS',689,92,white,23);
- }
- arc(x,y,r,grey,3,(-90-span)*R,(span-90)*R);
- for(let i=0;i<360;i+=5){
-  const a=diff(i-hdg);if(Math.abs(a)>span)continue;
-  rotate(a,()=>{line(white,2.7,[0,-r,0,-r+(i%10?11:22)]);if(i%30===0)tx(('0'+(i/10||36)).slice(-2),0,-r+42,white,26)})
- }
- const bug=read('AUTOPILOT HEADING LOCK DIR','degrees');
- if(Number.isFinite(bug))rotate(Math.max(-span,Math.min(span,diff(bug-hdg))),()=>line(read('AUTOPILOT HEADING LOCK','Bool')===1?green:cyan,4,[-17,-r-14,-17,-r,-6,-r,0,-r-7,6,-r,17,-r,17,-r-14,-17,-r-14]));
- if(gs>2&&Number.isFinite(track)&&Math.abs(diff(track-hdg))<=span)rotate(track-hdg,()=>{
-  if(map)line('#238b4b',2,[0,-16,0,-r+12]);
-  line(green,3,[-8,-r,0,-r-12,8,-r,0,-r+12,-8,-r])
- });
- if(map){
-  if(!Number.isFinite(pos.lat)||!Number.isFinite(pos.lon)||!Number.isFinite(trueH)||Math.abs(pos.lat)>90||Math.abs(pos.lon)>180){tx('POS',400,365,warn,32);return}
-  const loc=p=>{const v=rrProject(pos,p,trueH);return [x+v[0]*r/range,y+v[1]*r/range]};
-  g.save();g.beginPath();g.rect(15,90,770,541);g.clip();
-  if(near&&range<=40&&flag('DATA')&&!flag('DCLT')){
-   const names=new Set(),labels=[];
-   for(const edge of near.airways||[]){
-    const a=loc(edge.a),b=loc(edge.b);
-    if(!a.concat(b).every(Number.isFinite))continue;
-    line('#496b88',1.6,a.concat(b));
-    const u=(a[0]+b[0])/2,v=(a[1]+b[1])/2;
-    if(names.size>=10||names.has(edge.name)||u<60||u>735||v<126||v>580||Math.hypot(a[0]-b[0],a[1]-b[1])<55||labels.some(p=>Math.abs(u-p[0])<70&&Math.abs(v-p[1])<22))continue;
-    labels.push([u,v]);names.add(edge.name);tx(edge.name,u,v,'#98bed2',16)
-   }
-  }
-  if(near&&!flag('DCLT'))for(const p of near){if(p.kind==='Intersection'&&(range>40||!flag('DATA'))||p.kind==='Vor'&&!flag('NVAD'))continue;const v=loc(p);if(v[0]<20||v[0]>780||v[1]<115||v[1]>605)continue;
-    const c=p.kind==='Airport'?cyan:p.kind==='Intersection'?'#bcc7d9':green;
-    if(p.kind==='Intersection'||p.kind==='Vor'){
-     const n=p.kind==='Vor'?6:3;g.beginPath();for(let b=0;b<n;b++){
-      const a=b*2*Math.PI/n-Math.PI/2,x=v[0]+7*Math.cos(a),y=v[1]+7*Math.sin(a);if(b)g.lineTo(x,y);else g.moveTo(x,y)
-     }g.closePath();g.strokeStyle=c;g.lineWidth=2;g.stroke()
-    }else{arc(v[0],v[1],7,c,2);if(p.kind==='Ndb')arc(v[0],v[1],3,c,1)}
-    tx(p.id,v[0]+11,v[1],c,18,'left')}
-  const active=route.source===5&&route.state===2?0:rrActive(read,route),shown=flag('FPL');
-  if(shown&&route.points.length){
-   if(!route.samples)route.samples=rrSamples(route.points);
-   g.strokeStyle=mag;g.lineWidth=4;g.beginPath();let last=null;
-   for(const p of route.samples){
-    if(!p){last=null;continue}
-    const v=loc(p);
-    if(!last||Math.hypot(v[0]-last[0],v[1]-last[1])>r*35/range)g.moveTo(v[0],v[1]);else g.lineTo(v[0],v[1]);
-    last=v
-   }
-   if(active<0)g.setLineDash(route.state===3?[14,10]:[25,8,4,8]);g.stroke();g.setLineDash([]);drawMod(loc);
-   const labels=[];
-   route.points.forEach((p,i)=>{if(p.hidden)return;
-    const v=loc(p),a=v[0],b=v[1];if(a<0||a>800||b<80||b>640)return;
-    g.save();g.translate(a,b);g.fillStyle='#000';g.beginPath();g.arc(0,0,9,0,2*Math.PI);g.fill();
-    if(p.type===1)arc(0,0,11,mag,3);
-    else if(p.type===3)line(mag,3,[-12,0,-6,-10,6,-10,12,0,6,10,-6,10,-12,0]);
-    else line(mag,3,[0,-13,4,-4,13,0,4,4,0,13,-4,4,-13,0,-4,-4,0,-13]);
-    g.restore();
-    if(route.source===5){
-     for(const offset of [-14,12,-40,38,-66,64]){
-      const yLabel=b+offset;if(yLabel<110||yLabel>610)continue;
-      for(const sign of [1,-1]){
-       const center=a+sign*61;
-       if(center<50||center>750||labels.some(l=>Math.abs(l[0]-center)<98&&Math.abs(l[1]-yLabel)<24))continue;
-       tx(p.id,a+sign*17,yLabel,mag,21,sign===1?'left':'right');labels.push([center,yLabel]);return
-      }
-     }
-     return
+    // MSFS may bind a persistent Coherent texture once. MapUpdated supplies its
+    // handle, not a heartbeat. Ordinary bitmap sources still need fresh frames.
+    function rrLiveTerrain(radar, bound, awake, uid, sourceUid, src, width, height, failed) {
+        return (!radar &&
+            bound &&
+            awake &&
+            !failed &&
+            uid === sourceUid &&
+            Number.isFinite(uid) &&
+            !!width &&
+            width > 0 &&
+            !!height &&
+            height > 0 &&
+            typeof src === 'string' &&
+            src.indexOf('JS_BINGMAP_') === 0 &&
+            src.endsWith('_' + uid));
     }
-    const bx=a>660?a-16:a+16;
-    let by=b-18;while(labels.some(l=>Math.abs(l[0]-bx)<90&&Math.abs(l[1]-by)<24))by+=25;
-    if(by<616){tx(p.id,bx,by,mag,24,a>660?'right':'left');labels.push([bx,by])}
-   })
-  }
-  g.restore();
-  if(shown){
-   const note=route.status||(active>=0?'':route.state===2?'CHECK GPS':route.state===3?'PREVIEW / GAPS':'PROVISIONAL');
-   if(note)tx(note,400,652,route.status||route.state===2?warn:mag,23);
-   else if(route.source===5&&fmsNext){
-    const dist=read('L:RR17_D1_5_NEXTDIST','number');
-    tx('NEXT '+fmsNext+(Number.isFinite(dist)?'  '+dist.toFixed(1)+' NM':''),400,652,mag,21)
-   }
-   if(route.points.length)tx(route.points[0].id+' / '+route.points[route.points.length-1].id,400,698,mag,21)
-  }else tx('FLT PLN OFF',400,693,grey,20);
- }else if(good&&Number.isFinite(obs)){
-  rotate(obs-hdg,()=>{
-   const c=gps?mag:green;
-   line(c,4,[0,-210,0,-89]);line(c,4,[-15,-177,0,-205,15,-177]);line(c,4,[0,89,0,210]);
-   for(const j of [-2,-1,1,2])arc(j*43,0,5,white,2);
-   const raw=gps?read('HSI CDI NEEDLE','number'):nav('CDI');
-   const fs=127;
-   if(Number.isFinite(raw)&&fs>0){const off=Math.max(-1,Math.min(1,raw/fs))*86;line(c,5,[off,-77,off,77])}
-  })
- }
- line(white,4,[x,y-26,x,y+25]);line(white,4,[x-24,y-4,x+24,y-4]);line(white,4,[x-10,y+19,x+10,y+19]);
- tx('GS '+(Number.isFinite(gs)?Math.round(gs):'---'),38,702,green,26,'left');
- tx('DA '+(gs>2&&Number.isFinite(track)?Math.round(diff(track-hdg)):'---'),38,666,white,23,'left');
- tx(gps?'GPS':'VOR '+rx,757,658,gps?mag:green,23,'right');
- tx(good?(gps?read('GPS WP NEXT ID','string')||(read('L:RR17_D1_5_GUIDE','number')===1?fmsNext:''):read('NAV IDENT:'+rx,'string'))||'---':'---',757,691,green,25,'right');
- tx('C '+(good?fmt(obs):'---'),757,724,white,22,'right')
-}
-// Independent MFD instruments. All data reads are through the sim, never the EFB DOM.
-function rrNearby(){
- let loader,bus,pending=false,next=0,rows=[],status='',request='';
- const sessions={};
- async function scan(kinds,lat,lon,rng){
-  if(!window.rr17sdk){
-   if(!window.Avionics)try{await rr17Include(window,'/JS/Avionics.js')}catch(_){}
-   await rr17Include(window,'/Pages/VCockpit/Instruments/C17/RR_CENTER_01/C2SDK.js')
-  }
-  const sdk=window.rr17sdk;
-  if(!loader){bus=new sdk.EventBus();loader=new sdk.FacilityLoader(sdk.FacilityRepository.getRepository(bus))}
-  await loader.awaitInitialization();
-  const out=[],nodes=new Map(),edges=new Map();
-  const code=i=>[i.type,i.region,i.airport,i.ident].join('/');
-  const near=f=>Math.hypot((f.lat-lat)*60,((f.lon-lon+540)%360-180)*60*Math.cos(lat*Math.PI/180))<=rng;
-  for(const key of kinds){
-   const type=sdk.FacilitySearchType[key];
-   if(!sessions[key])sessions[key]={set:new Map(),search:await loader.startNearestSearchSessionWithIcaoStructs(type)};
-   const q=sessions[key],change=await q.search.searchNearest(lat,lon,rng*1852*1.14,key==='Intersection'?24:10);
-   for(const i of change.removed)q.set.delete(code(i));
-   for(const i of change.added)q.set.set(code(i),i);
-   await Promise.all(Array.from(q.set.values()).map(async i=>{
-    try{const f=await loader.getFacility(sdk.ICAO.getFacilityTypeFromValue(i),i);
-     if(!f||!Number.isFinite(f.lat)||!Number.isFinite(f.lon)||!near(f))return;
-     out.push({kind:key,id:i.ident,lat:f.lat,lon:f.lon,type});
-     if((key==='Intersection'||key==='Vor')&&kinds.includes('Intersection')){
-      const q=key==='Intersection'?f:await loader.getFacility(sdk.FacilityType.Intersection,i);
-      if(q)nodes.set(code(i),{i,f:q})
-     }
-    }catch(_){status='PARTIAL NAV'}
-   }))
-  }
-  const missing=new Map();
-  for(const [a,{f}] of nodes){
-   for(const route of f.routes||[])for(const q of [route.prevIcaoStruct,route.nextIcaoStruct]){
-    if(!q||!q.ident||!route.name||edges.size>=36)continue;
-    const b=code(q);if(a===b)continue;
-    if(!nodes.has(b)&&!missing.has(b)){if(missing.size>=16)continue;missing.set(b,q)}
-    edges.set([a,b].sort().join('|')+'|'+route.name,{a,b,name:route.name})
-   }
-  }
-  await Promise.all(Array.from(missing,async ([k,i])=>{try{
-   const f=await loader.getFacility(sdk.FacilityType.Intersection,i);
-   if(f&&Number.isFinite(f.lat)&&Number.isFinite(f.lon))nodes.set(k,{i,f})
-  }catch(_){}}));
-  out.airways=[];
-  for(const e of edges.values())if(nodes.has(e.b))out.airways.push({a:nodes.get(e.a).f,b:nodes.get(e.b).f,name:e.name});
-  return out;
- }
- return (read,side,now)=>{
-  const m=read('L:MFDX'+(side==='P'?2:3)+' MAP mode','enum'),kinds=[];
-  if(m===0||m===2)kinds.push('Airport');
-  if(read('L:RR17_'+side+'_NVAD','Bool')===1)kinds.push('Vor','Ndb');
-  const data=read('L:RR17_'+side+'_DATA','Bool')===1;
-  if(read('L:RR17_'+side+'_DCLT','Bool')===1)return [];
-  const lat=read('PLANE LATITUDE','degrees'),lon=read('PLANE LONGITUDE','degrees'),range=[5,10,20,40,80,160,320][read('L:RR17_'+side+'_RANGE','enum')]||20;
-  if(!Number.isFinite(lat)||!Number.isFinite(lon))return [];
-  if(data&&range<=40){kinds.push('Intersection');if(!kinds.includes('Vor'))kinds.push('Vor')}
-  if(!kinds.length)return [];
-  const key=kinds.join()+range;
-  if(!pending&&(key!==request||now>=next)){
-   pending=true;next=now+12000;status='';if(key!==request)rows=[];request=key;
-   let timer;
-   Promise.race([scan(kinds,lat,lon,range),new Promise((ok,bad)=>{timer=setTimeout(()=>bad(Error()),10000)})])
-    .then(r=>{rows=r},()=>{rows=[];status='NAV DB N/A'}).then(()=>{clearTimeout(timer);pending=false})
-  }
-  if(key!==request)return [];
-  rows.status=status;return rows;
- }
-}
-// D2 display state. A zero slot means no selection, so an unset value is distinct from PFD.
-// Physical button sends an absolute selection on both paths, never a relative advance.
-function rrKeys(n){
- const first=[0,0,3,6,0][n],slot='L:RR17_D2_MFD'+n,legacy='L:MFDX'+n+' mode';
- const put=(k,u,v)=>{try{const p=SimVar.SetSimVarValue(k,u,v);if(p&&p.catch)p.catch(()=>{})}catch(_){}};
- let current=first,lastSlot=0,queued=null,started=false;
- function event(args){
-  const name=typeof args==='string'?args:args&&args[0];
-  const hit=typeof name==='string'&&/^RR17_D2_([1-4])_([0-9]|10)$/.exec(name);
-  if(!hit||Number(hit[1])!==n)return false;
-  queued=Number(hit[2]);return true;
- }
- function sample(read){
-  const raw=read(slot,'number');
-  const valid=Number.isInteger(raw)&&raw>=1&&raw<=11;
-  if(!started){
-   started=true;
-   if(n===2||n===3){
-    const side=n===2?'P':'CP',ready='L:RR17_D2_INIT_'+side;
-    if(read(ready,'number')!==1){
-     if(read('L:MFDX'+n,'Bool')!==1){
-      put('L:RR17_'+side+'_RANGE','enum',2);
-      put('L:RR17_'+side+'_FPL','Bool',1);
-     }
-     put(ready,'number',1);
+    // Native terrain and weather are behind both alternating Coherent canvases.
+    function rrLayers(canvas, device) {
+        let root, component, weather, wxColors, gain = -1, colors, loading = false, dead = false, retry = 0, last = 0, page = -1, oldRange = 0;
+        const state = { status: 'WAIT', traffic: null, at: 0, frameAt: 0, frames: 0 };
+        let requested = 0, attempt = 0, imageReady = false, failedImage = false, started = 0;
+        let listener, busy = false, query = 0;
+        function dispose() {
+            const old = component;
+            component = null;
+            if (old)
+                try {
+                    old.destroy();
+                }
+                catch (_) { }
+            if (root)
+                root.remove();
+            root = null;
+            page = -1;
+            oldRange = 0;
+            last = 0;
+            state.frameAt = 0;
+            state.uid = null;
+            state.texture = false;
+            state.visible = false;
+            imageReady = false;
+            failedImage = false;
+        }
+        async function create() {
+            loading = true;
+            started = Date.now();
+            attempt++;
+            state.attempt = attempt;
+            state.status = 'LOADING';
+            try {
+                if (typeof EWeatherRadar === 'undefined' ||
+                    typeof EBingMode === 'undefined' ||
+                    typeof EBingReference === 'undefined' ||
+                    typeof BingMapsFlags === 'undefined') {
+                    await rr17Include(window, '/JS/NetBingMap.js');
+                }
+                if (!window.rr17sdk) {
+                    if (!window.Avionics)
+                        await rr17Include(window, '/JS/Avionics.js');
+                    await rr17Include(window, '/Pages/VCockpit/Instruments/C17/RR_CENTER_01/C2SDK.js');
+                }
+                if (dead)
+                    return;
+                const sdk = window.rr17sdk, F = sdk.FSComponent, B = sdk.BingComponent;
+                root = document.createElement('div');
+                root.style.cssText =
+                    'position:absolute;display:none;overflow:hidden;pointer-events:none;transform-origin:50% 50%';
+                canvas.parentNode.insertBefore(root, canvas);
+                const bands = [
+                    '103f79',
+                    '206048',
+                    '327347',
+                    '548547',
+                    '86904c',
+                    'af934e',
+                    'ae7842',
+                    '98623e',
+                    '865039',
+                    '774b3d',
+                    '765c50',
+                    '846e60',
+                    '908074',
+                    'a7998d',
+                    'c1b7b0',
+                    'd6d2ce',
+                    'fbfbff',
+                ];
+                // 100 ft bands near sea level and smoother shading up to 20,000 ft MSL.
+                const stops = [
+                    0, 100, 300, 600, 1000, 1600, 2400, 3500, 5000, 6500, 8500, 10500, 12500, 15000, 17500, 20000,
+                ];
+                state.terrain = [B.hexaToRGBColor('#093a75')];
+                for (let ft = 0; ft <= 20000; ft += 100) {
+                    let i = 1;
+                    while (stops[i] < ft)
+                        i++;
+                    const mix = (ft - stops[i - 1]) / (stops[i] - stops[i - 1]);
+                    const rgb = [0, 2, 4].map((j) => Math.round((1 - mix) * parseInt(bands[i].slice(j, j + 2), 16) +
+                        mix * parseInt(bands[i + 1].slice(j, j + 2), 16)));
+                    state.terrain.push(B.rgbColor(rgb[0], rgb[1], rgb[2]));
+                }
+                colors = sdk.ArraySubject.create(state.terrain);
+                weather = sdk.Subject.create({ mode: EWeatherRadar.OFF, arcRadians: Math.PI / 2 });
+                wxColors = sdk.ArraySubject.create(Array.from(B.DEFAULT_WEATHER_COLORS));
+                const node = F.buildComponent(B, {
+                    id: 'RR17_NATIVE_' + device + '_' + attempt,
+                    mode: EBingMode.PLANE,
+                    reference: sdk.Subject.create(EBingReference.SEA),
+                    earthColors: colors,
+                    earthColorsElevationRange: sdk.Vec2Subject.create(sdk.Vec2Math.create(0, 20000)),
+                    wxrMode: weather,
+                    wxrColors: wxColors,
+                    resolution: sdk.Vec2Subject.create(sdk.Vec2Math.create(1024, 1024)),
+                });
+                component = node.instance;
+                // Track the bound resource even if the first callback occurs before wake.
+                const owner = component, onFrame = component.onMapUpdate;
+                component.onMapUpdate = (uid, src) => {
+                    if (owner !== component || dead)
+                        return;
+                    onFrame(uid, src);
+                    if (component && component.uid === uid && src) {
+                        state.uid = uid;
+                        if (component.isAwake()) {
+                            state.frames++;
+                            state.frameAt = Date.now();
+                        }
+                    }
+                };
+                F.render(node, root);
+                const image = root.querySelector('img');
+                image.onload = () => {
+                    if (owner === component) {
+                        imageReady = true;
+                        failedImage = false;
+                    }
+                };
+                image.onerror = () => {
+                    if (owner === component) {
+                        imageReady = false;
+                        failedImage = true;
+                    }
+                };
+                component.sleep();
+                state.status = 'BINDING';
+            }
+            catch (e) {
+                state.error = String(e);
+                state.status = 'ERROR';
+                retry = Date.now() + 10000;
+                dispose();
+            }
+            finally {
+                loading = false;
+            }
+        }
+        function hide() {
+            if (root)
+                root.style.display = 'none';
+            if (component && component.isAwake())
+                component.sleep();
+            page = -1;
+        }
+        function traffic(now) {
+            if (typeof RegisterViewListener !== 'function' || busy || now < query)
+                return;
+            query = now + 1000;
+            if (!listener) {
+                busy = true;
+                try {
+                    listener = RegisterViewListener('JS_LISTENER_AIR_TRAFFIC', () => {
+                        busy = false;
+                    });
+                }
+                catch (e) {
+                    busy = false;
+                }
+                return;
+            }
+            busy = true;
+            Promise.race([
+                Promise.resolve().then(() => listener.call('GET_AIR_TRAFFIC')),
+                new Promise((ok) => setTimeout(ok, 1800)),
+            ])
+                .then((rows) => {
+                if (!dead && Array.isArray(rows)) {
+                    state.traffic = rows;
+                    state.at = Date.now();
+                }
+            })
+                .catch(() => { })
+                .then(() => {
+                busy = false;
+            });
+        }
+        state.update = (mode, read, side, now) => {
+            state.visible = false;
+            try {
+                if (mode === 8)
+                    traffic(now);
+                if (mode !== 2 && mode !== 7 && mode !== 10) {
+                    hide();
+                    return;
+                }
+                const lat = read('PLANE LATITUDE', 'degrees'), lon = read('PLANE LONGITUDE', 'degrees'), h = read('PLANE HEADING DEGREES TRUE', 'degrees');
+                if (typeof RegisterViewListener !== 'function' ||
+                    ![lat, lon, h].every(Number.isFinite) ||
+                    Math.abs(lat) > 85) {
+                    hide();
+                    return;
+                }
+                if (!component) {
+                    if (!loading && now >= retry)
+                        create();
+                    return;
+                }
+                // In legacy panels the SDK's gamestate attribute may not arrive after a late gauge load.
+                if (!component.isBound() &&
+                    !component.mapListener &&
+                    now - started > 3000 &&
+                    typeof component.registerListener === 'function') {
+                    if (component.gameStateSub)
+                        component.gameStateSub.destroy();
+                    component.registerListener();
+                }
+                const range = [5, 10, 20, 40, 80, 160, 320][read('L:RR17_' + side + '_RANGE', 'enum')] || 20;
+                const radar = mode === 10, chart = mode === 7, scale = chart ? 310 : radar ? 590 : 476, half = chart ? 520 : radar ? 590 : 630, y = chart ? 390 : radar ? 676 : 565;
+                const selected = read('L:RR17_' + side + '_WX_GAIN', 'number') || 0;
+                if (radar && gain !== selected) {
+                    const factor = [1, 0.55, 1.8][selected] || 1;
+                    wxColors.set(window.rr17sdk.BingComponent.DEFAULT_WEATHER_COLORS.map((x) => [x[0], x[1] * factor]));
+                    gain = selected;
+                    requested = now;
+                    state.frameAt = 0;
+                }
+                if (page !== mode || oldRange !== range) {
+                    requested = now;
+                    state.frameAt = 0;
+                }
+                if (page !== mode) {
+                    component.wake();
+                    state.frameAt = 0;
+                    colors.set(radar ? state.terrain.map(() => 0) : state.terrain);
+                    weather.set({
+                        mode: radar ? EWeatherRadar.HORIZONTAL : EWeatherRadar.OFF,
+                        arcRadians: Math.PI / 2,
+                    });
+                    Object.assign(root.style, {
+                        left: 92 + (400 - half) * 1.045 + 'px',
+                        top: 73 + (y - half) * 1.067 + 'px',
+                        width: 2 * half * 1.045 + 'px',
+                        height: 2 * half * 1.067 + 'px',
+                        display: 'block',
+                    });
+                }
+                if (page !== mode || oldRange !== range || now - last >= 250 || now < last) {
+                    component.setPositionRadius(new LatLong(lat, lon), (range * 1852 * half) / scale);
+                    last = now;
+                    oldRange = range;
+                    state.center = [lat, lon];
+                    state.positions = (state.positions || 0) + 1;
+                }
+                page = mode;
+                root.style.transform =
+                    mode === 2
+                        ? 'scale(1.045,1.067) rotate(' + -h + 'deg) scale(' + 1 / 1.045 + ',' + 1 / 1.067 + ')'
+                        : 'rotate(0deg)';
+                const img = root.querySelector('img');
+                state.age = now - (state.frameAt || requested);
+                const src = img && img.getAttribute('src');
+                const ready = img && src && !failedImage && (imageReady || img.naturalWidth > 0 || /^coui:\/\//i.test(src));
+                state.texture = rrLiveTerrain(radar, component.isBound(), component.isAwake(), component.uid, state.uid, src, img && img.naturalWidth, img && img.naturalHeight, failedImage);
+                state.visible =
+                    state.texture ||
+                        !!(component.isBound() && component.isAwake() && state.frameAt && state.age < 6500 && ready);
+                state.status = state.visible
+                    ? 'IMAGE'
+                    : state.age >= 6500
+                        ? 'STALE'
+                        : !component.isBound()
+                            ? 'BINDING'
+                            : failedImage
+                                ? 'IMAGE ERROR'
+                                : 'WAIT';
+                if (state.visible) {
+                    state.error = '';
+                    state.lastOk = now;
+                }
+                if (!state.visible && now - (state.lastOk || started) > 12000 && now - requested > 12000) {
+                    state.error = component.isBound() ? 'No usable simulator image' : 'No native map binding';
+                    state.status = 'RETRY';
+                    state.lastOk = 0;
+                    dispose();
+                    retry = now + Math.min(30000, 1000 * attempt);
+                }
+            }
+            catch (e) {
+                state.error = String(e);
+                state.status = 'ERROR';
+                dispose();
+                retry = now + 10000;
+            }
+        };
+        state.destroy = () => {
+            dead = true;
+            dispose();
+        };
+        return state;
     }
-   }
-   if(!valid&&queued===null)put(legacy,'enum',first)
-  }
-  if(queued!==null){current=queued;queued=null}
-  else if(valid&&raw!==lastSlot)current=raw-1;
-  if(valid)lastSlot=raw;
-  return current;
- }
- return {event,sample};
-}
-class RR17MFD extends BaseInstrument {
- get templateID(){return 'RR17_D1_MFD'+device}
- get IsGlassCockpit(){return true}
- get isInteractive(){return true}
- rrKeysForDisplay(){return this.rrControl||(this.rrControl=rrKeys(device))}
- onInteractionEvent(args){
-  if(this.rrKeysForDisplay().event(args))this.rrDraw(true)
- }
- connectedCallback(){
-  super.connectedCallback();this.attachGlass();
-  if(this.rrFallback==null&&typeof setInterval==='function'){
-   this.rrFallback=setInterval(()=>{if(!this.rrFrame||Date.now()-this.rrFrame>175)this.rrDraw(true)},120)
-  }
- }
- Init(){super.Init();this.attachGlass()}
- disconnectedCallback(){
-  if(this.rrFallback!=null)clearInterval(this.rrFallback);
-  if(this.layers)this.layers.destroy();this.layers=null;this.rrFallback=null;this.rrFrame=0;this.rrFaces=null;this.canvas=null;this.g=null;
-  if(super.disconnectedCallback)super.disconnectedCallback()
- }
- attachGlass(){
-  const canvas=this.querySelector('canvas');if(!canvas||this.rrFaces&&this.rrFaces[0]===canvas)return;
-  let back=null;
-  if(canvas.parentNode&&canvas.cloneNode){
-   back=canvas.parentNode.querySelector('canvas[data-rr-buffer]');
-   if(!back){back=canvas.cloneNode(false);back.setAttribute('data-rr-buffer','1');canvas.parentNode.appendChild(back)}
-   back.style.visibility='hidden'
-  }
-  if(this.layers)this.layers.destroy();
-  this.rrFaces=[canvas,back];this.canvas=canvas;this.g=canvas.getContext('2d');this.rrFrame=0;this.mode=-1;
-  this.layers=rrLayers(canvas);this.mem={};this.timers={};this.near=rrNearby();this.route={points:[]};this.routeAt=0;
- }
- rrReport(value,now){
-  if(this.rrSent===value&&now>=this.rrAt&&now-this.rrAt<1000)return;
-  this.rrSent=value;this.rrAt=now;
-  const send=(field,v)=>{try{const p=SimVar.SetSimVarValue('L:RR17_D3_'+field+'_'+device,'number',v);if(p&&p.catch)p.catch(()=>{})}catch(_){}};
-  send('SHOWN',value);send('LIVE',Math.floor(now/1000)%1000000)
- }
- Update(){super.Update();this.rrDraw(false)}
- rrDraw(force){
-  if(!this.canvas||this.canvas.isConnected===false)this.attachGlass();
-  const now=Date.now();if(!this.g||!force&&now-this.rrFrame<(this.mode===0?33:100)&&now>=this.rrFrame)return;
-  this.rrFrame=now;
-  const side=device<3?'P':'CP',key='L:MFDX'+device;
-  const read=(name,unit)=>{
-   try{const raw=SimVar.GetSimVarValue(name,unit||'number'),v=typeof raw==='boolean'?+raw:raw;
-    return unit==='string'?(typeof v==='string'?v.trim().toUpperCase():''):Number.isFinite(v)?v:null
-   }catch(_){return unit==='string'?'':null}
-  };
-  const power=read('CIRCUIT GENERAL PANEL ON','Bool')===1&&read('L:C17_Cpit_Pacs','Bool')===1&&
-   read('L:C17_PFD'+device+'_BRT','enum')>0&&read(key+' on','Bool')!==1;
-  if(!power){
-   this.layers.update(-1,read,side,now);this.canvas.style.visibility='hidden';this.routeAt=0;this.mem={};this.timers={};this.mode=-1;
-   this.rrReport(0,now);return
-  }
-  const mode=this.rrKeysForDisplay().sample(read);
-  // Draw the new page completely before changing which surface Coherent composites.
-  const prev=this.canvas,alternate=this.rrFaces[0]===prev?this.rrFaces[1]:this.rrFaces[0];
-  // Coherent can retain a canvas texture until the DOM surface changes.
-// Present every completed draw, including consecutive frames on the same page.
-  const swap=!!alternate&&this.mode>=0;
-  const next=swap?alternate:prev;
-  const g=swap?next.getContext('2d'):this.g;
-  if(!g){this.rrReport(-1,now);return}
-  g.save();
-  try{
-   g.fillStyle='#010308';g.fillRect(0,0,1024,1024);
-   // C17int model texture bounds x .07379..92139, y .06116..87891.
-   g.translate(92,73);g.scale(1.045,1.067);g.beginPath();g.rect(0,0,800,760);g.clip();
-   const dim=read('L:MFDX dim','enum');
-   g.globalAlpha=[1,.80,.58,.36][dim]||1;
-   this.layers.update(mode,read,side,now);
-   if(this.layers.visible){
-    const top=mode===7?78:90,ht=mode===7?630:541;
-    next.style.background='transparent';
-    if(mode!==10){g.clearRect(15,top,770,ht);g.fillStyle='rgba(0,4,12,0.10)';g.fillRect(15,top,770,ht)}
-   }
-   if(mode>=8)rrPpi(g,mode,read,side,this.layers);
-   else if(mode===0)rrPfd(g,read,1,side);
-   else if(mode===1||mode===2||mode===7){
-    if((mode===2||mode===7)&&(this.mode!==mode||now>=this.routeAt||now<this.routeAt-350)){
-     this.routeAt=now+350;this.route=rrReadRoute(read,this.mem,now)
+    function rrPpi(g, mode, read, side, layer) {
+        const r = [5, 10, 20, 40, 80, 160, 320][read('L:RR17_' + side + '_RANGE', 'enum')] || 20;
+        const white = '#e4f1ff', blue = '#56dfff', amber = '#ffd056', hdg = read('PLANE HEADING DEGREES MAGNETIC', 'degrees'), h = read('PLANE HEADING DEGREES TRUE', 'degrees');
+        function text(s, x, y, c, n) {
+            g.font = 'bold ' + (n || 24) + 'px Consolas,monospace';
+            g.fillStyle = c || white;
+            g.textAlign = 'center';
+            g.fillText(s, x, y);
+        }
+        function line(x, y, a, b) {
+            g.beginPath();
+            g.moveTo(x, y);
+            g.lineTo(a, b);
+            g.stroke();
+        }
+        const radar = mode === 10, traffic = mode === 8, Y = radar ? 676 : 375, R = radar ? 590 : 296;
+        g.save();
+        g.translate(400, Y);
+        g.strokeStyle = '#97aec4';
+        g.lineWidth = 2;
+        if (radar) {
+            if (layer.visible) {
+                g.save();
+                g.beginPath();
+                g.moveTo(0, 0);
+                g.arc(0, 0, R, (-3 * Math.PI) / 4, -Math.PI / 4);
+                g.clip();
+                g.clearRect(-400, -R, 800, R);
+                g.restore();
+            }
+            line(0, 0, -400, -400);
+            line(0, 0, 400, -400);
+        }
+        for (let i = 1; i <= 4; i++) {
+            g.setLineDash(i === 4 ? [] : [16, 11]);
+            g.beginPath();
+            g.arc(0, 0, (R * i) / 4, radar ? (-3 * Math.PI) / 4 : 0, radar ? -Math.PI / 4 : 2 * Math.PI);
+            g.stroke();
+            text(String((r * i) / 4), -40, (-R * i) / 4 + 21, white, 18);
+        }
+        g.setLineDash([]);
+        line(0, 20, 0, -26);
+        line(-20, 0, 20, 0);
+        line(-8, 12, 8, 12);
+        if (!radar)
+            for (let i = 0; i < 36; i++) {
+                line(0, -R, 0, -R + (i % 3 ? 8 : 17));
+                g.rotate(Math.PI / 18);
+            }
+        if (traffic) {
+            const pos = { lat: read('PLANE LATITUDE', 'degrees'), lon: read('PLANE LONGITUDE', 'degrees') }, alt = read('PLANE ALTITUDE', 'feet');
+            if (!layer.traffic || Date.now() - layer.at > 4000)
+                text('TRAFFIC UNAVAILABLE', 0, 150, amber);
+            else if (![pos.lat, pos.lon, h, alt].every(Number.isFinite))
+                text('POS UNAVAILABLE', 0, 150, amber);
+            else {
+                const list = [];
+                for (const a of layer.traffic) {
+                    if (![a.lat, a.lon, a.alt].every(Number.isFinite))
+                        continue;
+                    const p = rrProject(pos, a, h), d = Math.hypot(p[0], p[1]);
+                    if (d <= r)
+                        list.push({ p, d, z: Math.round((a.alt / 0.3048 - alt) / 100) });
+                }
+                for (const t of list.sort((a, b) => a.d - b.d).slice(0, 32)) {
+                    g.save();
+                    g.translate((t.p[0] * R) / r, (t.p[1] * R) / r);
+                    g.strokeStyle = blue;
+                    g.rotate(Math.PI / 4);
+                    g.strokeRect(-7, -7, 14, 14);
+                    g.rotate(-Math.PI / 4);
+                    text((t.z >= 0 ? '+' : '') + t.z, 0, t.z >= 0 ? -15 : 28, blue, 19);
+                    g.restore();
+                }
+            }
+        }
+        else if (!radar)
+            text('NO SKE SOURCE', 0, 150, amber);
+        else if (!layer.visible)
+            text(layer.status === 'STALE' ? 'WX STALE' : layer.status === 'WAIT' ? 'WX WAIT' : 'WX UNAVAILABLE', 0, -180, amber);
+        g.restore();
+        text(traffic ? 'TRAFFIC' : radar ? 'WX RADAR' : 'SKE', 104, 45, blue);
+        text(Number.isFinite(hdg) ? ('00' + (Math.round(hdg) % 360 || 360)).slice(-3) + ' M' : '---', 400, 45);
+        text(r + ' NM', 695, 45);
+        text('GS ' + Math.round(read('GPS GROUND SPEED', 'knots')), 100, 730);
+        text(traffic
+            ? 'DISPLAY ONLY'
+            : radar
+                ? '90 DEG ' + (['NORM', 'HIGH', 'LOW'][read('L:RR17_' + side + '_WX_GAIN', 'number')] || 'NORM')
+                : 'STATION KEEPING', 620, 730, blue, 21);
     }
-    rrNav(g,mode,read,side,this.route,mode===2?this.near(read,side,now):[],this.layers.visible);
-    if(mode===2||mode===7){
-     const st=this.layers.status;
-     g.fillStyle=this.layers.visible?'#9be1bd':'#ffd056';g.font='bold 18px monospace';g.textAlign='left';
-     g.fillText(this.layers.visible?'TERR MSL':'TERR '+(st==='LOADING'||st==='BINDING'?'WAIT':st||'WAIT'),25,mode===7?735:620)
+
+    function rrMod(read, route) {
+        const v = (k) => read('L:RR17_D1_5_MOD' + k, 'number'), n = v('N'), id = v('REV');
+        if (route.source !== 5 || !Number.isInteger(n) || n < 2 || n > 512 || !id)
+            return null;
+        if (route.modId === id)
+            return route.modified;
+        const list = [];
+        for (let i = 0; i < n; i++) {
+            const lat = v(i + 'A'), lon = v(i + 'B');
+            if (!Number.isFinite(lat) || !Number.isFinite(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180)
+                return null;
+            list.push({ lat, lon, gap: !!v(i + 'G') });
+        }
+        if (n !== v('N') || id !== v('REV'))
+            return null;
+        route.modId = id;
+        return (route.modified = rrSamples(list));
     }
-   }else if(mode>=3&&mode<=6){
-    if(this.mode!==mode)this.timers={};
-    this.timers.seconds=read('ABSOLUTE TIME','seconds');
-    rrSystems(g,mode,read,this.timers)
-   }else throw Error('MODE');
-   this.mode=mode;this.error=null;
-  }catch(e){
-   this.error=String(e);g.setTransform(1,0,0,1,0,0);g.fillStyle='#010308';g.fillRect(0,0,1024,1024);
-   g.fillStyle='#ffcc45';g.font='bold 32px monospace';g.textAlign='center';g.fillText('D3  MFD '+device+'  DATA UNAVAILABLE',512,475)
-  }finally{g.restore()}
-  next.style.visibility='visible';if(swap)prev.style.visibility='hidden';
-  if(!alternate)next.style.opacity=next.style.opacity==='1'?'0.999':'1';
-  this.canvas=next;this.g=g;this.rrReport(this.error?-1:mode+1,now);
- }
-}
-registerInstrument('rr17-d1-mfd'+device+'-element',RR17MFD);
-})();
+    function rrActive(read, route) {
+        if (route.state !== 2 ||
+            read('GPS IS ACTIVE FLIGHT PLAN', 'Bool') !== 1 ||
+            read('GPS IS ACTIVE WAY POINT', 'Bool') !== 1 ||
+            read('GPS IS DIRECTTO FLIGHTPLAN', 'Bool') !== 0 ||
+            read('GPS IS APPROACH ACTIVE', 'Bool') !== 0)
+            return -1;
+        const name = read('GPS WP NEXT ID', 'string'), lat = read('GPS WP NEXT LAT', 'degrees'), lon = read('GPS WP NEXT LON', 'degrees');
+        if (!name || !Number.isFinite(lat) || !Number.isFinite(lon))
+            return -1;
+        const hits = [];
+        route.points.forEach((p, i) => {
+            if (i && p.id === name && Math.abs(p.lat - lat) < 0.001 && Math.abs(p.lon - lon) < 0.001)
+                hits.push(i);
+        });
+        return hits.length === 1 &&
+            read('GPS FLIGHT PLAN WP COUNT', 'number') === route.points.length &&
+            read('GPS FLIGHT PLAN WP INDEX', 'number') === hits[0]
+            ? hits[0]
+            : -1;
+    }
+    // Sample great circles so legs that cross the date line stay on the correct side of the plane.
+    function rrSamples(points) {
+        const result = [], r = Math.PI / 180;
+        function vec(p) {
+            const a = p.lat * r, b = p.lon * r;
+            return [Math.cos(a) * Math.cos(b), Math.cos(a) * Math.sin(b), Math.sin(a)];
+        }
+        for (let i = 1; i < points.length; i++) {
+            if (points[i].gap) {
+                result.push(null);
+                continue;
+            }
+            const a = vec(points[i - 1]), b = vec(points[i]);
+            const angle = Math.acos(Math.max(-1, Math.min(1, a[0] * b[0] + a[1] * b[1] + a[2] * b[2])));
+            if (angle > Math.PI - 0.0001) {
+                result.push(null);
+                continue;
+            }
+            const n = Math.max(1, Math.ceil((angle * 3440.065) / 20));
+            result.push(points[i - 1]);
+            for (let j = 1; j < n; j++) {
+                const f = Math.sin(angle * (1 - j / n)), g = Math.sin((angle * j) / n), v = a.map((x, k) => x * f + b[k] * g);
+                result.push({ lat: Math.atan2(v[2], Math.hypot(v[0], v[1])) / r, lon: Math.atan2(v[1], v[0]) / r });
+            }
+            result.push(points[i]);
+        }
+        return result;
+    }
+    function rrNext(read) {
+        const val = (k) => read('L:RR17_D1_5_' + k, 'number');
+        const age = Date.now() - (val('BEATHI') * 1000000 + val('BEAT'));
+        if (!Number.isFinite(age) ||
+            age > 6000 ||
+            age < -5000 ||
+            val('STATE') !== 2 ||
+            val('TRACK') !== 1 ||
+            val('SUSP'))
+            return '';
+        let code = val('NEXT'), name = '';
+        if (!Number.isSafeInteger(code) || code <= 0 || code >= Math.pow(37, 7))
+            return '';
+        while (code) {
+            const n = code % 37;
+            if (!n)
+                return '';
+            name = (n - 1).toString(36).toUpperCase() + name;
+            code = Math.floor(code / 37);
+        }
+        return name;
+    }
+    function rrNav(g, mode, read, side, route, near, nativeMap) {
+        const fmsNext = rrNext(read);
+        const white = '#f3f6ff', grey = '#929eab', green = '#51ff76', cyan = '#26e9ff', mag = '#ff51fa', warn = '#ffd654';
+        const R = Math.PI / 180, map = mode === 2, unit = side === 'P' ? 2 : 3;
+        const hdg = read('PLANE HEADING DEGREES MAGNETIC', 'degrees'), trueH = read('PLANE HEADING DEGREES TRUE', 'degrees');
+        const gs = read('GPS GROUND SPEED', 'knots'), track = read('GPS GROUND MAGNETIC TRACK', 'degrees');
+        const pos = { lat: read('PLANE LATITUDE', 'degrees'), lon: read('PLANE LONGITUDE', 'degrees') };
+        const flag = (k) => read('L:RR17_' + side + '_' + k, 'Bool') === 1, range = [5, 10, 20, 40, 80, 160, 320][read('L:RR17_' + side + '_RANGE', 'enum')] || 20;
+        const diff = (x) => ((x + 540) % 360) - 180, fmt = (v) => Number.isFinite(v) ? ('00' + (Math.round((v + 360) % 360) % 360 || 360)).slice(-3) : '---';
+        const x = 400, y = map ? 565 : 369, r = map ? 476 : 235, span = map ? 45 : 180;
+        function tx(s, a, b, c, size, align) {
+            g.fillStyle = c || white;
+            g.font = 'bold ' + (size || 25) + 'px Consolas, monospace';
+            g.textAlign = align || 'center';
+            g.textBaseline = 'middle';
+            g.fillText(s, a, b);
+        }
+        function line(c, w, p) {
+            g.strokeStyle = c;
+            g.lineWidth = w;
+            g.beginPath();
+            g.moveTo(p[0], p[1]);
+            for (let i = 2; i < p.length; i += 2)
+                g.lineTo(p[i], p[i + 1]);
+            g.stroke();
+        }
+        function arc(a, b, rad, c, w, start, end) {
+            g.strokeStyle = c;
+            g.lineWidth = w;
+            g.beginPath();
+            g.arc(a, b, rad, start || 0, end === undefined ? Math.PI * 2 : end);
+            g.stroke();
+        }
+        function box(str, a, b, width) {
+            g.strokeStyle = grey;
+            g.lineWidth = 3;
+            g.strokeRect(a - width / 2, b - 21, width, 42);
+            tx(str, a, b, green, 35);
+        }
+        function drawMod(project) {
+            const path = rrMod(read, route);
+            if (!path)
+                return;
+            g.save();
+            g.setLineDash([18, 6, 3, 6]);
+            g.beginPath();
+            let prev = null;
+            for (const p of path) {
+                if (!p) {
+                    prev = null;
+                    continue;
+                }
+                const a = project(p);
+                if (!prev || Math.hypot(a[0] - prev[0], a[1] - prev[1]) > 1200)
+                    g.moveTo(a[0], a[1]);
+                else
+                    g.lineTo(a[0], a[1]);
+                prev = a;
+            }
+            g.strokeStyle = mag;
+            g.lineWidth = 3;
+            g.stroke();
+            g.restore();
+            tx('MOD', 723, 114, mag, 21);
+        }
+        function rotate(deg, fn) {
+            g.save();
+            g.translate(x, y);
+            g.rotate(deg * R);
+            fn();
+            g.restore();
+        }
+        if (mode === 7) {
+            tx('ROUTE CHART', 25, 40, white, 25, 'left');
+            tx('N UP', 400, 40, cyan, 24);
+            tx(range + ' NM', 765, 40, white, 24, 'right');
+            if (!Number.isFinite(pos.lat) || !Number.isFinite(pos.lon)) {
+                tx('POS', 400, 350, warn, 30);
+                return;
+            }
+            const xy = (p) => {
+                const a = rrProject(pos, p, 0);
+                return [400 + (a[0] * 310) / range, 390 + (a[1] * 310) / range];
+            };
+            const step = range / 120, dx = step / Math.max(0.08, Math.cos(pos.lat * R));
+            g.save();
+            g.beginPath();
+            g.rect(14, 78, 772, 630);
+            g.clip();
+            if (!nativeMap)
+                for (let j = -3; j <= 3; j++)
+                    for (let k = -3; k <= 3; k++) {
+                        const lat = Math.round(pos.lat / step) * step + j * step, lon = Math.round(pos.lon / dx) * dx + k * dx;
+                        if (Math.abs(lat) > 90)
+                            continue;
+                        const a = xy({ lat, lon }), u = a[0], v = a[1];
+                        line(grey, 1.4, [u - 8, v, u + 8, v]);
+                        line(grey, 1.4, [u, v - 8, u, v + 8]);
+                        if (k === -1)
+                            tx((lat < 0 ? 'S' : 'N') + Math.abs(lat).toFixed(2), u, v - 17, grey, 17);
+                        if (j === 1 && k !== -1)
+                            tx((lon < 0 ? 'W' : 'E') + Math.abs(lon).toFixed(2), u, v - 17, grey, 17);
+                    }
+            if (flag('FPL')) {
+                g.setLineDash(route.state === 2 ? [] : [13, 5, 3, 5]);
+                let prev;
+                for (const p of route.points) {
+                    const a = xy(p);
+                    if (prev && !p.gap && prev.concat(a).every(Number.isFinite))
+                        line(mag, 3, prev.concat(a));
+                    prev = a;
+                    if (!p.hidden && a[0] > 5 && a[0] < 792 && a[1] > 65 && a[1] < 715) {
+                        arc(a[0], a[1], 6, mag, 2);
+                        tx(p.id, a[0] + 10, a[1] - 12, white, 17, 'left');
+                    }
+                }
+                g.setLineDash([]);
+            }
+            if (flag('FPL'))
+                drawMod(xy);
+            g.translate(400, 390);
+            g.rotate((trueH || 0) * R);
+            line(white, 3, [0, -17, -10, 11, 0, 6, 10, 11, 0, -17]);
+            g.restore();
+            tx(!flag('FPL')
+                ? 'FPL OFF'
+                : route.status || (!route.points.length ? 'NO CDU PLAN' : route.state === 2 ? 'ACTIVE' : 'PREVIEW'), 400, 735, route.state === 2 ? mag : warn, 22);
+            return;
+        }
+        const gps = read('GPS DRIVES NAV1', 'Bool') === 1, rx = read('AUTOPILOT NAV SELECTED', 'number') === 2 ? 2 : 1;
+        const nav = (k) => read('NAV ' + k + ':' + rx, k === 'HAS NAV' || k === 'HAS DME'
+            ? 'Bool'
+            : k === 'DME'
+                ? 'nautical miles'
+                : k === 'CDI'
+                    ? 'number'
+                    : 'degrees');
+        const obs = gps ? read('GPS WP DESIRED TRACK', 'degrees') : nav('OBS');
+        const good = gps ? read('GPS IS ACTIVE WAY POINT', 'Bool') === 1 : nav('HAS NAV') === 1;
+        const dist = gps ? read('GPS WP DISTANCE', 'nautical miles') : nav('DME');
+        if (!Number.isFinite(hdg)) {
+            tx('HDG', 400, 340, warn, 40);
+            return;
+        }
+        box(fmt(hdg), 400, 40, 98);
+        tx('M', 468, 42, white, 22);
+        line(white, 3, [400, 62, 400, y - r + 13]);
+        if (map) {
+            tx('RNG ' + range, 48, 43, white, 25, 'left');
+            if (flag('FPL'))
+                tx('FPL', 48, 77, mag, 23, 'left');
+            if (near && near.status)
+                tx(near.status, 750, 76, warn, 19, 'right');
+            if (flag('DCLT'))
+                tx('DCLT', 748, 43, cyan, 23, 'right');
+            g.save();
+            g.setLineDash([26, 15]);
+            for (let j = 1; j < 4; j++) {
+                arc(x, y, (r * j) / 4, grey, 2, -Math.PI, 0);
+                tx((range * j) / 4, x - (r * j) / 4, y + 20, white, 21);
+            }
+            g.restore();
+        }
+        else {
+            box(good && Number.isFinite(dist) && (gps || nav('HAS DME') === 1) ? dist.toFixed(1) : '---', 111, 46, 133);
+            tx('DIST', 111, 92, white, 23);
+            box(good ? fmt(obs) : '---', 689, 46, 108);
+            tx(gps ? 'DTK' : 'CRS', 689, 92, white, 23);
+        }
+        arc(x, y, r, grey, 3, (-90 - span) * R, (span - 90) * R);
+        for (let i = 0; i < 360; i += 5) {
+            const a = diff(i - hdg);
+            if (Math.abs(a) > span)
+                continue;
+            rotate(a, () => {
+                line(white, 2.7, [0, -r, 0, -r + (i % 10 ? 11 : 22)]);
+                if (i % 30 === 0)
+                    tx(('0' + (i / 10 || 36)).slice(-2), 0, -r + 42, white, 26);
+            });
+        }
+        const bug = read('AUTOPILOT HEADING LOCK DIR', 'degrees');
+        if (Number.isFinite(bug))
+            rotate(Math.max(-span, Math.min(span, diff(bug - hdg))), () => line(read('AUTOPILOT HEADING LOCK', 'Bool') === 1 ? green : cyan, 4, [
+                -17,
+                -r - 14,
+                -17,
+                -r,
+                -6,
+                -r,
+                0,
+                -r - 7,
+                6,
+                -r,
+                17,
+                -r,
+                17,
+                -r - 14,
+                -17,
+                -r - 14,
+            ]));
+        if (gs > 2 && Number.isFinite(track) && Math.abs(diff(track - hdg)) <= span)
+            rotate(track - hdg, () => {
+                if (map)
+                    line('#238b4b', 2, [0, -16, 0, -r + 12]);
+                line(green, 3, [-8, -r, 0, -r - 12, 8, -r, 0, -r + 12, -8, -r]);
+            });
+        if (map) {
+            if (!Number.isFinite(pos.lat) ||
+                !Number.isFinite(pos.lon) ||
+                !Number.isFinite(trueH) ||
+                Math.abs(pos.lat) > 90 ||
+                Math.abs(pos.lon) > 180) {
+                tx('POS', 400, 365, warn, 32);
+                return;
+            }
+            const loc = (p) => {
+                const v = rrProject(pos, p, trueH);
+                return [x + (v[0] * r) / range, y + (v[1] * r) / range];
+            };
+            g.save();
+            g.beginPath();
+            g.rect(15, 90, 770, 541);
+            g.clip();
+            if (near && range <= 40 && flag('DATA') && !flag('DCLT')) {
+                const names = new Set(), labels = [];
+                for (const edge of near.airways || []) {
+                    const a = loc(edge.a), b = loc(edge.b);
+                    if (!a.concat(b).every(Number.isFinite))
+                        continue;
+                    line('#496b88', 1.6, a.concat(b));
+                    const u = (a[0] + b[0]) / 2, v = (a[1] + b[1]) / 2;
+                    if (names.size >= 10 ||
+                        names.has(edge.name) ||
+                        u < 60 ||
+                        u > 735 ||
+                        v < 126 ||
+                        v > 580 ||
+                        Math.hypot(a[0] - b[0], a[1] - b[1]) < 55 ||
+                        labels.some((p) => Math.abs(u - p[0]) < 70 && Math.abs(v - p[1]) < 22))
+                        continue;
+                    labels.push([u, v]);
+                    names.add(edge.name);
+                    tx(edge.name, u, v, '#98bed2', 16);
+                }
+            }
+            if (near && !flag('DCLT'))
+                for (const p of near) {
+                    if ((p.kind === 'Intersection' && (range > 40 || !flag('DATA'))) ||
+                        (p.kind === 'Vor' && !flag('NVAD')))
+                        continue;
+                    const v = loc(p);
+                    if (v[0] < 20 || v[0] > 780 || v[1] < 115 || v[1] > 605)
+                        continue;
+                    const c = p.kind === 'Airport' ? cyan : p.kind === 'Intersection' ? '#bcc7d9' : green;
+                    if (p.kind === 'Intersection' || p.kind === 'Vor') {
+                        const n = p.kind === 'Vor' ? 6 : 3;
+                        g.beginPath();
+                        for (let b = 0; b < n; b++) {
+                            const a = (b * 2 * Math.PI) / n - Math.PI / 2, x = v[0] + 7 * Math.cos(a), y = v[1] + 7 * Math.sin(a);
+                            if (b)
+                                g.lineTo(x, y);
+                            else
+                                g.moveTo(x, y);
+                        }
+                        g.closePath();
+                        g.strokeStyle = c;
+                        g.lineWidth = 2;
+                        g.stroke();
+                    }
+                    else {
+                        arc(v[0], v[1], 7, c, 2);
+                        if (p.kind === 'Ndb')
+                            arc(v[0], v[1], 3, c, 1);
+                    }
+                    tx(p.id, v[0] + 11, v[1], c, 18, 'left');
+                }
+            const active = route.source === 5 && route.state === 2 ? 0 : rrActive(read, route), shown = flag('FPL');
+            if (shown && route.points.length) {
+                if (!route.samples)
+                    route.samples = rrSamples(route.points);
+                g.strokeStyle = mag;
+                g.lineWidth = 4;
+                g.beginPath();
+                let last = null;
+                for (const p of route.samples) {
+                    if (!p) {
+                        last = null;
+                        continue;
+                    }
+                    const v = loc(p);
+                    if (!last || Math.hypot(v[0] - last[0], v[1] - last[1]) > (r * 35) / range)
+                        g.moveTo(v[0], v[1]);
+                    else
+                        g.lineTo(v[0], v[1]);
+                    last = v;
+                }
+                if (active < 0)
+                    g.setLineDash(route.state === 3 ? [14, 10] : [25, 8, 4, 8]);
+                g.stroke();
+                g.setLineDash([]);
+                drawMod(loc);
+                const labels = [];
+                route.points.forEach((p, i) => {
+                    if (p.hidden)
+                        return;
+                    const v = loc(p), a = v[0], b = v[1];
+                    if (a < 0 || a > 800 || b < 80 || b > 640)
+                        return;
+                    g.save();
+                    g.translate(a, b);
+                    g.fillStyle = '#000';
+                    g.beginPath();
+                    g.arc(0, 0, 9, 0, 2 * Math.PI);
+                    g.fill();
+                    if (p.type === 1)
+                        arc(0, 0, 11, mag, 3);
+                    else if (p.type === 3)
+                        line(mag, 3, [-12, 0, -6, -10, 6, -10, 12, 0, 6, 10, -6, 10, -12, 0]);
+                    else
+                        line(mag, 3, [0, -13, 4, -4, 13, 0, 4, 4, 0, 13, -4, 4, -13, 0, -4, -4, 0, -13]);
+                    g.restore();
+                    if (route.source === 5) {
+                        for (const offset of [-14, 12, -40, 38, -66, 64]) {
+                            const yLabel = b + offset;
+                            if (yLabel < 110 || yLabel > 610)
+                                continue;
+                            for (const sign of [1, -1]) {
+                                const center = a + sign * 61;
+                                if (center < 50 ||
+                                    center > 750 ||
+                                    labels.some((l) => Math.abs(l[0] - center) < 98 && Math.abs(l[1] - yLabel) < 24))
+                                    continue;
+                                tx(p.id, a + sign * 17, yLabel, mag, 21, sign === 1 ? 'left' : 'right');
+                                labels.push([center, yLabel]);
+                                return;
+                            }
+                        }
+                        return;
+                    }
+                    const bx = a > 660 ? a - 16 : a + 16;
+                    let by = b - 18;
+                    while (labels.some((l) => Math.abs(l[0] - bx) < 90 && Math.abs(l[1] - by) < 24))
+                        by += 25;
+                    if (by < 616) {
+                        tx(p.id, bx, by, mag, 24, a > 660 ? 'right' : 'left');
+                        labels.push([bx, by]);
+                    }
+                });
+            }
+            g.restore();
+            if (shown) {
+                const note = route.status ||
+                    (active >= 0
+                        ? ''
+                        : route.state === 2
+                            ? 'CHECK GPS'
+                            : route.state === 3
+                                ? 'PREVIEW / GAPS'
+                                : 'PROVISIONAL');
+                if (note)
+                    tx(note, 400, 652, route.status || route.state === 2 ? warn : mag, 23);
+                else if (route.source === 5 && fmsNext) {
+                    const dist = read('L:RR17_D1_5_NEXTDIST', 'number');
+                    tx('NEXT ' + fmsNext + (Number.isFinite(dist) ? '  ' + dist.toFixed(1) + ' NM' : ''), 400, 652, mag, 21);
+                }
+                if (route.points.length)
+                    tx(route.points[0].id + ' / ' + route.points[route.points.length - 1].id, 400, 698, mag, 21);
+            }
+            else
+                tx('FLT PLN OFF', 400, 693, grey, 20);
+        }
+        else if (good && Number.isFinite(obs)) {
+            rotate(obs - hdg, () => {
+                const c = gps ? mag : green;
+                line(c, 4, [0, -210, 0, -89]);
+                line(c, 4, [-15, -177, 0, -205, 15, -177]);
+                line(c, 4, [0, 89, 0, 210]);
+                for (const j of [-2, -1, 1, 2])
+                    arc(j * 43, 0, 5, white, 2);
+                const raw = gps ? read('HSI CDI NEEDLE', 'number') : nav('CDI');
+                const fs = 127;
+                if (Number.isFinite(raw) && fs > 0) {
+                    const off = Math.max(-1, Math.min(1, raw / fs)) * 86;
+                    line(c, 5, [off, -77, off, 77]);
+                }
+            });
+        }
+        line(white, 4, [x, y - 26, x, y + 25]);
+        line(white, 4, [x - 24, y - 4, x + 24, y - 4]);
+        line(white, 4, [x - 10, y + 19, x + 10, y + 19]);
+        tx('GS ' + (Number.isFinite(gs) ? Math.round(gs) : '---'), 38, 702, green, 26, 'left');
+        tx('DA ' + (gs > 2 && Number.isFinite(track) ? Math.round(diff(track - hdg)) : '---'), 38, 666, white, 23, 'left');
+        tx(gps ? 'GPS' : 'VOR ' + rx, 757, 658, gps ? mag : green, 23, 'right');
+        tx(good
+            ? (gps
+                ? read('GPS WP NEXT ID', 'string') || (read('L:RR17_D1_5_GUIDE', 'number') === 1 ? fmsNext : '')
+                : read('NAV IDENT:' + rx, 'string')) || '---'
+            : '---', 757, 691, green, 25, 'right');
+        tx('C ' + (good ? fmt(obs) : '---'), 757, 724, white, 22, 'right');
+    }
+    function rrNearby() {
+        let loader, bus, pending = false, next = 0, rows = [], status = '', request = '';
+        const sessions = {};
+        async function scan(kinds, lat, lon, rng) {
+            if (!window.rr17sdk) {
+                if (!window.Avionics)
+                    try {
+                        await rr17Include(window, '/JS/Avionics.js');
+                    }
+                    catch (_) { }
+                await rr17Include(window, '/Pages/VCockpit/Instruments/C17/RR_CENTER_01/C2SDK.js');
+            }
+            const sdk = window.rr17sdk;
+            if (!loader) {
+                bus = new sdk.EventBus();
+                loader = new sdk.FacilityLoader(sdk.FacilityRepository.getRepository(bus));
+            }
+            await loader.awaitInitialization();
+            const out = [], nodes = new Map(), edges = new Map();
+            const code = (i) => [i.type, i.region, i.airport, i.ident].join('/');
+            const near = (f) => Math.hypot((f.lat - lat) * 60, (((f.lon - lon + 540) % 360) - 180) * 60 * Math.cos((lat * Math.PI) / 180)) <= rng;
+            for (const key of kinds) {
+                const type = sdk.FacilitySearchType[key];
+                if (!sessions[key])
+                    sessions[key] = {
+                        set: new Map(),
+                        search: await loader.startNearestSearchSessionWithIcaoStructs(type),
+                    };
+                const q = sessions[key], change = await q.search.searchNearest(lat, lon, rng * 1852 * 1.14, key === 'Intersection' ? 24 : 10);
+                for (const i of change.removed)
+                    q.set.delete(code(i));
+                for (const i of change.added)
+                    q.set.set(code(i), i);
+                await Promise.all(Array.from(q.set.values()).map(async (i) => {
+                    try {
+                        const f = await loader.getFacility(sdk.ICAO.getFacilityTypeFromValue(i), i);
+                        if (!f || !Number.isFinite(f.lat) || !Number.isFinite(f.lon) || !near(f))
+                            return;
+                        out.push({ kind: key, id: i.ident, lat: f.lat, lon: f.lon, type });
+                        if ((key === 'Intersection' || key === 'Vor') && kinds.includes('Intersection')) {
+                            const q = key === 'Intersection' ? f : await loader.getFacility(sdk.FacilityType.Intersection, i);
+                            if (q)
+                                nodes.set(code(i), { i, f: q });
+                        }
+                    }
+                    catch (_) {
+                        status = 'PARTIAL NAV';
+                    }
+                }));
+            }
+            const missing = new Map();
+            for (const [a, { f }] of nodes) {
+                for (const route of f.routes || [])
+                    for (const q of [route.prevIcaoStruct, route.nextIcaoStruct]) {
+                        if (!q || !q.ident || !route.name || edges.size >= 36)
+                            continue;
+                        const b = code(q);
+                        if (a === b)
+                            continue;
+                        if (!nodes.has(b) && !missing.has(b)) {
+                            if (missing.size >= 16)
+                                continue;
+                            missing.set(b, q);
+                        }
+                        edges.set([a, b].sort().join('|') + '|' + route.name, { a, b, name: route.name });
+                    }
+            }
+            await Promise.all(Array.from(missing, async ([k, i]) => {
+                try {
+                    const f = await loader.getFacility(sdk.FacilityType.Intersection, i);
+                    if (f && Number.isFinite(f.lat) && Number.isFinite(f.lon))
+                        nodes.set(k, { i, f });
+                }
+                catch (_) { }
+            }));
+            out.airways = [];
+            for (const e of edges.values())
+                if (nodes.has(e.b))
+                    out.airways.push({ a: nodes.get(e.a).f, b: nodes.get(e.b).f, name: e.name });
+            return out;
+        }
+        return (read, side, now) => {
+            const m = read('L:MFDX' + (side === 'P' ? 2 : 3) + ' MAP mode', 'enum'), kinds = [];
+            if (m === 0 || m === 2)
+                kinds.push('Airport');
+            if (read('L:RR17_' + side + '_NVAD', 'Bool') === 1)
+                kinds.push('Vor', 'Ndb');
+            const data = read('L:RR17_' + side + '_DATA', 'Bool') === 1;
+            if (read('L:RR17_' + side + '_DCLT', 'Bool') === 1)
+                return [];
+            const lat = read('PLANE LATITUDE', 'degrees'), lon = read('PLANE LONGITUDE', 'degrees'), range = [5, 10, 20, 40, 80, 160, 320][read('L:RR17_' + side + '_RANGE', 'enum')] || 20;
+            if (!Number.isFinite(lat) || !Number.isFinite(lon))
+                return [];
+            if (data && range <= 40) {
+                kinds.push('Intersection');
+                if (!kinds.includes('Vor'))
+                    kinds.push('Vor');
+            }
+            if (!kinds.length)
+                return [];
+            const key = kinds.join() + range;
+            if (!pending && (key !== request || now >= next)) {
+                pending = true;
+                next = now + 12000;
+                status = '';
+                if (key !== request)
+                    rows = [];
+                request = key;
+                let timer;
+                Promise.race([
+                    scan(kinds, lat, lon, range),
+                    new Promise((ok, bad) => {
+                        timer = setTimeout(() => bad(Error()), 10000);
+                    }),
+                ])
+                    .then((r) => {
+                    rows = r;
+                }, () => {
+                    rows = [];
+                    status = 'NAV DB N/A';
+                })
+                    .then(() => {
+                    clearTimeout(timer);
+                    pending = false;
+                });
+            }
+            if (key !== request)
+                return [];
+            rows.status = status;
+            return rows;
+        };
+    }
+    // D2 display state. A zero slot means no selection, so an unset value is distinct from PFD.
+    // Physical button sends an absolute selection on both paths, never a relative advance.
+
+    // Delta C-17 MSFS only. FM PDF pp. 90–96 and 545–548. Coordinates are in 800 x 760 active glass.
+    // read is a read-only numeric SimVar adapter. Optional state.seconds is monotonic sim time.
+    // Asterisk denotes a Delta model estimate. A dash denotes unavailable data.
+    function rrSystems(g, mode, read, state) {
+        'use strict';
+        var W = '#f2f7ff', D = '#abb8c4', G = '#40ff56', C = '#33f6ff', Y = '#ffdc38', R = '#ff5050';
+        var rad = Math.PI / 180, good = Number.isFinite;
+        function get(name, unit) {
+            try {
+                var n = read(name, unit);
+                return good(n) ? n : null;
+            }
+            catch (e) {
+                return null;
+            }
+        }
+        function bounded(n, a, b) {
+            return good(n) && n >= a && n <= b ? n : null;
+        }
+        function clamp(n, a, b) {
+            return Math.min(b, Math.max(a, n));
+        }
+        function num(n, p) {
+            return good(n) ? n.toFixed(p || 0) : '---';
+        }
+        function txt(s, x, y, size, col, align) {
+            g.font = 'bold ' + size + 'px Consolas, "Lucida Console", monospace';
+            g.textAlign = align || 'center';
+            g.textBaseline = 'middle';
+            g.fillStyle = col || W;
+            g.fillText(String(s), x, y);
+        }
+        function line(x, y, u, v, col, w) {
+            g.beginPath();
+            g.moveTo(x, y);
+            g.lineTo(u, v);
+            g.strokeStyle = col || W;
+            g.lineWidth = w || 3;
+            g.stroke();
+        }
+        function box(x, y, w, h, col, solid) {
+            if (solid) {
+                g.fillStyle = col;
+                g.fillRect(x, y, w, h);
+            }
+            else {
+                g.lineWidth = 2.6;
+                g.strokeStyle = col;
+                g.strokeRect(x, y, w, h);
+            }
+        }
+        function arc(x, y, r, start, end, col, w) {
+            g.beginPath();
+            g.arc(x, y, r, start * rad, end * rad);
+            g.strokeStyle = col;
+            g.lineWidth = w || 3;
+            g.stroke();
+        }
+        function pointer(x, y, angle) {
+            g.save();
+            g.translate(x, y);
+            g.rotate(angle * rad);
+            line(-9, -17, 0, 0, G, 4);
+            line(0, 0, 9, -17, G, 4);
+            g.restore();
+        }
+        function vert(x, y, lo, hi, min, max, value, label1, label2) {
+            var h = 100, step = h / (hi - lo);
+            line(x, y, x, y + h);
+            for (var n = hi; n >= lo; n -= 5) {
+                var pos = y + (hi - n) * step;
+                line(x - 12, pos, x, pos);
+                if (n === hi || n === lo || n === 0)
+                    txt(n === lo && lo < 0 ? Math.abs(n) : n, x - 20, pos, 23, W, 'right');
+            }
+            txt(label1, x + 14, y + 1, 24, W, 'left');
+            txt(label2, x + 14, y + h, 24, W, 'left');
+            if (good(value) && value >= min && value <= max)
+                pointer(x + 3, y + (hi - value) * step, 90);
+            else if (!good(value))
+                txt('--', x + 18, y + 50, 18, D);
+        }
+        function deflect(x, y, w, n, sign, count) {
+            if (!good(n)) {
+                txt('?', x + w / 2, y + sign * 18, 20, D);
+                return;
+            }
+            if (Math.abs(n) < 1)
+                return;
+            var h = clamp(n, -100, 100) * sign * 0.43, d = h > 0 ? 1 : -1;
+            for (var k = 0; k < count; k++)
+                box(x + (k * w) / count, y, w / count - 4, h, G, true);
+            [x - 3, x + w - 1].forEach(function (u) {
+                line(u, y, u, y + d * 43, D, 2);
+                for (var t = 0; t <= 2; t++)
+                    line(u, y + t * d * 21.5, u + (u < x ? 6 : -6), y + t * d * 21.5, D, 2);
+            });
+        }
+        function cfg() {
+            var rud = get('RUDDER TRIM', 'degrees'), stab = get('ELEVATOR TRIM POSITION', 'degrees');
+            var ail = get('AILERON TRIM', 'degrees');
+            txt('RUD TRIM', 400, 30, 27);
+            txt('NL', 316, 69, 24);
+            txt('NR', 484, 69, 24);
+            line(350, 68, 450, 68);
+            for (var i = -10; i <= 10; i += 5) {
+                line(400 + i * 5, 68, 400 + i * 5, 81);
+                if (i % 10 === 0)
+                    txt(Math.abs(i), 400 + i * 5, 99, 23);
+            }
+            if (good(rud) && Math.abs(rud) <= 12.9)
+                pointer(400 + rud * 5, 65, 0);
+            else if (!good(rud))
+                txt('--', 400, 52, 18, D);
+            vert(543, 85, -5, 15, -5, 13, stab, 'NU', 'ND');
+            txt('STAB', 631, 122, 24);
+            txt('TRIM', 631, 149, 24);
+            vert(712, 304, -10, 10, -14.2, 16.6, ail, '', '');
+            txt('AIL', 710, 205, 24);
+            txt('TRIM', 710, 231, 24);
+            txt('RWD', 710, 268, 24);
+            txt('LWD', 710, 440, 24);
+            // Aft view. Delta uses opposing aileron polarity on the two sim surfaces.
+            var elevator = get('ELEVATOR DEFLECTION PCT', 'percent'), rudder = get('RUDDER DEFLECTION PCT', 'percent');
+            var flap = get('FLAPS HANDLE INDEX', 'number'), idx = get('L:Flaps Index', 'number');
+            var onGround = get('SIM ON GROUND', 'bool'), spd = get('SPOILERS HANDLE POSITION', 'percent');
+            g.beginPath();
+            g.moveTo(400, 432);
+            g.bezierCurveTo(360, 432, 343, 421, 355, 372);
+            [
+                [131, 372],
+                [121, 350],
+                [132, 350],
+                [141, 360],
+                [391, 360],
+                [393, 159],
+                [311, 159],
+                [311, 147],
+                [489, 147],
+                [489, 159],
+                [407, 159],
+                [409, 360],
+                [659, 360],
+                [668, 350],
+                [679, 350],
+                [669, 372],
+                [445, 372],
+            ].forEach(function (pt) {
+                g.lineTo(pt[0], pt[1]);
+            });
+            g.bezierCurveTo(457, 421, 440, 432, 400, 432);
+            g.strokeStyle = D;
+            g.lineWidth = 3;
+            g.stroke();
+            for (var k = 0; k < 2; k++) {
+                var side = k ? 'RIGHT' : 'LEFT', sp = get('SPOILERS ' + side + ' POSITION', 'percent');
+                var a = get('AILERON ' + side + ' DEFLECTION PCT', 'percent');
+                var f = get('TRAILING EDGE FLAPS ' + side + ' PERCENT', 'percent');
+                var sl = get('LEADING EDGE FLAPS ' + side + ' PERCENT', 'percent');
+                deflect(k ? 419 : 322, 147, 63, elevator, -1, 2);
+                deflect(k ? 578 : 151, 366, 72, a, k ? -1 : 1, 1);
+                deflect(k ? 456 : 240, 371, 104, f, 1, 2);
+                deflect(k ? 450 : 234, 359, 116, sp, -1, 4);
+                if (sp > 1) {
+                    var ann = onGround === 1 ? 'GND' : spd > 1 && flap !== null && flap < 2 ? 'SPD BR' : '';
+                    if (ann)
+                        txt(ann, k ? 508 : 292, 288, 24, C);
+                }
+                if (sl > 1)
+                    for (var j = 0; j < 4; j++)
+                        box((k ? 462 : 204) + j * 34, 516, 26, 16, G, sl >= 99);
+                else if (sl === null)
+                    txt('---', k ? 528 : 272, 524, 23, D);
+            }
+            g.save();
+            g.translate(400, 200);
+            g.rotate(Math.PI / 2);
+            deflect(0, 0, 112, rudder, -1, 2);
+            g.restore();
+            txt('FLAPS ' + (['UP', 'UP', '1/2', '1/2', '3/4', 'FULL'][flap] || '---'), 400, 456, 26);
+            if (flap > 1)
+                txt('INDEX ' + num(good(idx) ? bounded(100 - 10 * idx, 0, 100) : null), 400, 489, 26);
+            const leftFlap = get('TRAILING EDGE FLAPS LEFT PERCENT', 'percent'), rightFlap = get('TRAILING EDGE FLAPS RIGHT PERCENT', 'percent');
+            if (good(leftFlap) && good(rightFlap)) {
+                txt(num(leftFlap) + '%', 246, 465, 22, G);
+                txt(num(rightFlap) + '%', 554, 465, 22, G);
+            }
+            txt('SLATS', 400, 525, 25);
+            txt('GEAR', 400, 560, 25);
+            // MSFS models the pair on each side as a single extension state.
+            function gear(x, y, n, w, h) {
+                if (n === null)
+                    txt('?', x, y, 25, D);
+                else if (n > 0.01)
+                    box(x - w / 2, y - h / 2, w, h, n >= 99.99 ? G : R, true);
+            }
+            gear(400, 605, get('GEAR CENTER POSITION', 'percent'), 26, 32);
+            for (var b = 0; b < 2; b++) {
+                var main = get(b ? 'GEAR RIGHT POSITION' : 'GEAR LEFT POSITION', 'percent');
+                var cx = b ? 620 : 180;
+                txt('BRAKE TEMP ' + String.fromCharCode(176) + 'C', cx, 616, 24);
+                for (var z = 0; z < 2; z++) {
+                    var cy = 658 + z * 56;
+                    gear(b ? 427 : 373, cy, main, 34, 44);
+                    // Delta has no 12-channel brake temperature source.
+                    for (var t = -1; t <= 1; t++)
+                        txt('---', cx + t * 87, cy, 26, D);
+                }
+            }
+            if (get('BRAKE PARKING POSITION', 'bool') === 1)
+                txt('PARK BRAKE', 400, 747, 20, C);
+        }
+        function oilSample(i) {
+            function sim(key, u) {
+                return get(key + ':' + i, u);
+            }
+            const data = {};
+            data.p = sim('GENERAL ENG OIL PRESSURE', 'psi');
+            data.t = sim('GENERAL ENG OIL TEMPERATURE', 'celsius');
+            var leaked = bounded(sim('GENERAL ENG OIL LEAKED PERCENT', 'percent'), 0, 100);
+            data.q = good(leaked) ? (100 - leaked) * 0.23 : null;
+            data.used = bounded(sim('GENERAL ENG FUEL USED SINCE START', 'pounds'), 0, 999999);
+            return data;
+        }
+        function engine(i) {
+            function sim(key, u) {
+                return get(key + ':' + i, u);
+            }
+            const data = {};
+            data.flow = bounded(sim('TURB ENG FUEL FLOW PPH', 'pounds per hour'), 0, 99999);
+            data.n1 = sim('TURB ENG N1', 'percent');
+            data.n2 = sim('TURB ENG N2', 'percent');
+            data.start = sim('GENERAL ENG STARTER ACTIVE', 'bool') === 1;
+            data.rev = sim('TURB ENG REVERSE NOZZLE PERCENT', 'percent');
+            data.egt = sim('GENERAL ENG EXHAUST GAS TEMPERATURE', 'celsius');
+            data.high = data.start ? 495 : 655;
+            data.epr = bounded(sim('TURB ENG PRESSURE RATIO', 'ratio'), 0.01, 5);
+            data.n1color = data.n1 > 100.5 ? R : data.start && data.n1 <= 15 ? Y : G;
+            data.n2color = data.n2 > 100 ? R : data.start && data.n2 < 54 ? Y : G;
+            data.ecolor = data.egt >= data.high ? R : data.egt > 625 ? Y : G;
+            return data;
+        }
+        function dial(x, y, v, max, marks, color, precision, flag) {
+            var r = 71, lo = 147, span = 156;
+            function angle(t) {
+                return (lo + span * clamp(t / max, 0, 1)) * rad;
+            }
+            arc(x, y, r, lo, lo + span, W, 3.3);
+            marks.forEach(function (m) {
+                var a = angle(m[0]), u = Math.cos(a), w = Math.sin(a);
+                line(x + (r - 4) * u, y + (r - 4) * w, x + (r + 10) * u, y + (r + 10) * w, m[1], 4);
+            });
+            if (good(v)) {
+                var a = angle(v);
+                line(x, y, x + (r - 3) * Math.cos(a), y + (r - 3) * Math.sin(a), color, 4);
+            }
+            txt(num(v, precision) + (flag && good(v) ? '*' : ''), x, y + 31, 32, good(v) ? color : D);
+        }
+        function labels(name, unit, y) {
+            txt(name, 400, y - 18, 26);
+            txt(unit, 400, y + 14, 24);
+        }
+        function multi(es, oil, limit) {
+            var X = [126, 285, 515, 674];
+            if (oil) {
+                txt('ENGINE OIL', 400, 83, 32);
+                labels('PRESS', 'PSI', 218);
+                labels('TEMP', String.fromCharCode(176) + 'C', 379);
+                labels('QTY', 'QTS', 540);
+                labels('FUEL', 'USED', 687);
+            }
+            else {
+                txt('EPR', 400, 223, 26);
+                labels('N1', '% RPM', 330);
+                labels('N2', '% RPM', 474);
+                labels('EGT', String.fromCharCode(176) + 'C', 618);
+                labels('FF', 'PPH', 715);
+            }
+            es.forEach(function (e, i) {
+                var x = X[i];
+                if (oil) {
+                    dial(x, 224, e.p, 250, [[70, R]], e.p < 70 ? R : G);
+                    dial(x, 385, e.t, 200, [
+                        [39, Y],
+                        [163, Y],
+                        [177, R],
+                    ], e.t > 177 ? R : e.t < 39 || e.t > 163 ? Y : G);
+                    dial(x, 546, e.q, 23, [[4, Y]], e.q < 4 ? Y : G, 0, true);
+                    txt(good(e.used) ? Math.round(e.used / 10) * 10 : '---', x, 685, 29, good(e.used) ? C : D);
+                }
+                else {
+                    txt(num(e.epr, 2), x, 223, 29, good(e.epr) ? (e.epr > limit ? Y : G) : D);
+                    dial(x, 336, e.n1, 110, [
+                        [15, Y],
+                        [100.5, R],
+                    ], e.n1color, 1);
+                    dial(x, 480, e.n2, 110, e.start
+                        ? [
+                            [54, Y],
+                            [100, R],
+                        ]
+                        : [[100, R]], e.n2color, 1);
+                    dial(x, 624, e.egt, 720, e.start
+                        ? [[495, R]]
+                        : [
+                            [625, Y],
+                            [655, R],
+                        ], e.ecolor);
+                    txt(good(e.flow) ? Math.round(e.flow / 10) * 10 : '---', x, 716, 30, good(e.flow) ? G : D);
+                }
+            });
+        }
+        function normal(es, limit, rating) {
+            var X = [170, 301, 499, 630], someRev = es.some(function (e) {
+                return e.rev > 0;
+            });
+            function scale(p) {
+                return 593 - 373 * clamp(p - 0.85, 0, 1);
+            }
+            var total = es.every(function (e) {
+                return good(e.flow);
+            })
+                ? es.reduce(function (sum, e) {
+                    return sum + e.flow;
+                }, 0)
+                : null;
+            txt('FF  PPH', 400, 79, 25);
+            box(334, 101, 132, 44, W);
+            txt(good(total) ? Math.round(total / 100) * 100 : '---', 400, 124, 32, good(total) ? G : D);
+            for (var k = 9; k <= 18; k++)
+                txt((k / 10).toFixed(1), 400, scale(k / 10), 26);
+            txt('EPR', 400, 646, 26);
+            // Keep N1 visible beside EPR in normal format.
+            var n1 = true;
+            if (n1)
+                labels('N1', '% RPM', 706);
+            es.forEach(function (e, i) {
+                var x = X[i], s = i < 2 ? 1 : -1;
+                box(x - 9, 220, 18, 373, W);
+                for (var j = 9; j <= 18; j++)
+                    line(x + s * 9, scale(j / 10), x + s * 34, scale(j / 10), W, 2.5);
+                var col = e.epr > limit ? Y : G;
+                if (good(e.epr))
+                    box(x - 7, scale(e.epr), 14, 593 - scale(e.epr), col, true);
+                txt(num(e.epr, 2), x, 646, 32, good(e.epr) ? col : D);
+                if (n1)
+                    txt(num(e.n1, 1), x, 706, 32, good(e.n1) ? e.n1color : D);
+            });
+            function ref(v, c, key) {
+                line(100, scale(v), 364, scale(v), c, 3.4);
+                line(436, scale(v), 700, scale(v), c, 3.4);
+                txt(key, 79, scale(v), 28, c);
+            }
+            ref(limit, Y, 'L');
+            if (good(rating) && rating <= limit && !someRev)
+                ref(rating, C, 'R');
+        }
+        function time(k, on) {
+            if (!state || !good(state.seconds))
+                return '';
+            if (!on) {
+                state[k] = null;
+                return '';
+            }
+            if (!good(state[k]) || state[k] > state.seconds)
+                state[k] = state.seconds;
+            var remaining = 300 - Math.floor(state.seconds - state[k]), s = Math.min(5999, Math.abs(remaining));
+            return ((remaining >= 0 ? 'REM ' : 'OVER ') +
+                ('0' + Math.floor(s / 60)).slice(-2) +
+                ':' +
+                ('0' + (s % 60)).slice(-2));
+        }
+        function eng() {
+            if (mode === 5) {
+                multi([1, 2, 3, 4].map(oilSample), true);
+                return;
+            }
+            const es = [1, 2, 3, 4].map(engine);
+            // Delta 4.7.0 engines.cfg epr_max. Fixed simulator ceiling, not a computed rating.
+            var limit = 1.7, sed = get('L:C17_SED_MODE', 'enum');
+            var rating = sed === 2 ? get('L:AP N1 rating display', 'number') : null;
+            if (sed > 2) {
+                var n = get('L:AP N1 rating', 'number'), alt = get('INDICATED ALTITUDE', 'feet');
+                if (good(n) && good(alt) && n > 0)
+                    rating = Math.max(23, n) * 0.00607 + 0.86 + alt * 0.00000515;
+            }
+            rating = bounded(rating, 0.85, 1.85);
+            var expanded = mode === 4, revY = expanded ? 43 : 92, hot = null, reverse = false;
+            for (const [i, e] of es.entries()) {
+                if (e.rev > 0) {
+                    var x = [115, 247, 553, 685][i], col = e.rev >= 99 ? C : Y;
+                    reverse = true;
+                    txt(e.rev >= 99 ? 'REV' : 'UNLK', x, revY, 24, col);
+                    arc(x, revY, 32, 220, 320, col);
+                    arc(x, revY, 32, 40, 140, col);
+                }
+                if (good(e.egt) && e.ecolor !== G && (!hot || e.egt > hot.egt))
+                    hot = e;
+            }
+            var max = time('thrAt', es.some(function (e) {
+                return e.n1 >= 99.5;
+            }));
+            var t = time('egtAt', !!hot);
+            if (max)
+                txt('MAX THR TIME* ' + max, 50, expanded && reverse ? 722 : 33, 25, C, 'left');
+            // Center the expanded page while leaving the top alert strip clear.
+            if (expanded)
+                g.translate(0, -60);
+            txt('LIMIT*  ' + num(limit, 2), 47, 155, 26, W, 'left');
+            txt('RATING*  ' + num(rating, 2), 47, 186, 26, good(rating) ? C : D, 'left');
+            if (hot) {
+                txt('MAX EGT  ' + num(hot.egt) + String.fromCharCode(176) + 'C', 740, 155, 24, hot.ecolor, 'right');
+                if (t)
+                    txt('TIME* ' + t, 740, 186, 25, t.indexOf('OVER') === 0 ? (state.seconds - state.egtAt >= 600 ? R : Y) : G, 'right');
+            }
+            if (mode === 3)
+                normal(es, limit, rating);
+            else
+                multi(es, false, limit);
+        }
+        g.save();
+        try {
+            if (mode === 6)
+                cfg();
+            else if (mode === 3 || mode === 4 || mode === 5)
+                eng();
+        }
+        finally {
+            g.restore();
+        }
+    }
+
+    // D1, ordinary sim navigation. C-17 FM figures 1-196 and 1-198.
+    // A short-lived committed slot prevents a partially updated route drawing as direct.
+    function rrReadRoute(read, mem, now) {
+        const stamp = (k, name) => {
+            const hi = read(k + name + 'HI', 'number'), lo = read(k + name, 'number');
+            return Number.isInteger(hi) && hi > 0 && Number.isInteger(lo) && lo >= 0 && lo < 1000000
+                ? hi * 1000000 + lo
+                : 0;
+        };
+        let latest = 0, prefix = '', source = 0;
+        for (let i = 1; i <= 5; i++) {
+            const k = 'L:RR17_D1_' + i + '_', beat = stamp(k, 'BEAT');
+            if (!beat || beat < now - 6000 || beat > now + 5000)
+                continue;
+            const serial = stamp(k, 'SERIAL');
+            if (serial > 0 &&
+                serial <= now + 5000 &&
+                ((serial > latest && i !== 5) ||
+                    (i === 5 && (!source || serial >= latest || read(prefix + 'STATE', 'number') !== 2)))) {
+                latest = serial;
+                prefix = k;
+                source = i;
+            }
+        }
+        if (!prefix)
+            return { points: [], status: 'NO CDU PLAN' };
+        const get = (k) => (k === 'COMMIT' || k === 'SERIAL' ? stamp(prefix, k) : read(prefix + k, 'number'));
+        if (get('COMMIT') !== latest)
+            return { points: [], status: 'RESOLVING' };
+        const state = get('STATE'), n = get('N');
+        if (!state)
+            return { points: [], status: 'NO CDU PLAN' };
+        const gap = { points: [], status: 'ROUTE GAP' };
+        if (![1, 2, 3].includes(state) || !Number.isInteger(n) || n < 2 || n > (source === 5 ? 512 : 160))
+            return gap;
+        if (mem.value && mem.source === source && mem.serial === latest && state === mem.value.state)
+            return mem.value;
+        const points = [];
+        for (let i = 0; i < n; i++) {
+            const f = (j) => get('P' + i + '_' + j), lat = f(1), lon = f(2), type = f(3);
+            let code = f(0), id = '';
+            if (!Number.isSafeInteger(code) ||
+                code <= 0 ||
+                code >= Math.pow(37, 7) ||
+                !Number.isFinite(lat) ||
+                !Number.isFinite(lon) ||
+                Math.abs(lat) > 90 ||
+                Math.abs(lon) > 180)
+                return gap;
+            while (code) {
+                const digit = code % 37;
+                if (!digit)
+                    return gap;
+                id = (digit - 1).toString(36).toUpperCase() + id;
+                code = Math.floor(code / 37);
+            }
+            points.push({
+                id,
+                lat,
+                lon,
+                type: type % 10,
+                gap: type >= 10,
+                hidden: source === 5 && type % 10 === 9,
+            });
+        }
+        if (get('SERIAL') !== latest || get('COMMIT') !== latest)
+            return gap;
+        mem.serial = latest;
+        mem.source = source;
+        return (mem.value = { state, points, source });
+    }
+
+    function registerMfd(device) {
+        function rrKeys(n) {
+            const first = [0, 0, 3, 6, 0][n], slot = 'L:RR17_D2_MFD' + n, legacy = 'L:MFDX' + n + ' mode';
+            const put = (k, u, v) => {
+                try {
+                    const p = SimVar.SetSimVarValue(k, u, v);
+                    if (p && p.catch)
+                        p.catch(() => { });
+                }
+                catch (_) { }
+            };
+            let current = first, lastSlot = 0, queued = null, started = false;
+            function event(args) {
+                const name = typeof args === 'string' ? args : args && args[0];
+                const hit = typeof name === 'string' && /^RR17_D2_([1-4])_([0-9]|10)$/.exec(name);
+                if (!hit || Number(hit[1]) !== n)
+                    return false;
+                queued = Number(hit[2]);
+                return true;
+            }
+            function sample(read) {
+                const raw = read(slot, 'number');
+                const valid = Number.isInteger(raw) && raw >= 1 && raw <= 11;
+                if (!started) {
+                    started = true;
+                    if (n === 2 || n === 3) {
+                        const side = n === 2 ? 'P' : 'CP', ready = 'L:RR17_D2_INIT_' + side;
+                        if (read(ready, 'number') !== 1) {
+                            if (read('L:MFDX' + n, 'Bool') !== 1) {
+                                put('L:RR17_' + side + '_RANGE', 'enum', 2);
+                                put('L:RR17_' + side + '_FPL', 'Bool', 1);
+                            }
+                            put(ready, 'number', 1);
+                        }
+                    }
+                    if (!valid && queued === null)
+                        put(legacy, 'enum', first);
+                }
+                if (queued !== null) {
+                    current = queued;
+                    queued = null;
+                }
+                else if (valid && raw !== lastSlot)
+                    current = raw - 1;
+                if (valid)
+                    lastSlot = raw;
+                return current;
+            }
+            return { event, sample };
+        }
+        class RR17MFD extends BaseInstrument {
+            get templateID() {
+                return 'RR17_D1_MFD' + device;
+            }
+            get IsGlassCockpit() {
+                return true;
+            }
+            get isInteractive() {
+                return true;
+            }
+            rrKeysForDisplay() {
+                return this.rrControl || (this.rrControl = rrKeys(device));
+            }
+            onInteractionEvent(args) {
+                if (this.rrKeysForDisplay().event(args))
+                    this.rrDraw(true);
+            }
+            connectedCallback() {
+                super.connectedCallback();
+                this.attachGlass();
+                if (this.rrFallback == null && typeof setInterval === 'function') {
+                    this.rrFallback = setInterval(() => {
+                        if (!this.rrFrame || Date.now() - this.rrFrame > 175)
+                            this.rrDraw(true);
+                    }, 120);
+                }
+            }
+            Init() {
+                super.Init();
+                this.attachGlass();
+            }
+            disconnectedCallback() {
+                if (this.rrFallback != null)
+                    clearInterval(this.rrFallback);
+                if (this.layers)
+                    this.layers.destroy();
+                this.layers = null;
+                this.rrFallback = null;
+                this.rrFrame = 0;
+                this.rrFaces = null;
+                this.canvas = null;
+                this.g = null;
+                if (typeof super.disconnectedCallback === 'function')
+                    super.disconnectedCallback();
+            }
+            attachGlass() {
+                const canvas = this.querySelector('canvas');
+                if (!canvas || (this.rrFaces && this.rrFaces[0] === canvas))
+                    return;
+                let back = null;
+                if (canvas.parentNode && canvas.cloneNode) {
+                    back = canvas.parentNode.querySelector('canvas[data-rr-buffer]');
+                    if (!back) {
+                        back = canvas.cloneNode(false);
+                        back.setAttribute('data-rr-buffer', '1');
+                        canvas.parentNode.appendChild(back);
+                    }
+                    back.style.visibility = 'hidden';
+                }
+                if (this.layers)
+                    this.layers.destroy();
+                this.rrFaces = [canvas, back];
+                this.canvas = canvas;
+                this.g = canvas.getContext('2d');
+                this.rrFrame = 0;
+                this.mode = -1;
+                this.layers = rrLayers(canvas, device);
+                this.mem = {};
+                this.timers = {};
+                this.near = rrNearby();
+                this.route = { points: [] };
+                this.routeAt = 0;
+            }
+            rrReport(value, now) {
+                if (this.rrSent === value && now >= this.rrAt && now - this.rrAt < 1000)
+                    return;
+                this.rrSent = value;
+                this.rrAt = now;
+                const send = (field, v) => {
+                    try {
+                        const p = SimVar.SetSimVarValue('L:RR17_D3_' + field + '_' + device, 'number', v);
+                        if (p && p.catch)
+                            p.catch(() => { });
+                    }
+                    catch (_) { }
+                };
+                send('SHOWN', value);
+                send('LIVE', Math.floor(now / 1000) % 1000000);
+            }
+            Update() {
+                super.Update();
+                this.rrDraw(false);
+            }
+            rrDraw(force) {
+                if (!this.canvas || this.canvas.isConnected === false)
+                    this.attachGlass();
+                const now = Date.now();
+                if (!this.layers ||
+                    !this.rrFaces ||
+                    !this.canvas ||
+                    !this.g ||
+                    (!force && now - this.rrFrame < (this.mode === 0 ? 33 : 100) && now >= this.rrFrame))
+                    return;
+                this.rrFrame = now;
+                const side = device < 3 ? 'P' : 'CP', key = 'L:MFDX' + device;
+                const read = (name, unit) => {
+                    try {
+                        const raw = SimVar.GetSimVarValue(name, unit || 'number'), v = typeof raw === 'boolean' ? +raw : raw;
+                        return unit === 'string'
+                            ? typeof v === 'string'
+                                ? v.trim().toUpperCase()
+                                : ''
+                            : Number.isFinite(v)
+                                ? v
+                                : null;
+                    }
+                    catch (_) {
+                        return unit === 'string' ? '' : null;
+                    }
+                };
+                const power = read('CIRCUIT GENERAL PANEL ON', 'Bool') === 1 &&
+                    read('L:C17_Cpit_Pacs', 'Bool') === 1 &&
+                    read('L:C17_PFD' + device + '_BRT', 'enum') > 0 &&
+                    read(key + ' on', 'Bool') !== 1;
+                if (!power) {
+                    this.layers.update(-1, read, side, now);
+                    this.canvas.style.visibility = 'hidden';
+                    this.routeAt = 0;
+                    this.mem = {};
+                    this.timers = {};
+                    this.mode = -1;
+                    this.rrReport(0, now);
+                    return;
+                }
+                const mode = this.rrKeysForDisplay().sample(read);
+                // Draw the new page completely before changing which surface Coherent composites.
+                const prev = this.canvas, alternate = this.rrFaces[0] === prev ? this.rrFaces[1] : this.rrFaces[0];
+                // Coherent can retain a canvas texture until the DOM surface changes.
+                // Present every completed draw, including consecutive frames on the same page.
+                const swap = !!alternate && this.mode >= 0;
+                const next = alternate && swap ? alternate : prev;
+                const g = swap ? next.getContext('2d') : this.g;
+                if (!g) {
+                    this.rrReport(-1, now);
+                    return;
+                }
+                g.save();
+                try {
+                    g.fillStyle = '#010308';
+                    g.fillRect(0, 0, 1024, 1024);
+                    // C17int model texture bounds x .07379..92139, y .06116..87891.
+                    g.translate(92, 73);
+                    g.scale(1.045, 1.067);
+                    g.beginPath();
+                    g.rect(0, 0, 800, 760);
+                    g.clip();
+                    const dim = read('L:MFDX dim', 'enum');
+                    g.globalAlpha = [1, 0.8, 0.58, 0.36][dim] || 1;
+                    this.layers.update(mode, read, side, now);
+                    if (this.layers.visible) {
+                        const top = mode === 7 ? 78 : 90, ht = mode === 7 ? 630 : 541;
+                        next.style.background = 'transparent';
+                        if (mode !== 10) {
+                            g.clearRect(15, top, 770, ht);
+                            g.fillStyle = 'rgba(0,4,12,0.10)';
+                            g.fillRect(15, top, 770, ht);
+                        }
+                    }
+                    if (mode >= 8)
+                        rrPpi(g, mode, read, side, this.layers);
+                    else if (mode === 0)
+                        rrPfd(g, read, 1, side);
+                    else if (mode === 1 || mode === 2 || mode === 7) {
+                        if ((mode === 2 || mode === 7) &&
+                            (this.mode !== mode || now >= this.routeAt || now < this.routeAt - 350)) {
+                            this.routeAt = now + 350;
+                            this.route = rrReadRoute(read, this.mem, now);
+                        }
+                        rrNav(g, mode, read, side, this.route, mode === 2 ? this.near(read, side, now) : [], this.layers.visible);
+                        if (mode === 2 || mode === 7) {
+                            const st = this.layers.status;
+                            g.fillStyle = this.layers.visible ? '#9be1bd' : '#ffd056';
+                            g.font = 'bold 18px monospace';
+                            g.textAlign = 'left';
+                            g.fillText(this.layers.visible
+                                ? 'TERR MSL'
+                                : 'TERR ' + (st === 'LOADING' || st === 'BINDING' ? 'WAIT' : st || 'WAIT'), 25, mode === 7 ? 735 : 620);
+                        }
+                    }
+                    else if (mode >= 3 && mode <= 6) {
+                        if (this.mode !== mode)
+                            this.timers = {};
+                        this.timers.seconds = read('ABSOLUTE TIME', 'seconds');
+                        rrSystems(g, mode, read, this.timers);
+                    }
+                    else
+                        throw Error('MODE');
+                    this.mode = mode;
+                    this.error = null;
+                }
+                catch (e) {
+                    this.error = String(e);
+                    g.setTransform(1, 0, 0, 1, 0, 0);
+                    g.fillStyle = '#010308';
+                    g.fillRect(0, 0, 1024, 1024);
+                    g.fillStyle = '#ffcc45';
+                    g.font = 'bold 32px monospace';
+                    g.textAlign = 'center';
+                    g.fillText('D3  MFD ' + device + '  DATA UNAVAILABLE', 512, 475);
+                }
+                finally {
+                    g.restore();
+                }
+                next.style.visibility = 'visible';
+                if (swap)
+                    prev.style.visibility = 'hidden';
+                if (!alternate)
+                    next.style.opacity = next.style.opacity === '1' ? '0.999' : '1';
+                this.canvas = next;
+                this.g = g;
+                this.rrReport(this.error ? -1 : mode + 1, now);
+            }
+        }
+        registerInstrument('rr17-d1-mfd' + device + '-element', RR17MFD);
+    }
+
+    registerMfd(2);
 
 })();

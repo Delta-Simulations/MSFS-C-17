@@ -1,19 +1,22 @@
 # C-17 Avionics D8 for MSFS 2024
 
-Experimental overlay for the installed Delta Simulations C-17 **4.7.0**. Use only with Microsoft Flight Simulator. This branch keeps the upstream aircraft source unchanged. The overlay includes the preceding avionics work, so D7 is unnecessary.
+Experimental overlay for the installed Delta Simulations C-17 **4.7.0**. Use only with Microsoft Flight Simulator. **OFFLINE ONLY** for the TypeScript build. The [original D8 branch](https://github.com/Im561/MSFS-C-17/tree/avionics-d8/Avionics-D8) remains available for comparison. The overlay includes the preceding avionics work, so D7 is unnecessary.
 
 ## Install
 Download the Avionics-D8 folder, including its overlay subfolder. Use Node.js 24 on Windows. Close MSFS and run these commands from this directory, substituting the path to your installed aircraft folder containing manifest.json.
 
-    node build.cjs --check
     node install.cjs "D:\Community\deltasimulations-c17" --check
     node install.cjs "D:\Community\deltasimulations-c17"
 
-To verify an existing installation without changing it, run the command below. It compares all 44 overlay files byte for byte and checks each layout entry and file size. The earlier --check command tests package compatibility only.
+To verify an existing installation without changing it, run the command below. It compares all 44 overlay files byte for byte and checks each layout entry and file size. The installer --check command tests package compatibility only.
 
     node install.cjs "D:\Community\deltasimulations-c17" --verify
 
 Keep the backup printed by the installer. To restore with the sim closed, remove only files listed in the backup's added.json, then copy the backed-up SimObjects, html_ui and layout.json entries back to the aircraft folder. Alternatively reinstall the original aircraft.
+
+## SimBrief import
+
+OFFLINE ONLY for the revised importer. The tablet loads H1Routes.js and shares the CDU parser. Direct routes may include intermediate airports. For a procedure flight, choose Check on CDU, then open IDX page 2 and select TABLET. Review each page and use CHECK PROC. Confirm the runway and transition before pressing EXEC. A preview with missing fixes stays blocked. Named segments identify the planned inbound procedure or airway. The FMS calculates the active path after execution.
 
 ## Test
 1. Open FIX or DATABASE → SEARCH. Enter an airport, intersection, VOR or NDB at L1. Check the region and coordinates before selecting a duplicate. ADD DRAFT at R5 appends the result to the local draft.
@@ -22,7 +25,7 @@ Keep the backup printed by the installer. To restore with the sim closed, remove
 4. In a simulator flight with the autopilot master on and a valid leg, FOLLOW requests GPS and NAV. Verify actual capture and sequencing. A blank GPS waypoint identifier can prevent confirmation.
 
 ## Review
-The source directory feeds build.cjs. Run node build.cjs to regenerate the CDU, map, routes, MFD and FMS scripts. Remaining templates, model files and runtime dependencies are in overlay. The package includes the tablet, HUD and cockpit changes. Lighting knob positions are session settings.
+Edit the [TypeScript source alongside the aircraft instruments](../src/instruments/src/RR17/README.md). From the repository root, run npm run build:d8 and npm run test:d8 with the existing project dependencies installed. The overlay contains the generated JavaScript and can be installed without a compiler. The model builder stays in source/pedestal.cjs.
 
 Offline tests include mixed facility lookup and preserving the active plan during draft edits. Simulated inputs cannot validate a flight. See the limited live checks below. Weather radar, HUD and three consecutive autopilot leg changes remain unverified. No navigation database or account information is bundled. Map data derives from Natural Earth (public domain). See LICENSES.txt and the upstream license.
 
@@ -36,11 +39,11 @@ ND MAP and CHART use native simulator elevation colors referenced to mean sea le
 
 ### D8 display and guidance checks
 
-- PROVEN IN SIM for the live session only. The expanded ENG drawing moved up 60 display units. The same 1024 × 1024 terrain texture stayed visible across CHART and MAP while the map center moved. The live FMS corrected a feedback loop by using east and north world velocity for speed and track. AP and NAV stayed engaged on the KMIA to PBI leg. Cross-track error fell from 19.15 NM to 0.018 NM. SimConnect then reported a 19.6 degree magnetic track and an 18.9 degree desired track, 38 NM from PBI. The live debugger supplied those inputs to the existing FMS. The packaged revision reads them directly in guidance.js.
+- PROVEN IN SIM for the earlier D8 JavaScript session only. The expanded ENG drawing moved up 60 display units. The same 1024 × 1024 terrain texture stayed visible across CHART and MAP while the map center moved. The live FMS corrected a feedback loop by using east and north world velocity for speed and track. AP and NAV stayed engaged on the KMIA to PBI leg. Cross-track error fell from 19.15 NM to 0.018 NM. SimConnect then reported a 19.6 degree magnetic track and an 18.9 degree desired track, 38 NM from PBI. The live debugger supplied those inputs to the existing FMS. The TypeScript source reads them in fms/Guidance.ts.
 - OFFLINE ONLY for the packaged build. The pedestal lighting revision gives 14 lettering meshes a separate emissive material. With cockpit power on, turn the dome and flood lights off. Set PEDESTAL PNL BACKLIGHT to 100 percent. Check that the letters on the keys are readable while the key bodies remain dark, then dim to zero and check that the lettering goes dark. The separate cockpit illumination selector in NVG forces flood lights off. NORM allows individual adjustment.
 - OFFLINE ONLY for automatic sequencing through three leg changes. The short KMIA to PBI to KMCO route cannot establish this. Use a longer route for the full test.
 
-Run the isolated motion and map checks with Node 24 from this folder.
+With the build dependencies installed, run the isolated motion and map checks from this folder.
 
     node tests/motion-check.cjs
     node tests/display-check.cjs
