@@ -1,6 +1,7 @@
 const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
 const {parseArgs,resolveRoot,profileBytes,targets}=require('./source/profile.cjs');
-const options=parseArgs(process.argv.slice(2)),{sim,mode}=options;
+const args=process.argv.slice(2);
+const options=parseArgs(args.filter(arg=>arg!=='--exterior-audio')),{sim,mode}=options;
 const root=resolveRoot(options),src=path.join(__dirname,'overlay');
 console.log('MSFS '+sim+' target '+root);
 const dest=p=>path.join(root,p);
@@ -20,8 +21,12 @@ const panelBuffer=auxiliary.remap(gltf,fs.readFileSync(dest(model+'C17int.bin'))
 const readout=require('./source/readout.cjs');
 const localReadout=readout.render(fs.readFileSync(dest(readout.original),'utf8'));
 assert(fs.readFileSync(path.join(src,'SimObjects/Airplanes/C17/Panel/panel.cfg'),'utf8').includes('C17/READOUT/RR17.html,'));
-files.push(localBuffer,readout.generated);
-const payload=p=>p===localBuffer?panelBuffer:p===readout.generated?localReadout:profileBytes(sim,p,fs.readFileSync(path.join(src,p)));
+const local=new Map([[localBuffer,panelBuffer],[readout.generated,localReadout]]);
+require('./source/exterior.cjs')(root,local);
+const audio=require('./source/exterior-audio.cjs')(root,local,args.includes('--exterior-audio'));
+files.push(...local.keys());
+assert.equal(new Set(files.map(p=>p.toLowerCase())).size,files.length);
+const payload=p=>local.get(p) || profileBytes(sim,p,fs.readFileSync(path.join(src,p)));
 if(mode==='--verify'){
  const mismatches=[];
  for(const p of files){
@@ -31,7 +36,7 @@ if(mode==='--verify'){
   if(!fs.existsSync(dest(p))||!fs.readFileSync(dest(p)).equals(expected))mismatches.push('File mismatch for '+p);
  }
  if(mismatches.length){console.error(mismatches.join('\n'));process.exitCode=1}
- else console.log('OFFLINE ONLY - all 48 installed files match the MSFS '+sim+' build and have unique layout entries with matching sizes.');
+ else console.log('OFFLINE ONLY - all '+files.length+' installed files match the MSFS '+sim+' build and have unique layout entries with matching sizes.');
  return;
 }
 const jobs=files.map(p=>{
@@ -45,7 +50,7 @@ const jobs=files.map(p=>{
  return [p,buf]
 });
 jobs.push(['layout.json',Buffer.from(JSON.stringify(layout))]);
-if(mode==='--check'){console.log('Compatible package. 46 overlay files and local cockpit buffer and radio readout.');process.exit()}
+if(mode==='--check'){console.log('Compatible package. '+files.length+' files including cockpit, readout and exterior. Additional exterior sound '+(audio?'enabled.':'disabled.'));process.exit()}
 closed();
 const backup=fs.mkdtempSync(path.join(require('node:os').homedir(),'C17-before-D8-'));
 const existed=new Set(),touched=[];
@@ -71,4 +76,4 @@ try{
  for(const p of touched.reverse())if(existed.has(p))fs.copyFileSync(path.join(backup,p),dest(p));else fs.rmSync(dest(p),{force:true});
  throw err;
 }
-console.log('Verified 48 files and layout.');
+console.log('Verified '+files.length+' files and layout.');

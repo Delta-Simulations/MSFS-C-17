@@ -3293,6 +3293,32 @@
 
 </Component>
 
+<Component ID="RR17_ZONE_CONTROLS">
+  <UseTemplate Name="DELTASIM_Finite_Knob_Template">
+    <NODE_ID>DIAL_FLTCOMP_TEMP</NODE_ID>
+    <ANIM_CODE>(L:RR17_FLTCOMP_TEMP, number) -50 max 50 min 50 +</ANIM_CODE>
+    <CLOCKWISE_CODE>(L:RR17_FLTCOMP_TEMP, number) -50 max 50 min 5 + -50 max 50 min (&gt;L:RR17_FLTCOMP_TEMP, number)</CLOCKWISE_CODE>
+    <ANTICLOCKWISE_CODE>(L:RR17_FLTCOMP_TEMP, number) -50 max 50 min 5 - -50 max 50 min (&gt;L:RR17_FLTCOMP_TEMP, number)</ANTICLOCKWISE_CODE>
+    <CW_ANIMTIP>FLIGHT COMPARTMENT TEMP</CW_ANIMTIP>
+    <CCW_ANIMTIP>FLIGHT COMPARTMENT TEMP</CCW_ANIMTIP>
+  </UseTemplate>
+  <UseTemplate Name="DELTASIM_Finite_Knob_Template">
+    <NODE_ID>DIAL_CREWREST_TEMP</NODE_ID>
+    <ANIM_CODE>(L:RR17_CREWREST_TEMP, number) -50 max 50 min 50 +</ANIM_CODE>
+    <CLOCKWISE_CODE>(L:RR17_CREWREST_TEMP, number) -50 max 50 min 5 + -50 max 50 min (&gt;L:RR17_CREWREST_TEMP, number)</CLOCKWISE_CODE>
+    <ANTICLOCKWISE_CODE>(L:RR17_CREWREST_TEMP, number) -50 max 50 min 5 - -50 max 50 min (&gt;L:RR17_CREWREST_TEMP, number)</ANTICLOCKWISE_CODE>
+    <CW_ANIMTIP>CREW REST TEMP</CW_ANIMTIP>
+    <CCW_ANIMTIP>CREW REST TEMP</CCW_ANIMTIP>
+  </UseTemplate>
+  <UseTemplate Name="DELTASIM_Finite_Knob_Template">
+    <NODE_ID>DIAL_CARGO_TEMP</NODE_ID>
+    <ANIM_CODE>(L:RR17_CARGO_TEMP, number) -50 max 50 min 50 +</ANIM_CODE>
+    <CLOCKWISE_CODE>(L:RR17_CARGO_TEMP, number) -50 max 50 min 5 + -50 max 50 min (&gt;L:RR17_CARGO_TEMP, number)</CLOCKWISE_CODE>
+    <ANTICLOCKWISE_CODE>(L:RR17_CARGO_TEMP, number) -50 max 50 min 5 - -50 max 50 min (&gt;L:RR17_CARGO_TEMP, number)</ANTICLOCKWISE_CODE>
+    <CW_ANIMTIP>CARGO COMPARTMENT TEMP</CW_ANIMTIP>
+    <CCW_ANIMTIP>CARGO COMPARTMENT TEMP</CCW_ANIMTIP>
+  </UseTemplate>
+</Component>
 <Component ID="KORRY_LIGHTS" >
 
   <UseTemplate Name="Korry_Emmis_DELTASIM">
@@ -5031,11 +5057,9 @@
           </UseTemplate>
 
           <!-- RR17 approach category -->
-<Component ID="RR17_CAT_LEVER" Node="Switch_CPIT_EPC_FLOOD.016">
-  <UseTemplate Name="ASOBO_GT_Anim_Code">
-    <ANIM_NAME>Switch_CPIT_EPC_FLOOD.016</ANIM_NAME>
-    <ANIM_LENGTH>100</ANIM_LENGTH>
-    <ANIM_CODE>(L:RR17_CAT_II, Bool) ! 100 *</ANIM_CODE>
+<Component ID="RR17_CAT_LEVER_I" Node="Switch_CPIT_EPC_FLOOD.016">
+  <UseTemplate Name="ASOBO_GT_Visibility">
+    <VISIBILITY_CODE>(L:RR17_CAT_II, Bool) !</VISIBILITY_CODE>
   </UseTemplate>
   <UseTemplate Name="ASOBO_GT_Interaction_LeftSingle_Code">
     <TOOLTIPID>CAT I / CAT II</TOOLTIPID>
@@ -5043,8 +5067,24 @@
     <HIGHLIGHT_NODE_ID>Switch_CPIT_EPC_FLOOD.016</HIGHLIGHT_NODE_ID>
     <CURSOR>Hand</CURSOR>
     <LEFT_SINGLE_CODE>
-      (L:RR17_CAT_II, Bool) ! (&gt;L:RR17_CAT_II, Bool)
+      1 (&gt;L:RR17_CAT_II, Bool)
       1 (&gt;L:RR17_CAT_TARGET, number)
+      (L:RR17_CAT_CLICKS, number) 1 + 65536 % (&gt;L:RR17_CAT_CLICKS, number)
+    </LEFT_SINGLE_CODE>
+  </UseTemplate>
+</Component>
+<Component ID="RR17_CAT_LEVER_II" Node="RR17_CAT_RIGHT">
+  <UseTemplate Name="ASOBO_GT_Visibility">
+    <VISIBILITY_CODE>(L:RR17_CAT_II, Bool)</VISIBILITY_CODE>
+  </UseTemplate>
+  <UseTemplate Name="ASOBO_GT_Interaction_LeftSingle_Code">
+    <TOOLTIPID>CAT I / CAT II</TOOLTIPID>
+    <TOOLTIP_TITLE>CAT I / CAT II</TOOLTIP_TITLE>
+    <HIGHLIGHT_NODE_ID>RR17_CAT_RIGHT</HIGHLIGHT_NODE_ID>
+    <CURSOR>Hand</CURSOR>
+    <LEFT_SINGLE_CODE>
+      0 (&gt;L:RR17_CAT_II, Bool)
+      3 (&gt;L:RR17_CAT_TARGET, number)
       (L:RR17_CAT_CLICKS, number) 1 + 65536 % (&gt;L:RR17_CAT_CLICKS, number)
     </LEFT_SINGLE_CODE>
   </UseTemplate>
@@ -5053,7 +5093,7 @@
   <UseTemplate Name="ASOBO_GT_Interaction_LeftSingle_Code">
     <TOOLTIPID>CAT I / CAT II</TOOLTIPID>
     <TOOLTIP_TITLE>CAT I / CAT II</TOOLTIP_TITLE>
-    <HIGHLIGHT_NODE_ID>Switch_CPIT_EPC_FLOOD.016</HIGHLIGHT_NODE_ID>
+    <HIGHLIGHT_NODE_ID>RR17_CAT_SELECTOR</HIGHLIGHT_NODE_ID>
     <CURSOR>Hand</CURSOR>
     <LEFT_SINGLE_CODE>
       (L:RR17_CAT_II, Bool) ! (&gt;L:RR17_CAT_II, Bool)
