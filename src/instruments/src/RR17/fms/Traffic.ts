@@ -4,6 +4,44 @@ import { emptyTraffic, TrafficFrame, MAX_TARGETS } from '../shared/TrafficLink';
 
 type Read = (name: string, unit: string) => number;
 
+// One non-looping sound for each encounter, even if several intruders are
+// acquired together. A TA becoming an RA and then a TA is still one encounter.
+export function trafficCallout() {
+  let announced = false;
+  let playing = false;
+  let clearSince: number | undefined;
+  let last = 0;
+  return (frame: TrafficFrame, now: number, enabled: boolean): number => {
+    if (now < last || frame.status === 'GROUND') {
+      announced = false;
+      playing = false;
+      clearSince = undefined;
+    }
+    last = now;
+    if (!enabled) playing = false;
+    if (frame.status !== 'LIVE') {
+      clearSince = undefined;
+      playing = false;
+      return 0;
+    }
+    const advisory = frame.targets.some(({ level }) => level === 2 || level === 3);
+    if (advisory) {
+      clearSince = undefined;
+      if (enabled && !announced) {
+        announced = true;
+        playing = true;
+      }
+    } else if (announced) {
+      if (clearSince === undefined) clearSince = now;
+      if (now - clearSince >= 2000) {
+        announced = false;
+        playing = false;
+      }
+    }
+    return playing ? 1 : 0;
+  };
+}
+
 // A private bus keeps the FMS's indicated altitude and route-dependent clock out of TCAS.
 // All classifications and maneuver commands come from MSFS SDK 2.3.3.
 export function createTraffic(sdk, read: Read) {

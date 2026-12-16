@@ -2,7 +2,8 @@ import { createAlignment } from '../shared/Alignment';
 import { rrBus } from '../shared/SimulatorBus';
 import { installLegacyFacilities } from '../shared/LegacyFacilities';
 import { legacyRoutes } from '../shared/LegacyRoutes';
-import { createTraffic } from './Traffic';
+import { createTraffic, trafficCallout } from './Traffic';
+import type { TrafficFrame } from '../shared/TrafficLink';
 import { trafficWriter } from '../shared/TrafficLink';
 import { rr5Libraries } from './Startup';
 import { rrProof } from '../shared/RouteComparison';
@@ -173,6 +174,22 @@ class RR17D5 extends BaseInstrument {
   trafficError = '';
   trafficDue = 0;
   sendingTraffic = false;
+  callout = trafficCallout();
+  lastCallout?: number;
+  updateCallout(frame: TrafficFrame, now: number) {
+    // Only this gauge owns the audio edge. Audio failures must not block the MFD feed.
+    try {
+      const enabled = frame.status === 'LIVE' && !!SimVar.GetSimVarValue('L:C17_AURAL_ACTIVE', 'Bool');
+      const value = this.callout(frame, now, enabled);
+      if (value === this.lastCallout) return;
+      this.lastCallout = value;
+      Promise.resolve(SimVar.SetSimVarValue('L:RR17_AUDIO_TRAFFIC', 'number', value)).catch(() => {
+        this.lastCallout = undefined;
+      });
+    } catch {
+      this.lastCallout = undefined;
+    }
+  }
   writeTraffic = trafficWriter((k, u, v) => SimVar.SetSimVarValue(k, u, v));
   startTraffic(sdk) {
     if (this.traffic || typeof RegisterViewListener !== 'function') return;
@@ -192,6 +209,7 @@ class RR17D5 extends BaseInstrument {
     this.trafficDue = now + 250;
     try {
       const frame = this.traffic.update();
+      this.updateCallout(frame, now);
       this.sendingTraffic = true;
       this.writeTraffic(frame, now).then(
         () => {
@@ -244,6 +262,7 @@ class RR17D5 extends BaseInstrument {
   }
   disconnectedCallback() {
     this.alive = false;
+    this.updateCallout({ status: 'GROUND', primary: '', secondary: '', targets: [] }, Date.now());
     if (this.traffic) this.traffic.destroy();
     this.traffic = undefined;
     if (this.d6) this.d6.close();

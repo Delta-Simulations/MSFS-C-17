@@ -117,14 +117,15 @@ function test(legacy, native, wx) {
     assert.equal(component.props.reference.get(), host.EBingReference.PLANE);
     const [, , colors] = calls.filter((c) => c[0] === 'SET_MAP_HEIGHT_COLORS').at(-1);
     const [, , min, max] = calls.filter((c) => c[0] === 'SET_MAP_ALTITUDE_RANGE').at(-1);
-    assert.deepEqual([min, max, colors.length], [-1600, 2600, 42]);
+    assert(Math.abs(min + 2600.52) < 0.001 && Math.abs(max - 2600.52) < 0.001);
+    assert.equal(colors.length, 52);
     const at = (ft) => colors[Math.max(1, Math.min(colors.length - 1,
       Math.floor((ft - min) * colors.length / (max - min))))];
     const rgb = (hex) => S.BingComponent.hexaToRGBColor(hex);
     assert.equal(colors[0], rgb('#031828'));
     const thresholds = [
-      [-5000, '#ed2929'], [100, '#fff03b'], [500, '#e3b70c'],
-      [1000, '#2bbb54'], [1500, '#076043'], [2000, '#010509'],
+      [-5000, '#ed2929'], [-2000, '#ff841c'], [-1000, '#fff03b'],
+      [501, '#41d655'], [1001, '#076043'], [2001, '#010509'],
     ];
     for (let i = 0; i < thresholds.length; i++) {
       const [lo, color] = thresholds[i];

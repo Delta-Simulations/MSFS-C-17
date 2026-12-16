@@ -50,6 +50,7 @@ assert(sdk);
 const tick = () => new Promise((resolve) => setImmediate(resolve));
 const degPerNm = (sdk.UnitType.NMILE.convertTo(1, sdk.UnitType.GA_RADIAN) * 180) / Math.PI;
 const s = {
+  'L:C17_AURAL_ACTIVE': 1,
   'PLANE LATITUDE': 26,
   'PLANE LONGITUDE': -80,
   'PLANE ALTITUDE': 7000 * 0.3048,
@@ -85,7 +86,31 @@ function sample(dt, otherFt) {
   ];
   return 9 - 2 * ownNm;
 }
-const { createTraffic } = require('./load-ts.cjs')('fms/Traffic');
+const { createTraffic, trafficCallout } = require('./load-ts.cjs')('fms/Traffic');
+function checkVoice() {
+  const cue = trafficCallout();
+  const at = (now, levels, enabled = true, status = 'LIVE') =>
+    cue({ status, targets: levels.map((level) => ({ level })) }, now, enabled);
+  assert.equal(at(0, [2], true, 'WAIT'), 0);
+  assert.equal(at(250, [2], true, 'GROUND'), 0);
+  assert.equal(at(500, [1, 0]), 0);
+  assert.equal(at(750, [2], false), 0);
+  assert.equal(at(1000, [2, 2]), 1);
+  assert.equal(at(1250, [3]), 1);
+  assert.equal(at(1500, [2]), 1);
+  assert.equal(at(1750, []), 1);
+  assert.equal(at(2500, [3]), 1);
+  assert.equal(at(2750, [3], false), 0);
+  assert.equal(at(3000, [3]), 0);
+  assert.equal(at(3250, []), 0);
+  assert.equal(at(5500, []), 0);
+  assert.equal(at(5750, [3]), 1);
+  assert.equal(at(6000, [2], true, 'WAIT'), 0);
+  assert.equal(at(6250, []), 0);
+  assert.equal(at(6500, [2]), 0);
+  assert.equal(at(6750, [2], true, 'GROUND'), 0);
+  assert.equal(at(7000, [2]), 1);
+}
 async function encounter({ indicated, altitude, verticalSpeed = 0, expectedCommand }) {
   wallTime = epoch;
   reports = [];
@@ -161,12 +186,15 @@ async function encounter({ indicated, altitude, verticalSpeed = 0, expectedComma
 async function standaloneGauge() {
   let Gauge;
   const vars = new Map();
+  const voice = 'L:RR17_AUDIO_TRAFFIC';
+  let calls = 0;
   sdkGlobals.registerInstrument = (_, ctor) => {
     Gauge = ctor;
   };
   sdkGlobals.BaseInstrument.prototype.Update = function () {};
   sdkGlobals.SimVar.GetSimVarValue = read;
   sdkGlobals.SimVar.SetSimVarValue = async (key, u, v) => {
+    if (key === voice && v === 1 && !vars.get(key)) calls++;
     vars.set(key, v);
   };
   const file = path.join(path.dirname(sdkFile), '../RR17_D5/core.js');
@@ -187,7 +215,15 @@ async function standaloneGauge() {
     panel.Update();
     await tick();
     assert.equal(panel.trafficError, '');
+    const frames = readers.map((reader) => reader(get, wallTime));
+    for (const frame of frames) {
+      const level = Math.max(0, ...frame.targets.map((t) => t.level));
+      if (level < 2) assert.equal(calls, 0);
+      if (level === 2) assert.equal(calls, 1);
+    }
   }
+  assert.equal(calls, 1);
+  assert.equal(vars.get(voice), 1);
   assert.equal(listeners, before + 1);
   for (const getFrame of readers) assert.equal(getFrame(get, wallTime).primary, 'Descend');
   s['SIM ON GROUND'] = 1;
@@ -195,14 +231,16 @@ async function standaloneGauge() {
   panel.Update();
   await tick();
   assert.equal(panel.traffic.tcas.getOperatingMode(), sdk.TcasOperatingMode.Standby);
+  assert.equal(vars.get(voice), 0);
   for (const getFrame of readers) assert.equal(getFrame(get, wallTime).targets.length, 0);
   panel.disconnectedCallback();
   assert.equal(panel.traffic, undefined);
   console.log(
-    'OFFLINE ONLY - hidden RR17_D5, no published route, one traffic listener, four identical RAs'
+    'OFFLINE ONLY - hidden RR17_D5, no published route, four displays, one TA voice edge, ground reset'
   );
 }
 async function run() {
+  checkVoice();
   // The SDK and the local adapter throttle updates against wall and sim clocks.
   const originalNow = Date.now;
   try {

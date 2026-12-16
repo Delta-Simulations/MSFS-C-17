@@ -121,6 +121,17 @@ Offline tests include mixed facility lookup and preserving the active plan durin
 
 ## D8 navigation and terrain revision
 
+**Normal terrain colors** follow TO 1C-17A-1, Figure 1-220A, page 1-552B (Change 12). Compare each land elevation with the aircraft's altitude. The display uses the nearer band at a shared boundary. This applies to forward MAP, centered MAP and PPI terrain. Runway and tactical modes have different criteria and are not simulated here.
+
+| Terrain relative to aircraft | Display |
+| --- | --- |
+| More than 2,000 ft above | Red |
+| More than 1,000 through 2,000 ft above | Orange |
+| 500 ft below through 1,000 ft above | Yellow |
+| More than 500 through 1,000 ft below | Light green |
+| More than 1,000 through 2,000 ft below | Dark green |
+| More than 2,000 ft below | Blank |
+
 From FLT PLN DRAFT, enter FROM and TO. Select DEP/ARR at L4. L1 lists departures, R1 lists arrivals and R2 lists approaches. Choose the runway and transition when prompted. Use DEL on a selection to clear it. A field with no corresponding published procedures shows a message. Return to FLT PLN, enter enroute fixes on LEGS and press EXEC. REVIEW is optional. Confirm AVIONICS MATCH. The FMS owns the complete plan. EXEC leaves AP engagement unchanged. Unsupported native EFB procedures are rejected to prevent a partial load. If an active plan already exists, open DRAFT first to build a new route. Keep GPS LOAD for legacy direct plans.
 
 The FMS sends the active waypoint and remaining distance to the displays. FOLLOW rejects a conflicting simulator identifier. If the identifier is empty, it requires an active GPS override, matching leg coordinates, desired track, distance and the current plan revision. The airborne, AP master and approach checks still apply. An approach selection loads lateral procedure data. It does not tune ILS or guarantee localizer or glideslope capture. Vertical guidance remains limited.

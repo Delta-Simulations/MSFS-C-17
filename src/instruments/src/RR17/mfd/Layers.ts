@@ -61,16 +61,18 @@ export function rrLiveTexture(
 // PLANE reference indexes the palette by clearance in feet (aircraft MSL minus
 // terrain MSL). Positive values put the terrain below the aircraft. The first
 // and last colors also cover all samples beyond these bounds.
-const minClearance = -1500;
-const maxClearance = 2500;
-function clearanceColor(ft: number) {
-  // Each entry covers [ft, ft + 100). Use the same clearance bands on
-  // every relative-terrain presentation. The weather palette is separate.
-  if (ft < 100) return '#ed2929';
-  if (ft < 500) return '#fff03b';
-  if (ft < 1000) return '#e3b70c';
-  if (ft < 1500) return '#2bbb54';
-  if (ft < 2000) return '#076043';
+// Normal TAWS (TO 1C-17A-1, Fig 1-220A). The native shader floors the bin
+// index. Expand outward by a fraction of a foot so exact whole-foot boundaries
+// use the band nearest aircraft altitude on both sides, including 500 below.
+const minClearance = -2500.5;
+const maxClearance = 2500.5;
+const clearanceSteps = 50;
+function normalTerrainColor(ft: number) {
+  if (ft < -2000) return '#ed2929';
+  if (ft < -1000) return '#ff841c';
+  if (ft <= 500) return '#fff03b';
+  if (ft <= 1000) return '#41d655';
+  if (ft <= 2000) return '#076043';
   return '#010509';
 }
 // Retain the SDK's four precipitation cutoffs including its transparent bin.
@@ -211,8 +213,10 @@ export function rrLayers(canvas, device: number) {
       // Display bands only. Terrain samples and aircraft reference come from MSFS.
       // Keep this separate from the geographic chart's sea-level palette.
       relative = [B.hexaToRGBColor('#031828')];
-      for (let ft = minClearance; ft <= maxClearance; ft += 100) {
-        relative.push(B.hexaToRGBColor(clearanceColor(ft)));
+      const step = (maxClearance - minClearance) / clearanceSteps;
+      for (let i = 0; i <= clearanceSteps; i++) {
+        const midpoint = minClearance + (i + 0.5) * step;
+        relative.push(B.hexaToRGBColor(normalTerrainColor(midpoint)));
       }
       reference = sdk.Subject.create(EBingReference.SEA);
       elevation = sdk.Vec2Subject.create(sdk.Vec2Math.create(0, 20000));
