@@ -110,9 +110,9 @@ export function rrPfd(g: CanvasRenderingContext2D, read: SimRead, bg: number, si
       g.translate(0, -pit * ky);
       g.save();
       g.globalAlpha *= ok(bg) ? trim(bg, 0.1, 1) : 1;
-      g.fillStyle = '#0000f7';
+      g.fillStyle = '#2584ae';
       g.fillRect(-250, -1500, 500, 1500);
-      g.fillStyle = '#9f2900';
+      g.fillStyle = '#9d612e';
       g.fillRect(-250, 0, 500, 1500);
       g.restore();
       line(W, 3, [-244, 0, 244, 0]);
@@ -276,7 +276,21 @@ export function rrPfd(g: CanvasRenderingContext2D, read: SimRead, bg: number, si
       g.restore();
     }
     if (source.supported) deviation(400, 575, false, source.cdi);
+    const gpState = get('L:RR17_D1_5_GP_STATE', 'number');
     if (source.loc) deviation(617, cy, true, source.gsi);
+    else if (
+      gps === 1 &&
+      source.gps &&
+      source.selected &&
+      (gpState === 0 || gpState === 1 || gpState === 2) &&
+      get('L:RR17_D1_5_GP_VALID', 'number') === 1
+    ) {
+      const dev = get('L:RR17_D1_5_GP_DEV', 'number'),
+        scale = get('L:RR17_D1_5_GP_SCALE', 'number');
+      // GP is positive above the aircraft. The rotated display axis increases down.
+      if (ok(dev) && ok(scale) && scale > 0 && Math.abs(dev) <= scale)
+        deviation(610, cy, true, -119 * (dev / scale));
+    }
     // Bottom magnetic heading strip, 5 degree ticks, shortest-turn parking.
     if (ok(hdg) && !on('PARTIAL PANEL HEADING')) {
       for (let i = Math.ceil((hdg - 25) / 5) * 5; i <= hdg + 25; i += 5) {
@@ -354,6 +368,11 @@ export function rrPfd(g: CanvasRenderingContext2D, read: SimRead, bg: number, si
     if (notice) t(notice, 98, 653, 20, request === 1 ? C : A);
     if (ils && !ap('TAKEOFF POWER ACTIVE'))
       t(ap('GLIDESLOPE ACTIVE') ? 'G/S' : ap('GLIDESLOPE ARM') ? 'GS ARM' : 'APPR', 236, 28, 22, C);
+    // The shared mode indication remains independent of each seat's NAV selector.
+    if (gpState === 1 && gps === 1) t('GP ARM', cx, 29, 24, C);
+    else if (gpState === 2 && gps === 1) t('GP', cx, 29, 24, G);
+    else if (gpState === 3) t('CHECK GP', cx, 29, 24, A);
+    else if (gpState === 4) t('HANDOFF', cx, 29, 24, A);
     if (master) t('AP', 513, 29, 24, G);
     if (fd) t('FD', 568, 29, 24, M);
   } finally {

@@ -256,14 +256,27 @@ export function rrSystems(g: CanvasRenderingContext2D, mode: number, read: SimRe
     data.ecolor = data.egt >= data.high ? R : data.egt > 625 ? Y : G;
     return data;
   }
+  const columns = [126, 285, 515, 674];
   function dial(x, y, v, max, marks, color, precision?, flag?) {
-    var r = 71,
-      lo = 147,
-      span = 156;
+    // Keep the upper left quadrant free for the reading in expanded ENG.
+    // The oil page retains its original scale and needle convention.
+    const compact = mode === 4,
+      r = compact ? 56 : 71,
+      lo = compact ? -84 : 147,
+      span = compact ? 240 : 156;
+    const ink = !good(v) ? D : compact && color === G ? W : color;
     function angle(t) {
       return (lo + span * clamp(t / max, 0, 1)) * rad;
     }
-    arc(x, y, r, lo, lo + span, W, 3.3);
+    arc(x, y, r, lo, lo + span, compact ? (good(v) ? G : D) : W, compact ? 4.5 : 3.3);
+    if (compact) {
+      for (let i = 1; i < 4; i++) {
+        const a = angle((max * i) / 4),
+          u = Math.cos(a),
+          w = Math.sin(a);
+        line(x + (r - 10) * u, y + (r - 10) * w, x + r * u, y + r * w, good(v) ? G : D, 3);
+      }
+    }
     marks.forEach(function (m) {
       var a = angle(m[0]),
         u = Math.cos(a),
@@ -272,16 +285,17 @@ export function rrSystems(g: CanvasRenderingContext2D, mode: number, read: SimRe
     });
     if (good(v)) {
       var a = angle(v);
-      line(x, y, x + (r - 3) * Math.cos(a), y + (r - 3) * Math.sin(a), color, 4);
+      line(x, y, x + (r - 3) * Math.cos(a), y + (r - 3) * Math.sin(a), ink, 4);
     }
-    txt(num(v, precision) + (flag && good(v) ? '*' : ''), x, y + 31, 32, good(v) ? color : D);
+    if (compact) txt(num(v, precision), x - 9, y - 35, 29, ink, 'right');
+    else txt(num(v, precision) + (flag && good(v) ? '*' : ''), x, y + 31, 32, ink);
   }
   function labels(name, unit, y) {
     txt(name, 400, y - 18, 26);
     txt(unit, 400, y + 14, 24);
   }
   function multi(es, oil, limit?) {
-    var X = [126, 285, 515, 674];
+    const X = columns;
     if (oil) {
       txt('ENGINE OIL', 400, 83, 32);
       txt('* DELTA EST', 675, 83, 19, D);
@@ -290,11 +304,20 @@ export function rrSystems(g: CanvasRenderingContext2D, mode: number, read: SimRe
       labels('QTY', 'QTS', 540);
       labels('FUEL', 'USED', 687);
     } else {
-      txt('EPR', 400, 223, 26);
-      labels('N1', '% RPM', 330);
-      labels('N2', '% RPM', 474);
-      labels('EGT', String.fromCharCode(176) + 'C', 618);
-      labels('FF', 'PPH', 715);
+      // Fixed columns keep a reverser indication aligned with its engine.
+      for (const y of [82, 573, 696]) line(35, y, 765, y, G, 2.5);
+      for (const [i, e] of es.entries()) {
+        if (!(e.rev > 0)) txt(i + 1, X[i], 118, 25, G);
+      }
+      const row = (name: string, unit: string, y: number) => {
+        txt(name, 400, y, 26, G);
+        txt(unit, 400, y + 29, 23, G);
+      };
+      row('N1', '% RPM', 211);
+      row('N2', '% RPM', 355);
+      row('EGT', String.fromCharCode(176) + 'C', 499);
+      txt('EPR', 400, 607, 26, G);
+      row('FF', 'PPH', 645);
     }
     es.forEach(function (e, i) {
       var x = X[i];
@@ -315,10 +338,10 @@ export function rrSystems(g: CanvasRenderingContext2D, mode: number, read: SimRe
         dial(x, 546, e.q, 23, [[4, Y]], e.q < 4 ? Y : G, 0, true);
         txt(good(e.used) ? Math.round(e.used / 10) * 10 : '---', x, 685, 29, good(e.used) ? C : D);
       } else {
-        txt(num(e.epr, 2), x, 223, 29, good(e.epr) ? (e.epr > limit ? Y : G) : D);
+        txt(num(e.epr, 2), x, 607, 29, good(e.epr) ? (e.epr > limit ? Y : W) : D);
         dial(
           x,
-          336,
+          211,
           e.n1,
           110,
           [
@@ -330,7 +353,7 @@ export function rrSystems(g: CanvasRenderingContext2D, mode: number, read: SimRe
         );
         dial(
           x,
-          480,
+          355,
           e.n2,
           110,
           e.start
@@ -344,7 +367,7 @@ export function rrSystems(g: CanvasRenderingContext2D, mode: number, read: SimRe
         );
         dial(
           x,
-          624,
+          499,
           e.egt,
           720,
           e.start
@@ -355,7 +378,7 @@ export function rrSystems(g: CanvasRenderingContext2D, mode: number, read: SimRe
               ],
           e.ecolor
         );
-        txt(good(e.flow) ? Math.round(e.flow / 10) * 10 : '---', x, 716, 30, good(e.flow) ? G : D);
+        txt(good(e.flow) ? Math.round(e.flow / 10) * 10 : '---', x, 659, 29, good(e.flow) ? W : D);
       }
     });
   }
@@ -426,14 +449,13 @@ export function rrSystems(g: CanvasRenderingContext2D, mode: number, read: SimRe
       bounded(get('L:C17_ENG_SET_EPR', 'number'), 0.85, limit) ??
       bounded(get('L:AP N1 rating display', 'number'), 0.85, limit);
     var expanded = mode === 4,
-      revY = expanded ? 43 : 92,
-      hot: EngineSample | null = null,
-      reverse = false;
+      revY = expanded ? 118 : 92,
+      headerY = expanded ? 31 : 155,
+      hot: EngineSample | null = null;
     for (const [i, e] of es.entries()) {
       if (e.rev > 0) {
-        var x = [115, 247, 553, 685][i],
+        var x = expanded ? columns[i] : [115, 247, 553, 685][i],
           col = e.rev >= 99 ? C : Y;
-        reverse = true;
         txt(e.rev >= 99 ? 'REV' : 'UNLK', x, revY, 24, col);
         arc(x, revY, 32, 220, 320, col);
         arc(x, revY, 32, 40, 140, col);
@@ -447,21 +469,19 @@ export function rrSystems(g: CanvasRenderingContext2D, mode: number, read: SimRe
       })
     );
     var t = time('egtAt', !!hot);
-    if (max) txt('HI N1 ELAPSED ' + max, 50, expanded && reverse ? 722 : 33, 25, C, 'left');
-    // Center the expanded page while leaving the top alert strip clear.
-    if (expanded) g.translate(0, -60);
-    txt('LIMIT   ' + num(limit, 2), 47, 155, 26, W, 'left');
+    if (max) txt('HI N1 ELAPSED ' + max, 50, expanded ? 725 : 33, 25, C, 'left');
+    txt('LIMIT   ' + num(limit, 2), 47, headerY, 26, W, 'left');
     txt(
       'RATING  ' + (good(rating) ? num(rating, 2) : 'NOT SET'),
       47,
-      186,
+      headerY + 31,
       26,
       good(rating) ? C : D,
       'left'
     );
     if (hot) {
-      txt('MAX EGT  ' + num(hot.egt) + String.fromCharCode(176) + 'C', 740, 155, 24, hot.ecolor, 'right');
-      if (t) txt('ELAPSED ' + t, 740, 186, 25, hot.ecolor, 'right');
+      txt('MAX EGT  ' + num(hot.egt) + String.fromCharCode(176) + 'C', 740, headerY, 24, hot.ecolor, 'right');
+      if (t) txt('ELAPSED ' + t, 740, headerY + 31, 25, hot.ecolor, 'right');
     }
     if (mode === 3) normal(es, limit, rating);
     else multi(es, false, limit);

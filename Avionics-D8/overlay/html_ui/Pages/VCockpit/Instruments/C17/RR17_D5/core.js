@@ -908,6 +908,434 @@
         owner.published = true;
     }
 
+    const angleDiff = (a, b) => Math.abs(((a - b + 540) % 360) - 180);
+    // WTLine can replace the runway leg with a generated TF with verticalAngle=0.
+    // Read the actual angle and threshold crossing altitude from that same runway
+    // in the selected facility. Never assume a standard angle on an unknown path.
+    function finalPath(s, x, app) {
+        var _a, _b, _c, _d, _e;
+        const { plan: p, index: i } = x;
+        if (!x.owns ||
+            !x.good ||
+            !app ||
+            app.approachType !== 10 ||
+            ![x.alt, x.agl, x.gs, x.lat, x.lon, x.track, x.xtk, x.remaining].every(Number.isFinite) ||
+            x.remaining < 0 ||
+            Math.abs(x.xtk) > 1 ||
+            x.gs < 40 ||
+            Math.abs(x.lat) > 90 ||
+            Math.abs(x.lon) > 180)
+            return null;
+        const seg = p.getSegment(p.getSegmentIndex(i));
+        if (!seg || seg.segmentType !== s.FlightPlanSegmentType.Approach)
+            return null;
+        const legs = app.finalLegs || [];
+        const faf = legs.find((l) => l.fixTypeFlags & s.FixTypeFlags.FAF);
+        const end = legs.find((l) => { var _a; return ((_a = l.fixIcaoStruct) === null || _a === void 0 ? void 0 : _a.type) === 'R' && l.fixTypeFlags & s.FixTypeFlags.MAP; });
+        if (!((_a = faf === null || faf === void 0 ? void 0 : faf.fixIcaoStruct) === null || _a === void 0 ? void 0 : _a.ident) ||
+            !((_b = end === null || end === void 0 ? void 0 : end.fixIcaoStruct) === null || _b === void 0 ? void 0 : _b.ident) ||
+            ![s.AltitudeRestrictionType.At, s.AltitudeRestrictionType.AtOrAbove].includes(end.altDesc) ||
+            !Number.isFinite(end.altitude1) ||
+            !Number.isFinite(end.verticalAngle))
+            return null;
+        const angle = 360 - end.verticalAngle;
+        if (angle < 1 || angle > 6)
+            return null;
+        let f = -1, r = -1;
+        for (let j = seg.offset; j < seg.offset + seg.legs.length; j++) {
+            const l = p.getLeg(j);
+            if (l.flags & s.LegDefinitionFlags.MissedApproach)
+                break;
+            if (s.ICAO.valueEquals(l.leg.fixIcaoStruct, faf.fixIcaoStruct))
+                f = j;
+            if (((_c = l.leg.fixIcaoStruct) === null || _c === void 0 ? void 0 : _c.type) === 'R' && l.leg.fixIcaoStruct.ident === end.fixIcaoStruct.ident) {
+                r = j;
+                break;
+            }
+        }
+        if (f < 0 || r <= f || i > r || i < seg.offset)
+            return null;
+        // LNavComputer suspends sequencing on entry to the last leg. A
+        // final runway remains trackable all the way to its MAP. No other
+        // suspension (hold, vector, discontinuity) is eligible.
+        if (x.suspended && !(i === r && r === p.length - 1))
+            return null;
+        const runway = p.getLeg(r), c = runway.calculated;
+        if (!c ||
+            ![c.endLat, c.endLon].every(Number.isFinite) ||
+            (end.fixIcaoStruct.airport && end.fixIcaoStruct.airport !== ((_d = x.airport.icaoStruct) === null || _d === void 0 ? void 0 : _d.ident)))
+            return null;
+        let meters = x.remaining * 1852, afterFaf = 0;
+        for (let j = Math.min(i, f); j <= r; j++) {
+            const l = p.getLeg(j), d = (_e = l.calculated) === null || _e === void 0 ? void 0 : _e.distanceWithTransitions;
+            if (!Number.isFinite(d) ||
+                d < 0 ||
+                l.flags & s.LegDefinitionFlags.MissedApproach ||
+                ![s.LegType.TF, s.LegType.IF, s.LegType.DF, s.LegType.CF, s.LegType.RF, s.LegType.AF].includes(l.leg.type))
+                return null;
+            if (j > i)
+                meters += d;
+            if (j > f)
+                afterFaf += d;
+        }
+        if (!(meters > 0 && meters <= 30 * 1852 && afterFaf > 0))
+            return null;
+        const altitude = (d) => (end.altitude1 + s.VNavUtils.altitudeForDistance(angle, d)) / 0.3048;
+        const deviation = altitude(meters) - x.alt;
+        const scale = Math.max(49, Math.min(492, s.VNavUtils.altitudeForDistance(0.7, meters) / 0.3048));
+        const vs = s.VNavUtils.getVerticalSpeedFromFpa(-angle, x.gs);
+        const pos = new s.GeoPoint(x.lat, x.lon);
+        const bearing = pos.bearingTo(c.endLat, c.endLon);
+        const straight = s.UnitType.GA_RADIAN.convertTo(pos.distance(c.endLat, c.endLon), s.UnitType.METER);
+        const final = i >= f;
+        const aligned = final &&
+            Math.abs(x.xtk) < 0.25 &&
+            angleDiff(x.track, bearing) < 15 &&
+            Math.abs(straight - meters) < 0.4 * 1852;
+        const crossing = altitude(afterFaf);
+        // Use the stricter of the procedure and any edited crossing. Allow
+        // rounding of published runway coordinates to within a few feet.
+        const v = s.AltitudeRestrictionType;
+        const constraints = [faf, p.getLeg(f).verticalData];
+        for (const z of constraints) {
+            if (!z || z.altDesc === v.Unused)
+                continue;
+            const a = z.altitude1 / 0.3048;
+            if (!Number.isFinite(a))
+                return null;
+            if (z.altDesc === v.At && Math.abs(crossing - a) > 15)
+                return null;
+            if (z.altDesc === v.AtOrAbove && crossing < a - 15)
+                return null;
+            if (z.altDesc === v.AtOrBelow && crossing > a + 15)
+                return null;
+            if (z.altDesc === v.Between) {
+                const b = z.altitude2 / 0.3048;
+                if (!Number.isFinite(b) || crossing < Math.min(a, b) - 15 || crossing > Math.max(a, b) + 15)
+                    return null;
+            }
+        }
+        if (![crossing, deviation, vs, scale].every(Number.isFinite))
+            return null;
+        return { angle, meters, deviation, scale, vs, aligned, final, faf: f, crossing };
+    }
+    function createGlidepath(s, read, write, pub, send, vertical) {
+        const press = () => read('L:RR17_GP_PRESS', 'number');
+        let sampleTime = 0;
+        let path = null, hadPath = false, routed = false;
+        let seen = press(), state = 0, serial = 0, engaging = false, requestedAt = 0, lastSent = 0, rate = null, lastUpdate = -Infinity, alertUntil = 0, epoch = 0, selected = 0;
+        const yes = (k) => !!read(k, 'Bool');
+        const ap = (k) => yes('AUTOPILOT ' + k);
+        const setpoint = () => read('AUTOPILOT VERTICAL HOLD VAR', 'feet per minute');
+        const active = () => state === 1 || state === 2;
+        const status = (n) => {
+            state = n;
+            write('GP_STATE', n);
+        };
+        function publish(g, rnav, now) {
+            // GPS synchronizer contract: deviation and scale in feet, distance in
+            // feet, angle in degrees, required vertical speed in ft/min.
+            pub('gp_fpa', (g === null || g === void 0 ? void 0 : g.angle) || 0);
+            pub('gp_distance', g ? g.meters / 0.3048 : 0);
+            pub('gp_vertical_deviation', (g === null || g === void 0 ? void 0 : g.deviation) || 0);
+            pub('gp_gsi_scaling', (g === null || g === void 0 ? void 0 : g.scale) || 0);
+            pub('gp_required_vs', (g === null || g === void 0 ? void 0 : g.vs) || 0);
+            pub('gp_available', !!g);
+            write('GP_RNAV', +rnav);
+            write('GP_VALID', +!!g);
+            write('GP_DEV', (g === null || g === void 0 ? void 0 : g.deviation) || 0);
+            write('GP_SCALE', (g === null || g === void 0 ? void 0 : g.scale) || 0);
+            lastUpdate = now;
+            hadPath = !!g;
+            routed = rnav;
+        }
+        function command(k, v) {
+            const key = epoch;
+            const fail = () => {
+                if (epoch === key && active())
+                    stop(3, false);
+            };
+            try {
+                Promise.resolve(send(k, v)).catch(fail);
+            }
+            catch (_) {
+                fail();
+            }
+        }
+        function stop(n, level) {
+            // Remove our last rate only while it is still ours. Never override a
+            // pilot disconnect, different setpoint, AP mode change or a native ILS.
+            const ours = level &&
+                rate !== null &&
+                ap('MASTER') &&
+                ap('VERTICAL HOLD') &&
+                !ap('ALTITUDE LOCK') &&
+                !yes('SIM ON GROUND') &&
+                !ap('GLIDESLOPE ARM') &&
+                !ap('GLIDESLOPE ACTIVE') &&
+                !ap('APPROACH HOLD') &&
+                !ap('FLIGHT LEVEL CHANGE') &&
+                Math.abs(setpoint() - rate) <= 60;
+            ++epoch;
+            engaging = false;
+            rate = null;
+            alertUntil = sampleTime + 6000;
+            status(n);
+            if (ours) {
+                const id = epoch;
+                const failed = () => {
+                    if (epoch === id)
+                        status(3);
+                };
+                try {
+                    Promise.resolve(send('AP_VS_VAR_SET_ENGLISH', 0)).catch(failed);
+                }
+                catch (_) {
+                    failed();
+                }
+            }
+        }
+        function reset() {
+            if (active())
+                stop(3, true);
+            else
+                status(0);
+            path = null;
+            seen = press();
+            publish(null, false, -Infinity);
+        }
+        function update(x) {
+            var _a, _b;
+            const { plan: p, index: i, now } = x;
+            sampleTime = now;
+            const app = (_b = (_a = x.airport) === null || _a === void 0 ? void 0 : _a.approaches) === null || _b === void 0 ? void 0 : _b[p.procedureDetails.approachIndex];
+            const rnav = (app === null || app === void 0 ? void 0 : app.approachType) === 10;
+            const g = (path = finalPath(s, x, app));
+            if (!!g !== hadPath ||
+                routed !== rnav ||
+                now < lastUpdate ||
+                (g && now - lastUpdate >= 100) ||
+                press() !== seen)
+                publish(g, rnav, now);
+            const token = press();
+            const locked = ap('MASTER') &&
+                ap('NAV1 LOCK') &&
+                yes('GPS DRIVES NAV1') &&
+                !yes('SIM ON GROUND') &&
+                !ap('HEADING LOCK') &&
+                !ap('APPROACH HOLD') &&
+                !ap('GLIDESLOPE ARM') &&
+                !ap('GLIDESLOPE ACTIVE') &&
+                !ap('FLIGHT LEVEL CHANGE');
+            const selection = read('AUTOPILOT ALTITUDE LOCK VAR', 'feet');
+            if (!active() && state === 3 && now > alertUntil)
+                status(0);
+            if (state === 4 && (!rnav || x.serial !== serial || x.agl > 1300))
+                status(0);
+            if (token !== seen) {
+                seen = token;
+                const age = read('E:SIMULATION TIME', 'seconds') - read('L:RR17_GP_TIME', 'number');
+                if (!(age >= -0.1 && age < 1.5))
+                    return;
+                if (active()) {
+                    stop(0, true);
+                    return;
+                }
+                if (!g ||
+                    !locked ||
+                    x.changing ||
+                    !Number.isFinite(selection) ||
+                    x.agl <= 1000 ||
+                    x.gs < 60 ||
+                    x.gs > 300 ||
+                    (g.final && g.deviation < -100)) {
+                    stop(3, false);
+                    return;
+                }
+                ++epoch;
+                serial = x.serial;
+                selected = selection;
+                status(1);
+            }
+            if (!active())
+                return;
+            if (!locked ||
+                x.changing ||
+                x.serial !== serial ||
+                !Number.isFinite(selection) ||
+                Math.abs(selected - selection) > 1 ||
+                !g ||
+                x.gs < 60 ||
+                x.gs > 300) {
+                stop(3, true);
+                return;
+            }
+            if (x.agl <= 1000) {
+                stop(4, true);
+                return;
+            }
+            if (!engaging && state === 1) {
+                if (!g.final)
+                    return;
+                if (g.deviation < -100 || g.meters < 0.5 * 1852) {
+                    stop(3, false);
+                    return;
+                }
+                // Capture from below, in the guarded +45/-15 ft capture band.
+                if (!g.aligned || g.deviation > 45 || g.deviation < -15)
+                    return;
+                if (!ap('VERTICAL HOLD') && !ap('ALTITUDE LOCK'))
+                    return;
+                vertical.stop(0, true);
+                engaging = true;
+                requestedAt = now;
+                if (!ap('VERTICAL HOLD')) {
+                    command('AP_PANEL_VS_ON', 1);
+                    return;
+                }
+            }
+            if (!g.aligned || Math.abs(g.deviation) > 200) {
+                stop(3, true);
+                return;
+            }
+            if (!ap('VERTICAL HOLD')) {
+                if (state === 2 || now - requestedAt > 2200)
+                    stop(3, false);
+                return;
+            }
+            const feedback = setpoint();
+            if (rate === null && !Number.isFinite(feedback)) {
+                stop(3, false);
+                return;
+            }
+            if (rate !== null && (!Number.isFinite(feedback) || Math.abs(feedback - rate) > 60)) {
+                if (now - lastSent > 900)
+                    stop(3, false);
+                return;
+            }
+            if (engaging && rate !== null && now - lastSent >= 200) {
+                engaging = false;
+                status(2);
+            }
+            // Native MSFS VS is the servo. Follow the published slope plus a bounded
+            // correction for actual displacement. No scripted pilot inputs or teleport.
+            const desired = Math.round(Math.max(-1800, Math.min(-100, g.vs + Math.max(-400, Math.min(400, 4 * g.deviation)))) / 100) * 100;
+            if (rate === null || (now - lastSent >= 800 && rate !== desired)) {
+                rate = desired;
+                lastSent = now;
+                command('AP_VS_VAR_SET_ENGLISH', desired);
+            }
+        }
+        status(0);
+        write('GP_RNAV', 0);
+        write('GP_VALID', 0);
+        return {
+            update,
+            reset,
+            active,
+            runwayTracked: () => !!path && path.final && path.aligned,
+            fafTarget: (leg) => (path && path.faf === leg ? Math.floor(path.crossing) : null),
+            tracking: () => state === 2 || engaging,
+            state: () => state,
+        };
+    }
+
+    // MSFS AUTO VS. remainingNM is only the active leg's remaining track distance.
+    // Work backwards from the selected exact constraint to reject unreachable paths,
+    // then aim for it without leaving any intervening altitude window.
+    function arrivalRate(p, start, finish, remainingNM, altitudeFeet, speedKnots, targetFeet, sdk) {
+        var _a;
+        if (!p ||
+            !Number.isInteger(start) ||
+            !Number.isInteger(finish) ||
+            start < 0 ||
+            finish < start ||
+            finish >= p.length ||
+            ![remainingNM, altitudeFeet, speedKnots, targetFeet].every(Number.isFinite) ||
+            remainingNM < 0 ||
+            speedKnots <= 0)
+            return NaN;
+        const v = sdk.AltitudeRestrictionType;
+        const windows = [];
+        let nm = remainingNM;
+        for (let j = start; j <= finish; j++) {
+            const a = p.getLeg(j);
+            if (!a)
+                return NaN;
+            if (j > start) {
+                const meters = (_a = a.calculated) === null || _a === void 0 ? void 0 : _a.distanceWithTransitions;
+                if (!Number.isFinite(meters) || meters < 0)
+                    return NaN;
+                nm += meters / 1852;
+            }
+            const z = a.verticalData;
+            if (j < finish && (!z || z.altDesc === v.Unused))
+                continue;
+            if (!z || !Number.isFinite(z.altitude1))
+                return NaN;
+            const ft = Math.round(z.altitude1 / 0.3048);
+            if (j === finish && (z.altDesc !== v.At || ft !== targetFeet))
+                return NaN;
+            let low = ft, high = ft;
+            if (z.altDesc === v.AtOrAbove)
+                high = Infinity;
+            else if (z.altDesc === v.AtOrBelow)
+                low = -Infinity;
+            else if (z.altDesc === v.Between) {
+                if (!Number.isFinite(z.altitude2))
+                    return NaN;
+                const other = Math.round(z.altitude2 / 0.3048);
+                low = Math.min(ft, other);
+                high = Math.max(ft, other);
+            }
+            else if (z.altDesc !== v.At)
+                return NaN;
+            windows.push({ minutes: (nm * 60) / speedKnots, low, high });
+        }
+        const end = windows[windows.length - 1];
+        if (!end || !Number.isFinite(end.minutes) || end.minutes <= 0)
+            return NaN;
+        // Match the existing controller's direction and 3000 fpm ceiling.
+        const minRate = targetFeet < altitudeFeet ? -3000 : 0, maxRate = targetFeet > altitudeFeet ? 3000 : 0;
+        for (let j = windows.length - 2; j >= 0; j--) {
+            const curr = windows[j], next = windows[j + 1], dt = next.minutes - curr.minutes;
+            curr.low = Math.max(curr.low, next.low - maxRate * dt);
+            curr.high = Math.min(curr.high, next.high - minRate * dt);
+            if (curr.low > curr.high + 1e-6)
+                return NaN;
+        }
+        let low = minRate, high = maxRate, desired = (targetFeet - altitudeFeet) / end.minutes;
+        for (let j = 0; j < windows.length; j++) {
+            const w = windows[j];
+            if (!w.minutes) {
+                if (altitudeFeet < w.low || altitudeFeet > w.high)
+                    return NaN;
+                continue;
+            }
+            const floor = (w.low - altitudeFeet) / w.minutes, ceiling = (w.high - altitudeFeet) / w.minutes;
+            if (floor > high + 1e-6 || ceiling < low - 1e-6) {
+                // A change of rate at an earlier fix is required. The backward pass
+                // ensures an allowed continuation from that fix.
+                if (j === 0)
+                    return NaN;
+                desired = floor > high ? high : low;
+                break;
+            }
+            if (j < windows.length - 1) {
+                low = Math.max(low, floor);
+                high = Math.min(high, ceiling);
+            }
+        }
+        const aim = Math.max(low, Math.min(high, desired));
+        // Do not let AUTO VS rounding push a crossing outside the feasible range.
+        const rounded = Math.sign(aim) * 100 * Math.round(Math.abs(aim) / 100);
+        if (rounded < low && Math.ceil(low / 100) * 100 <= high)
+            return Math.ceil(low / 100) * 100;
+        if (rounded > high && Math.floor(high / 100) * 100 >= low)
+            return Math.floor(high / 100) * 100;
+        return Math.max(low, Math.min(high, Math.round(aim))) || 0;
+    }
+
     function approachDescent(x) {
         if (!x.ap || !x.nav)
             return { status: 'PILOT', rate: 0 };
@@ -963,7 +1391,7 @@
                 return;
             if (!runway && z.altDesc === v.AtOrAbove)
                 target += 120;
-            return { target, runway, leg: j, extra };
+            return { target, runway, leg: j, extra, buffered: !runway && z.altDesc === v.AtOrAbove };
         }
     }
 
@@ -978,9 +1406,39 @@
             reason = n;
             write('VSTATE', n);
         }
-        function stop(n) {
+        // Removing the coupling alone leaves MSFS flying the last VS setpoint.
+        // Drop only a rate that still belongs to us. GP and ALT capture take over
+        // directly, so a zero-rate command must not race those transfers.
+        function stop(n, transfer = false) {
+            const previous = armed;
             armed = null;
             status(n || 0);
+            if (transfer ||
+                !previous ||
+                previous.rate === null ||
+                previous.rate === 0 ||
+                !ap('MASTER') ||
+                yes('SIM ON GROUND') ||
+                !ap('VERTICAL HOLD') ||
+                ap('ALTITUDE LOCK') ||
+                ap('APPROACH HOLD') ||
+                ap('GLIDESLOPE ARM') ||
+                ap('GLIDESLOPE ACTIVE') ||
+                ap('FLIGHT LEVEL CHANGE'))
+                return;
+            const feedback = setpoint();
+            if (!Number.isFinite(feedback) || Math.abs(feedback - previous.rate) > 60)
+                return;
+            const failed = () => {
+                if (!armed && reason === n)
+                    status(5);
+            };
+            try {
+                Promise.resolve(send('AP_VS_VAR_SET_ENGLISH', 0)).catch(failed);
+            }
+            catch (_) {
+                failed();
+            }
         }
         function descent(x) {
             return approachDescent({
@@ -1102,8 +1560,6 @@
                 if (!cue || cue.status !== 'TRACK') {
                     if (cue && cue.status === 'PILOT')
                         return stop(4);
-                    if (!ap('ALTITUDE LOCK'))
-                        command('AP_VS_VAR_SET_ENGLISH', 0);
                     return stop(cue && cue.status === 'HANDOFF' ? 7 : 8);
                 }
                 if (a.rate === null || (t - a.sent >= 1000 && cue.rate !== a.rate)) {
@@ -1132,7 +1588,7 @@
             if (remaining <= 35) {
                 capture = t;
                 command('AP_ALT_HOLD_ON', 1);
-                stop(6);
+                stop(6, true);
                 return;
             }
             if (x.dist <= 0.2 || Math.abs(x.vs) > 3300 || Math.sign(x.vs) !== a.direction)
@@ -1164,8 +1620,9 @@
         for (const k of ['dtk', 'xtk', 'is_tracking', 'is_suspended', 'leg_distance_remaining', 'course_to_steer'])
             subs.push(sub.on('lnav_' + k).handle((v) => (d[k] = v)));
         const ln = new s.LNavComputer(0, bus, planner, undefined, {});
-        let gps = null, owns = false, lock = false, last = 0, wp = '', revision = -1;
+        let gps = null, owns = false, lock = false, last = 0, wp = '', revision = -1, lastTracked = -Infinity;
         const vertical = d6Vertical(read, write, (k, v) => SimVar.SetSimVarValue('K:' + k, 'number', v));
+        const gp = createGlidepath(s, read, write, pub, (k, v) => SimVar.SetSimVarValue('K:' + k, 'number', v), vertical);
         write('VSTATE', 0);
         write('GUIDE', 0);
         const active = () => planner.getFlightPlan(0);
@@ -1176,6 +1633,7 @@
         clearRequest();
         write('LNAV', 0);
         function release() {
+            gp.reset();
             vertical.stop(0);
             if (owns)
                 SimVar.SetSimVarValue('GPS OVERRIDDEN', 'Bool', false);
@@ -1183,6 +1641,7 @@
             write('GUIDE', 0);
         }
         function step(now) {
+            var _a;
             if (!h.published || !h.alive)
                 return;
             if (noticeUntil && now >= noticeUntil) {
@@ -1207,6 +1666,24 @@
             const good = !!(d.is_tracking &&
                 c &&
                 [d.dtk, d.xtk, d.leg_distance_remaining, c.endLat, c.endLon].every(Number.isFinite));
+            // The SDK advances activeLateralLeg before publishing the new leg's
+            // distance. Never pair the new runway with the last yards to the FAF.
+            // Keep the last coherent outputs only for a short recalculation.
+            if (!ln.isAwaitingCalculate && good)
+                lastTracked = now;
+            if (ln.isAwaitingCalculate &&
+                good &&
+                now >= lastTracked &&
+                now - lastTracked <= 500 &&
+                !h.editingPlan &&
+                !h.loading &&
+                !repo.planInMod.get() &&
+                (!gp.active() ||
+                    (read('AUTOPILOT MASTER', 'Bool') &&
+                        read('AUTOPILOT NAV1 LOCK', 'Bool') &&
+                        read('GPS DRIVES NAV1', 'Bool') &&
+                        read('RADIO HEIGHT', 'feet') > 1000)))
+                return;
             const dis = good ? Math.max(0, d.leg_distance_remaining) : 0;
             let total = dis, target = 0, leg = -1, vs = 0, dist = 0, spd = 0;
             for (let j = i; good && j < p.length; j++) {
@@ -1228,7 +1705,7 @@
                     target = Math.round(z.altitude1 / 0.3048);
                     dist = total;
                     if (total > 0.2 && gs > 30)
-                        vs = Math.round(((target - alt) * gs) / total / 60);
+                        vs = arrivalRate(p, i, j, dis, alt, gs, target, s);
                 }
             }
             const path = good && rnavConstraint(p, i, h.airports, s);
@@ -1261,6 +1738,36 @@
             }
             if (owns && !good && !ln.isAwaitingCalculate)
                 release();
+            const agl = read('RADIO HEIGHT', 'feet');
+            const sample = {
+                plan: p,
+                index: i,
+                airport: h.airports[1],
+                serial: h.lastSerial,
+                lat,
+                lon,
+                alt,
+                agl,
+                gs,
+                track: motion.track,
+                remaining: dis,
+                xtk: d.xtk,
+                good: good && !ln.isAwaitingCalculate,
+                suspended: !!d.is_suspended,
+                owns,
+                now,
+                changing: !!(h.editingPlan || h.loading || repo.planInMod.get()),
+            };
+            gp.update(sample);
+            if (path && path.buffered && gp.active() && !gp.tracking() && vertical.active()) {
+                // Remove the advisory +120 ft buffer at the FAF during an armed
+                // intercept, while respecting its published minimum altitude.
+                const intercept = gp.fafTarget(leg);
+                if (intercept !== null && intercept <= target && intercept >= target - 120) {
+                    target = intercept;
+                    vs = dist > 0.2 ? Math.round(((target - alt) * gs) / dist / 60) : 0;
+                }
+            }
             vertical.tick({
                 now,
                 serial: h.lastSerial,
@@ -1273,7 +1780,7 @@
                 owns,
                 good,
                 suspended: d.is_suspended,
-                path: path ? { runway: !!path.runway, xtk: d.xtk, agl: read('RADIO HEIGHT', 'feet') } : undefined,
+                path: path ? { runway: !!path.runway, xtk: d.xtk, agl } : undefined,
             });
             if (now - last >= 250 || now < last) {
                 last = now;
@@ -1290,9 +1797,14 @@
                     LEG: i + 1,
                     TRACK: +good,
                     SUSP: +!!d.is_suspended,
+                    // The SDK suspends on entry to the last leg, even miles before the runway.
+                    RW_TRACK: +(!!d.is_suspended &&
+                        i === p.length - 1 &&
+                        gp.runwayTracked() &&
+                        ((_a = l.leg.fixIcaoStruct) === null || _a === void 0 ? void 0 : _a.type) === 'R'),
                     GUIDE: +owns,
                     ALT: target,
-                    VS: vs,
+                    VS: Number.isFinite(vs) ? vs : 0,
                     DIST: dist,
                     SPD: spd,
                     XTK: good ? d.xtk : 0,
@@ -1320,10 +1832,14 @@
         async function action(op, index, arg) {
             const p = active(), a = h.airports[0], b = h.airports[1], mod = repo.planInMod.get();
             if (op === 13) {
+                if (gp.active())
+                    gp.reset();
                 vertical.stop(0);
                 return;
             }
             if (op === 12) {
+                if (gp.tracking())
+                    throw Error('GP ACTIVE');
                 if (mod)
                     throw Error('CHECK MOD');
                 vertical.arm(Date.now());
@@ -1436,7 +1952,7 @@
                 return;
             }
             if (op === 4 || op === 5) {
-                if (op === 4 && vertical.active())
+                if (op === 4 && (vertical.active() || gp.active()))
                     throw Error('CANCEL VNAV');
                 if (!mod || !h.pending)
                     throw Error('NO MOD');
@@ -1634,6 +2150,7 @@
         }
         h.d6 = {
             vertical,
+            gp,
             step,
             poll,
             action,

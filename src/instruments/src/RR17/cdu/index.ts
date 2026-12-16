@@ -2,7 +2,7 @@ import { rr17Include } from '../shared/LoadScript';
 import { decodeEvent } from './Keys';
 import { createIO, timeout } from './IO';
 import { navService } from './Navigation';
-import { readFms } from './FlightPlan';
+import { progressRows, readFms } from './FlightPlan';
 import { drawPanel } from './Panel';
 import { rrRouteTools } from '../shared/SimBrief';
 export function registerCdu(head: 1 | 2 | 3 | 4, tag: 'LWR_P' | 'LWR_CP' | 'UPR_P' | 'UPR_CP') {
@@ -289,6 +289,7 @@ export function registerCdu(head: 1 | 2 | 3 | 4, tag: 'LWR_P' | 'LWR_CP' | 'UPR_
     shared: ReturnType<typeof readFms>;
     draftPicker: any;
     d6hold: boolean;
+    pickDirect = false;
     rrSelect: boolean;
     rrInsert: boolean;
     gpsLoad: boolean;
@@ -517,6 +518,7 @@ export function registerCdu(head: 1 | 2 | 3 | 4, tag: 'LWR_P' | 'LWR_CP' | 'UPR_
     goto(p) {
       this.skeReturn = undefined;
       this.d6hold = false;
+      this.pickDirect = false;
       this.rrSelect = false;
       this.rrInsert = false;
       this.gpsLoad = false;
@@ -919,10 +921,27 @@ export function registerCdu(head: 1 | 2 | 3 | 4, tag: 'LWR_P' | 'LWR_CP' | 'UPR_
           return this.paint();
         }
         if (p === 'VNAV' && this.shared && ['L5', 'R5'].includes(k)) return this.d6(k === 'L5' ? 12 : 13);
+        if (p === 'ALEGS' && this.shared && !this.shared.mod && !this.d6hold && k === 'R6') {
+          if (x) {
+            const matches: number[] = [];
+            this.shared.legs.forEach((l, i) => { if (l[0] === x && x !== 'DISCONT') matches.push(i); });
+            if (!matches.length) return this.fail('NOT IN ACT PLAN');
+            if (matches.length === 1) return this.d6(1, matches[0], '');
+            this.pageNo = Math.floor(matches[0] / 5);
+            this.scratch = '';
+            this.pickDirect = true;
+            this.msg = 'SELECT DUPLICATE';
+          } else {
+            this.pickDirect = !this.pickDirect;
+            if (this.pickDirect) this.msg = 'LEFT KEY OR IDENT';
+          }
+          return this.paint();
+        }
         if (p === 'ALEGS' && this.shared && row <= 5) {
           const idx = this.pageNo * 5 + row - 1;
           if (!this.shared.legs[idx]) return this.fail('SELECT FIX');
           if (this.shared.mod) return this.fail('EXEC OR CANCEL');
+          if (this.pickDirect && n === 2) return this.fail('USE LEFT KEY');
           if (n === 2) return this.d6(3, idx, x);
           if (this.d6hold) return this.d6(2, idx, x);
           if (x && x !== 'DCT') return this.fail('USE DCT OR HOLD');
@@ -1539,12 +1558,6 @@ export function registerCdu(head: 1 | 2 | 3 | 4, tag: 'LWR_P' | 'LWR_CP' | 'UPR_
       const next = trim(r('GPS WP NEXT ID', 'string')),
         mfd = side + 1;
       const flight = io.yes('GPS IS ACTIVE FLIGHT PLAN') && next;
-      const fmsLeg =
-        this.shared &&
-        !this.shared.mod &&
-        r('L:RR17_D1_5_TRACK', 'number') === 1 &&
-        r('L:RR17_D1_5_SUSP', 'number') === 0 &&
-        this.shared.legs[r('L:RR17_D1_5_LEG', 'number') - 1];
       const rr = (k) => flag('L:RR17_' + seat + '_' + k);
       const end = ['', 'INDEX>'];
       let title = '',
@@ -1611,7 +1624,7 @@ export function registerCdu(head: 1 | 2 | 3 | 4, tag: 'LWR_P' | 'LWR_CP' | 'UPR_
             ['<INDEX', 'FOLLOW>'],
           ];
         } else {
-          title = f.mod ? 'MOD LEGS EXEC' : this.d6hold ? 'HOLD 090R' : 'ACT LEGS';
+          title = f.mod ? 'MOD LEGS EXEC' : this.d6hold ? 'HOLD 090R' : this.pickDirect ? 'DIRECT TO' : 'ACT LEGS';
           for (let i = 0; i < 5; i++) {
             const j = o * 5 + i,
               l = f.legs[j];
@@ -1623,14 +1636,14 @@ export function registerCdu(head: 1 | 2 | 3 | 4, tag: 'LWR_P' | 'LWR_CP' | 'UPR_
               l[0] === 'DISCONT'
                 ? ['DISCONTINUITY']
                 : [
-                    l[0],
+                    this.pickDirect && !f.mod ? '<' + l[0] : l[0],
                     l[2] || l[3] ? (l[3] || '---') + '/' + (l[2] || '----') : l[1],
                     (!f.mod && r('L:RR17_D1_5_LEG', 'number') === j + 1 ? 'ACT ' : '') + String(j + 1),
                     l[0] === f.exit ? 'SID EXIT' : l[0] === f.entry ? 'STAR ENTRY' : '',
                   ]
             );
           }
-          rows.push(['<FLT PLN', f.mod ? 'CANCEL>' : 'INDEX>']);
+          rows.push(['<FLT PLN', f.mod ? 'CANCEL>' : this.d6hold ? 'INDEX>' : this.pickDirect ? 'BACK>' : 'DIRECT TO>']);
         }
       } else if (p === 'FIXLIST') {
         const q = this.pick;
@@ -2053,17 +2066,9 @@ export function registerCdu(head: 1 | 2 | 3 | 4, tag: 'LWR_P' | 'LWR_CP' | 'UPR_
         ]);
       } else if (p === 'PROG') {
         title = 'PROGRESS';
+        const progress = progressRows(r, this.shared);
         rows = [
-          [
-            fmsLeg ? fmsLeg[0] : flight || '-----',
-            fmsLeg
-              ? number('L:RR17_D1_5_NEXTDIST', 'number', 1) + ' NM'
-              : flight
-                ? number('GPS WP DISTANCE', 'nautical miles', 1) + ' NM'
-                : '---',
-            fmsLeg ? 'FMS NEXT' : 'NEXT',
-            'DISTANCE',
-          ],
+          progress.next,
           [
             number('GROUND VELOCITY', 'knots'),
             number('GPS GROUND MAGNETIC TRACK', 'degrees'),
@@ -2077,7 +2082,7 @@ export function registerCdu(head: 1 | 2 | 3 | 4, tag: 'LWR_P' | 'LWR_CP' | 'UPR_
             'VS FPM',
           ],
           [number('FUEL TOTAL QUANTITY WEIGHT', 'pounds'), '', 'FUEL LB'],
-          [],
+          progress.detail,
           end,
         ];
       } else if (p === 'POS') {

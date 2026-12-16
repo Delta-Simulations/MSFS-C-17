@@ -2,7 +2,9 @@ import { rrBus } from '../shared/SimulatorBus';
 import { installLegacyFacilities } from '../shared/LegacyFacilities';
 import type { Coordinates, DisplayRoute, SimRead, Side } from '../shared/Types';
 import { rrNavDisplay, rrNext } from '../shared/NavDisplay';
+import { rrCenterData } from './CenterData';
 import { rrProject } from './Projection';
+import { rrClearPrediction, rrPredictionPath, rrPredictMotion } from './Predictor';
 import { rr17Include } from '../shared/LoadScript';
 function rrMod(read: SimRead, route: DisplayRoute) {
   const v = (k) => read('L:RR17_D1_5_MOD' + k, 'number'),
@@ -95,21 +97,24 @@ export function rrNav(
     mag = '#ff51fa',
     warn = '#ffd654';
   const R = Math.PI / 180,
-    map = mode === 2;
+    centered = mode === 11,
+    map = mode === 2 || centered;
   const hdg = read('PLANE HEADING DEGREES MAGNETIC', 'degrees'),
     trueH = read('PLANE HEADING DEGREES TRUE', 'degrees');
-  const gs = read('GPS GROUND SPEED', 'knots'),
-    track = read('GPS GROUND MAGNETIC TRACK', 'degrees');
   const pos = { lat: read('PLANE LATITUDE', 'degrees'), lon: read('PLANE LONGITUDE', 'degrees') };
+  const owner = g.canvas && typeof g.canvas === 'object' ? g.canvas.parentNode || g.canvas : g;
+  if (!map || !Number.isFinite(hdg)) rrClearPrediction(owner);
+  const motion = map && Number.isFinite(hdg) ? rrPredictMotion(owner, read, pos, trueH, Date.now()) : null;
+  const gs = map ? (motion?.gs ?? NaN) : read('GPS GROUND SPEED', 'knots'),
+    track = map ? (motion ? hdg + motion.track - trueH : NaN) : read('GPS GROUND MAGNETIC TRACK', 'degrees');
   const flag = (k) => read('L:RR17_' + side + '_' + k, 'Bool') === 1,
     range = [5, 10, 20, 40, 80, 160, 320][read('L:RR17_' + side + '_RANGE', 'enum')] || 20;
   const diff = (x) => ((x + 540) % 360) - 180,
-    fmt = (v) =>
-      Number.isFinite(v) ? ('00' + (Math.round((v + 360) % 360) % 360 || 360)).slice(-3) : '---';
+    fmt = (v) => (Number.isFinite(v) ? ('00' + (Math.round((v + 360) % 360) % 360 || 360)).slice(-3) : '---');
   const x = 400,
-    y = map ? 565 : 369,
-    r = map ? 476 : 235,
-    span = map ? 45 : 180;
+    y = centered ? 380 : map ? 565 : 369,
+    r = centered ? 292 : map ? 476 : 235,
+    span = centered ? 180 : map ? 45 : 180;
   function tx(s, a, b, c, size, align?) {
     g.fillStyle = c || white;
     g.font = 'bold ' + (size || 25) + 'px Consolas, monospace';
@@ -187,7 +192,14 @@ export function rrNav(
     g.lineCap = 'round';
     g.textBaseline = 'middle';
     g.setLineDash([]);
-    function label(s: string, a: number, b: number, color: string, size: number, align: CanvasTextAlign = 'center') {
+    function label(
+      s: string,
+      a: number,
+      b: number,
+      color: string,
+      size: number,
+      align: CanvasTextAlign = 'center'
+    ) {
       g.font = 'bold ' + size + 'px Consolas, "Lucida Console", monospace';
       g.textAlign = align;
       g.strokeStyle = ink;
@@ -310,7 +322,28 @@ export function rrNav(
     : gps
       ? read('GPS IS ACTIVE WAY POINT', 'Bool') === 1
       : read('NAV HAS NAV:' + rx, 'Bool') === 1;
-  if (map) {
+  if (centered) {
+    rrCenterData(g, read, route, fmsNext, gs, range, flag('FPL'));
+    if (near?.status) tx(near.status, 774, 75, warn, 19, 'right');
+    if (flag('DCLT')) tx('DCLT', 774, 48, cyan, 20, 'right');
+    g.save();
+    for (let j = 1; j <= 5; j++) {
+      const radius = (r * j) / 5;
+      g.setLineDash(j === 5 ? [] : [5, 5]);
+      arc(x, y, radius, '#021008', j === 5 ? 6 : 4);
+      arc(x, y, radius, j === 5 ? green : '#48c764', j === 5 ? 3 : 2);
+      if (j !== 5) {
+        const a = x - radius * 0.68,
+          b = y - radius * 0.733;
+        const label = String((range * j) / 5);
+        const w = label.length * 13 + 7;
+        g.fillStyle = '#010308';
+        g.fillRect(a - w / 2, b - 10, w, 20);
+        tx(label, a, b, green, 19);
+      }
+    }
+    g.restore();
+  } else if (map) {
     tx('RNG ' + range, 48, 43, white, 25, 'left');
     if (flag('FPL')) tx('FPL', 48, 77, mag, 23, 'left');
     if (near && near.status) tx(near.status, 750, 76, warn, 19, 'right');
@@ -338,9 +371,17 @@ export function rrNav(
     tx('HDG', 400, 340, warn, 40);
     return;
   }
-  box(fmt(hdg), 400, 40, 98);
-  tx('M', 468, 42, white, 22);
-  line(white, 3, [400, 62, 400, y - r + 13]);
+  if (centered) {
+    g.lineWidth = 2.5;
+    g.strokeStyle = white;
+    g.strokeRect(359, 39, 82, 36);
+    tx(fmt(hdg), 400, 58, white, 30);
+    line(white, 3, [400, 75, 400, y - r]);
+  } else {
+    box(fmt(hdg), 400, 40, 98);
+    tx('M', 468, 42, white, 22);
+    line(white, 3, [400, 62, 400, y - r + 13]);
+  }
   if (source) {
     const dist = source.distance;
     box(dist !== null ? dist.toFixed(1) : '---', 111, 46, 133);
@@ -352,6 +393,17 @@ export function rrNav(
   for (let i = 0; i < 360; i += 5) {
     const a = diff(i - hdg);
     if (Math.abs(a) > span) continue;
+    if (centered) {
+      const sn = Math.sin(a * R),
+        cos = Math.cos(a * R),
+        d = r - (i % 10 ? 9 : 17);
+      line(green, 2.5, [x + sn * r, y - cos * r, x + sn * d, y - cos * d]);
+      if (i % 30 === 0) {
+        const lbl = i % 90 === 0 ? 'NESW'[i / 90] : String(i / 10);
+        tx(lbl, x + sn * (r - 33), y - cos * (r - 33), green, 24);
+      }
+      continue;
+    }
     rotate(a, () => {
       line(white, 2.7, [0, -r, 0, -r + (i % 10 ? 11 : 22)]);
       if (i % 30 === 0) tx(('0' + (i / 10 || 36)).slice(-2), 0, -r + 42, white, 26);
@@ -381,7 +433,6 @@ export function rrNav(
     );
   if (gs > 2 && Number.isFinite(track) && Math.abs(diff(track - hdg)) <= span)
     rotate(track - hdg, () => {
-      if (map) line('#238b4b', 2, [0, -16, 0, -r + 12]);
       line(green, 3, [-8, -r, 0, -r - 12, 8, -r, 0, -r + 12, -8, -r]);
     });
   if (map) {
@@ -401,7 +452,8 @@ export function rrNav(
     };
     g.save();
     g.beginPath();
-    g.rect(15, 90, 770, 541);
+    if (centered) g.arc(x, y, r - 2, 0, Math.PI * 2);
+    else g.rect(15, 90, 770, 541);
     g.clip();
     if (near && range <= 40 && flag('DATA') && !flag('DCLT')) {
       const names = new Set(),
@@ -429,6 +481,7 @@ export function rrNav(
         tx(edge.name, u, v, '#98bed2', 16);
       }
     }
+    const stationLabels: number[][] = [];
     if (near && !flag('DCLT'))
       for (const p of near) {
         if (
@@ -437,7 +490,12 @@ export function rrNav(
         )
           continue;
         const v = loc(p);
-        if (v[0] < 20 || v[0] > 780 || v[1] < 115 || v[1] > 605) continue;
+        if (
+          centered
+            ? Math.hypot(v[0] - x, v[1] - y) > r - 20
+            : v[0] < 20 || v[0] > 780 || v[1] < 115 || v[1] > 605
+        )
+          continue;
         const c = p.kind === 'Airport' ? cyan : p.kind === 'Intersection' ? '#bcc7d9' : green;
         if (p.kind === 'Intersection' || p.kind === 'Vor') {
           const n = p.kind === 'Vor' ? 6 : 3;
@@ -457,7 +515,23 @@ export function rrNav(
           arc(v[0], v[1], 7, c, 2);
           if (p.kind === 'Ndb') arc(v[0], v[1], 3, c, 1);
         }
-        tx(p.id, v[0] + 11, v[1], c, 18, 'left');
+        if (centered) {
+          if (p.kind === 'Airport') line(c, 2, [v[0] - 5, v[1] + 5, v[0] + 5, v[1] - 5]);
+          // Keep remote airport labels inside the compass and clear of the aircraft.
+          for (const dx of [38, -38]) {
+            const sx = v[0] + dx,
+              sy = v[1] - 11;
+            if (
+              Math.hypot(sx - x, sy - y) > r - 50 ||
+              Math.hypot(sx - x, sy - y) < 43 ||
+              stationLabels.some(([u, w]) => Math.abs(sx - u) < 65 && Math.abs(sy - w) < 18)
+            )
+              continue;
+            stationLabels.push([sx, sy]);
+            tx(p.id, sx, sy, c, 17);
+            break;
+          }
+        } else tx(p.id, v[0] + 11, v[1], c, 18, 'left');
       }
     const active = route.source === 5 && route.state === 2 ? 0 : rrActive(read, route),
       shown = flag('FPL');
@@ -487,7 +561,7 @@ export function rrNav(
         const v = loc(p),
           a = v[0],
           b = v[1];
-        if (a < 0 || a > 800 || b < 80 || b > 640) return;
+        if (centered ? Math.hypot(a - x, b - y) > r + 10 : a < 0 || a > 800 || b < 80 || b > 640) return;
         g.save();
         g.translate(a, b);
         g.fillStyle = '#000';
@@ -501,10 +575,11 @@ export function rrNav(
         if (route.source === 5) {
           for (const offset of [-14, 12, -40, 38, -66, 64]) {
             const yLabel = b + offset;
-            if (yLabel < 110 || yLabel > 610) continue;
+            if (!centered && (yLabel < 110 || yLabel > 610)) continue;
             for (const sign of [1, -1]) {
               const center = a + sign * 61;
               if (
+                (centered && Math.hypot(center - x, yLabel - y) > r - 44) ||
                 center < 50 ||
                 center > 750 ||
                 labels.some((l) => Math.abs(l[0] - center) < 98 && Math.abs(l[1] - yLabel) < 24)
@@ -520,13 +595,54 @@ export function rrNav(
         const bx = a > 660 ? a - 16 : a + 16;
         let by = b - 18;
         while (labels.some((l) => Math.abs(l[0] - bx) < 90 && Math.abs(l[1] - by) < 24)) by += 25;
-        if (by < 616) {
+        if (centered ? Math.hypot(bx - x, by - y) < r - 20 : by < 616) {
           tx(p.id, bx, by, mag, 24, a > 660 ? 'right' : 'left');
           labels.push([bx, by]);
         }
       });
     }
+    if (motion) {
+      const path = rrPredictionPath(motion, trueH, range, r, x, y);
+      const tip = path[path.length - 1];
+      // Never enlarge the prediction just to clear the ownship at wide ranges.
+      if (tip && Math.hypot(tip[0] - x, tip[1] - y) > (centered ? 20 : 30)) {
+        g.save();
+        g.beginPath();
+        g.moveTo(x, y);
+        g.arc(x, y, r, centered ? 0 : -Math.PI, centered ? 2 * Math.PI : 0);
+        g.clip();
+        g.setLineDash([]);
+        g.lineCap = 'round';
+        g.lineJoin = 'round';
+        g.beginPath();
+        g.moveTo(x, y);
+        for (let i = 1; i < path.length; i++) g.lineTo(path[i][0], path[i][1]);
+        g.strokeStyle = '#010308';
+        g.lineWidth = 5;
+        g.stroke();
+        g.strokeStyle = cyan;
+        g.lineWidth = 2.5;
+        g.stroke();
+        arc(tip[0], tip[1], 4, '#010308', 5);
+        arc(tip[0], tip[1], 4, white, 2);
+        g.restore();
+      }
+    }
     g.restore();
+    if (centered) {
+      // A small white aircraft keeps the track visible at tighter zooms.
+      const points = [
+        0, -16, 3, -13, 3, -5, 16, 1, 16, 4, 3, 2, 3, 10, 9, 13, 9, 15, 0, 13, -9, 15, -9, 13, -3, 10, -3, 2,
+        -16, 4, -16, 1, -3, -5, -3, -13, 0, -16,
+      ];
+      g.save();
+      g.translate(x, y);
+      line('#010308', 4, points);
+      g.fillStyle = white;
+      g.fill();
+      g.restore();
+      return;
+    }
     if (shown) {
       const note =
         route.status ||
@@ -655,12 +771,7 @@ export function rrNearby() {
           search: await loader.startNearestSearchSessionWithIcaoStructs(type),
         };
       const q = sessions[key],
-        change = await q.search.searchNearest(
-          lat,
-          lon,
-          rng * 1852 * 1.14,
-          key === 'Intersection' ? 24 : 10
-        );
+        change = await q.search.searchNearest(lat, lon, rng * 1852 * 1.14, key === 'Intersection' ? 24 : 10);
       for (const i of change.removed) q.set.delete(code(i));
       for (const i of change.added) q.set.set(code(i), i);
       await Promise.all(

@@ -43,6 +43,7 @@ async function test(){
  }
  if(!process.env.NORWY){route.departureRunway.number='09';route.destinationRunway.number='18'}
  }
+ if(process.env.RR17_GP_TEST==='1')return require('./gp-replay.cjs')({s,h,a,b,leg,facility,fix,sim,vars,values,route,sync});
  await (async()=>eval('(async()=>{'+read('cdu-test.js')+'})()'))();
  for(let i=0;i<180&&!answers.length;i++)await new Promise(ok=>setTimeout(ok,50));
  console.log([...h.fms.getPrimaryFlightPlan().legs()].map(l=>[l.name,s.LegType[l.leg.type],l.calculated&&l.calculated.flightPath.length].join(':')).join(' '));console.log(h.status,h.path&&h.path.map(x=>x.name),answers.length);

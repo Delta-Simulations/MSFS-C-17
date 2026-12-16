@@ -69,9 +69,9 @@
         return key.replace(/([a-z])([A-Z0-9])/g, '$1 $2').toUpperCase();
     }
     function drawTraffic(g, mode, read, side, frame) {
-        if (mode !== 2 && mode !== 8)
+        const centered = mode === 11, map = mode === 2 || centered;
+        if (!map && mode !== 8)
             return;
-        const map = mode === 2;
         g.save();
         g.setLineDash([]);
         g.textBaseline = 'middle';
@@ -80,8 +80,15 @@
         const pos = { lat: read('PLANE LATITUDE', 'degrees'), lon: read('PLANE LONGITUDE', 'degrees') };
         const heading = read('PLANE HEADING DEGREES TRUE', 'degrees');
         const ground = frame.status === 'GROUND' || !!read('SIM ON GROUND', 'Bool');
+        if (centered) {
+            g.fillStyle = ground || frame.status === 'LIVE' ? cyan : amber;
+            const available = frame.status === 'LIVE' && [pos.lat, pos.lon, heading].every(Number.isFinite);
+            g.textAlign = 'left';
+            g.fillText(ground ? 'TFC STBY' : available ? 'TCAS TA/RA' : frame.status === 'LIVE' ? 'TFC POS' : 'TFC WAIT', 25, 704);
+            g.textAlign = 'center';
+        }
         if (ground || frame.status !== 'LIVE' || ![pos.lat, pos.lon, heading].every(Number.isFinite)) {
-            if (!map || !ground) {
+            if (!centered && (!map || !ground)) {
                 g.fillStyle = ground ? cyan : amber;
                 g.fillText(ground ? 'TFC STBY' : frame.status === 'LIVE' ? 'TFC POS' : 'TFC WAIT', map ? 705 : 400, map ? 612 : 472);
             }
@@ -89,10 +96,10 @@
             return;
         }
         const range = [5, 10, 20, 40, 80, 160, 320][read('L:RR17_' + side + '_RANGE', 'enum')] || 20;
-        const radius = map ? 476 : 296, cy = map ? 565 : 375;
+        const radius = centered ? 292 : map ? 476 : 296, cy = centered ? 380 : map ? 565 : 375;
         g.save();
         g.beginPath();
-        if (map)
+        if (map && !centered)
             g.rect(15, 90, 770, 541);
         else
             g.arc(400, cy, radius + 2, 0, Math.PI * 2);
@@ -231,7 +238,7 @@
             return read(key + '_PPI_TERR', 'Bool') ? 'TERR' : 'WX';
         if (mode === 7)
             return 'TERR'; // The chart stays north-up.
-        if (mode !== 2)
+        if (mode !== 2 && mode !== 11)
             return 'OFF';
         switch (read(key + '_VIDEO', 'number')) {
             case 1:
@@ -356,7 +363,7 @@
             age < -5000 ||
             val('STATE') !== 2 ||
             val('TRACK') !== 1 ||
-            val('SUSP'))
+            (val('SUSP') && val('RW_TRACK') !== 1))
             return '';
         let code = val('NEXT'), name = '';
         if (!Number.isSafeInteger(code) || code <= 0 || code >= Math.pow(37, 7))
@@ -454,9 +461,9 @@
                 g.translate(0, -pit * ky);
                 g.save();
                 g.globalAlpha *= ok(bg) ? trim(bg, 0.1, 1) : 1;
-                g.fillStyle = '#0000f7';
+                g.fillStyle = '#2584ae';
                 g.fillRect(-250, -1500, 500, 1500);
-                g.fillStyle = '#9f2900';
+                g.fillStyle = '#9d612e';
                 g.fillRect(-250, 0, 500, 1500);
                 g.restore();
                 line(W, 3, [-244, 0, 244, 0]);
@@ -609,8 +616,19 @@
             }
             if (source.supported)
                 deviation(400, 575, false, source.cdi);
+            const gpState = get('L:RR17_D1_5_GP_STATE', 'number');
             if (source.loc)
                 deviation(617, cy, true, source.gsi);
+            else if (gps === 1 &&
+                source.gps &&
+                source.selected &&
+                (gpState === 0 || gpState === 1 || gpState === 2) &&
+                get('L:RR17_D1_5_GP_VALID', 'number') === 1) {
+                const dev = get('L:RR17_D1_5_GP_DEV', 'number'), scale = get('L:RR17_D1_5_GP_SCALE', 'number');
+                // GP is positive above the aircraft. The rotated display axis increases down.
+                if (ok(dev) && ok(scale) && scale > 0 && Math.abs(dev) <= scale)
+                    deviation(610, cy, true, -119 * (dev / scale));
+            }
             // Bottom magnetic heading strip, 5 degree ticks, shortest-turn parking.
             if (ok(hdg) && !on('PARTIAL PANEL HEADING')) {
                 for (let i = Math.ceil((hdg - 25) / 5) * 5; i <= hdg + 25; i += 5) {
@@ -706,6 +724,15 @@
                 t(notice, 98, 653, 20, request === 1 ? C : A);
             if (ils && !ap('TAKEOFF POWER ACTIVE'))
                 t(ap('GLIDESLOPE ACTIVE') ? 'G/S' : ap('GLIDESLOPE ARM') ? 'GS ARM' : 'APPR', 236, 28, 22, C);
+            // The shared mode indication remains independent of each seat's NAV selector.
+            if (gpState === 1 && gps === 1)
+                t('GP ARM', cx, 29, 24, C);
+            else if (gpState === 2 && gps === 1)
+                t('GP', cx, 29, 24, G);
+            else if (gpState === 3)
+                t('CHECK GP', cx, 29, 24, A);
+            else if (gpState === 4)
+                t('HANDOFF', cx, 29, 24, A);
             if (master)
                 t('AP', 513, 29, 24, G);
             if (fd)
@@ -1005,7 +1032,7 @@
                     return;
                 }
                 const range = [5, 10, 20, 40, 80, 160, 320][read('L:RR17_' + side + (mode === 10 ? '_RADAR_RANGE' : '_RANGE'), 'enum')] || 20;
-                const radar = video === 'WX', ppi = mode === 10, chart = mode === 7, scale = chart ? 360 : ppi ? (taws ? 515 : 590) : 476, half = chart ? 405 : ppi ? 590 : radar ? 476 : 630, y = chart ? 380 : ppi ? (taws ? 610 : 676) : 565;
+                const radar = video === 'WX', ppi = mode === 10, chart = mode === 7, centered = mode === 11, scale = centered ? 292 : chart ? 360 : ppi ? (taws ? 515 : 590) : 476, half = centered ? scale : chart ? 405 : ppi ? 590 : radar ? 476 : 630, y = centered || chart ? 380 : ppi ? (taws ? 610 : 676) : 565;
                 const selected = read('L:RR17_' + side + '_WX_GAIN', 'number') || 0;
                 if (radar && gain !== selected) {
                     const factor = [1, 0.55, 1.8][selected] || 1;
@@ -1046,7 +1073,7 @@
                 }
                 page = mode;
                 root.style.transform =
-                    !radar && (mode === 2 || ppi)
+                    !radar && (mode === 2 || centered || ppi)
                         ? 'scale(1.045,1.067) rotate(' + -h + 'deg) scale(' + 1 / 1.045 + ',' + 1 / 1.067 + ')'
                         : 'rotate(0deg)';
                 const img = root.querySelector('img');
@@ -1420,6 +1447,174 @@
         Loader.rr17Legacy = true;
     }
 
+    // Compact data outside the compass rose. Use only a matching distance, fix
+    // and cross track source. Time estimates are to the active waypoint, in UTC.
+    function rrCenterData(g, read, route, next, speed, range, show) {
+        const green = '#5af675', white = '#effaff', cyan = '#4ce4ed', amber = '#ffcc35';
+        const val = (k) => read('L:RR17_D1_5_' + k, 'number');
+        const fms = route.source === 5;
+        const gps = !fms && read('GPS IS ACTIVE FLIGHT PLAN', 'Bool') === 1 && read('GPS IS ACTIVE WAY POINT', 'Bool') === 1;
+        const id = fms
+            ? next
+            : gps
+                ? String(read('GPS WP NEXT ID', 'string') || '')
+                    .trim()
+                    .slice(0, 7)
+                : '';
+        const distance = fms ? val('NEXTDIST') : read('GPS WP DISTANCE', 'nautical miles');
+        const xtk = fms ? val('XTK') : read('GPS WP CROSS TRK', 'nautical miles');
+        const ok = !!id && distance >= 0 && Number.isFinite(distance);
+        const utc = read('E:ZULU TIME', 'seconds');
+        const pad = (v) => ('0' + Math.floor(v)).slice(-2);
+        const hms = (sec) => pad((sec / 3600) % 24) + ':' + pad((sec / 60) % 60) + ':' + pad(sec % 60);
+        const text = (s, x, y, c, align = 'left', size = 21) => {
+            g.fillStyle = c;
+            g.font = 'bold ' + size + 'px Consolas, monospace';
+            g.textAlign = align;
+            g.textBaseline = 'middle';
+            g.fillText(s, x, y);
+        };
+        g.save();
+        const info = (k, v, y) => {
+            text(k, 24, y, green);
+            text(v, 87, y, white);
+        };
+        if (ok) {
+            text(id, 24, 20, green);
+            text(distance.toFixed(1) + ' NM', 126, 20, white);
+            if (Number.isFinite(speed) && speed >= 15) {
+                const seconds = (distance * 3600) / speed;
+                if (Number.isFinite(utc))
+                    info('ETA', hms(utc + seconds) + 'Z', 45);
+                if (seconds < 86400)
+                    info('TTG', hms(seconds), 70);
+            }
+            if (Number.isFinite(xtk)) {
+                text('XTK', 298, 19, green);
+                text((xtk > 0 ? '+' : '') + xtk.toFixed(2) + ' NM', 353, 19, white);
+            }
+        }
+        else if (route.status || (fms && val('SUSP') === 1)) {
+            text(route.status || 'SUSP', 24, 20, amber);
+        }
+        else if (!route.points.length)
+            text('NO FPL', 24, 20, green);
+        if (Number.isFinite(speed))
+            info('GS', String(Math.round(speed)), 95);
+        if (Number.isFinite(utc))
+            text(hms(utc) + 'Z', 774, 20, white, 'right');
+        text('RNG', 25, 735, green);
+        text(range + ' NM', 88, 735, white);
+        const agl = read('RADIO HEIGHT', 'feet');
+        if (Number.isFinite(agl) && agl >= 0 && agl <= 99999) {
+            text('AGL', 773, 661, green, 'right');
+            text(String(Math.round(agl)), 773, 685, white, 'right');
+        }
+        for (const n of [1, 2]) {
+            const freq = read('NAV ACTIVE FREQUENCY:' + n, 'MHz');
+            if (!(freq >= 108 && freq < 118))
+                continue;
+            const x = 615 + (n - 1) * 112;
+            const has = read('NAV HAS NAV:' + n, 'Bool') === 1;
+            const ident = has
+                ? String(read('NAV IDENT:' + n, 'string') || '')
+                    .trim()
+                    .slice(0, 4)
+                : '';
+            text('V' + n + (ident ? ' ' + ident : ''), x, 711, green, 'center', 20);
+            text(freq.toFixed(2), x, 737, white, 'center', 20);
+        }
+        const status = !show ? 'FPL OFF' : route.status || (route.state === 3 ? 'PREVIEW' : '');
+        if (status)
+            text(status, 378, 725, amber, 'center', 20);
+        else if (route.points.length > 1)
+            text(route.points[0].id + ' / ' + route.points[route.points.length - 1].id, 378, 725, cyan, 'center', 20);
+        g.restore();
+    }
+
+    // D6. WTLine owns both the active and temporary plans. No automatic AP engagement.
+    // GPS override makes GPS GROUND SPEED and GPS GROUND TRUE TRACK outputs.
+    // Use the simulator's world velocity for the LNAV input, including in a crosswind.
+    function rrGroundMotion(east, north, heading) {
+        if (!Number.isFinite(east) || !Number.isFinite(north))
+            return null;
+        const gs = Math.hypot(east, north);
+        const track = gs < 0.5 ? heading : ((Math.atan2(east, north) * 180) / Math.PI + 360) % 360;
+        return Number.isFinite(track) ? { gs, track } : null;
+    }
+
+    // Both alternating canvases of one instrument have the same parent. Do not
+    // share a turn estimate between displays, even when both use the same seat.
+    const history = new WeakMap();
+    function rrClearPrediction(owner) {
+        history.delete(owner);
+    }
+    function rrPredictMotion(owner, read, pos, heading, wall) {
+        const motion = rrGroundMotion(read('VELOCITY WORLD X', 'knots'), read('VELOCITY WORLD Z', 'knots'), heading);
+        const time = read('E:SIMULATION TIME', 'seconds');
+        if (!motion ||
+            !Number.isFinite(motion.gs) ||
+            motion.gs > 1000 ||
+            ![pos.lat, pos.lon, heading].every(Number.isFinite) ||
+            Math.abs(pos.lat) > 90 ||
+            Math.abs(pos.lon) > 180 ||
+            read('IS SLEW ACTIVE', 'Bool') === 1) {
+            history.delete(owner);
+            return null;
+        }
+        const current = Object.assign(Object.assign(Object.assign({}, pos), motion), { time, wall, turn: 0, filtered: false });
+        if (motion.gs < 15 || !Number.isFinite(time)) {
+            history.delete(owner);
+            return current;
+        }
+        const old = history.get(owner);
+        if (old) {
+            const dt = time - old.time;
+            const delta = ((current.track - old.track + 540) % 360) - 180;
+            const jump = Math.hypot(...rrProject(old, pos, 0));
+            if (dt >= 0 &&
+                dt <= 2 &&
+                wall >= old.wall &&
+                wall - old.wall <= 2000 &&
+                jump <= 0.15 + (Math.max(old.gs, current.gs) * dt) / 1800 &&
+                Math.abs(current.gs - old.gs) <= 30 &&
+                Math.abs(delta) <= Math.max(1, 10 * dt)) {
+                // A forced repaint may have the same simulator timestamp. Never divide
+                // by a tiny interval or assimilate that sample again.
+                if (dt < 0.05)
+                    return Object.assign(Object.assign({}, current), { turn: old.turn, filtered: old.filtered });
+                const rate = delta / dt;
+                if (Math.abs(rate) <= 10) {
+                    const alpha = 1 - Math.exp(-dt / 1.2);
+                    current.turn = old.filtered ? old.turn + alpha * (rate - old.turn) : rate;
+                    current.filtered = true;
+                }
+            }
+        }
+        history.set(owner, current);
+        return current;
+    }
+    // Integral of constant-speed motion at a signed track rate. rrProject uses
+    // the same local east/north distance in NM, rotated by true heading. The
+    // midpoint chord avoids subtracting nearly equal cosines on shallow turns.
+    function rrPredictionPath(motion, heading, range, radius, x, y) {
+        const path = [];
+        if (motion.gs < 15 || !Number.isFinite(motion.time) || !(range > 0))
+            return path;
+        const speed = motion.gs / 3600;
+        const horizon = Math.min(45, 90 / Math.max(Math.abs(motion.turn), 0.01), (range * 0.94) / speed);
+        const steps = Math.ceil(horizon);
+        const rad = Math.PI / 180;
+        for (let i = 0; i <= steps; i++) {
+            const t = (i * horizon) / steps;
+            const half = motion.turn * rad * t * 0.5;
+            const d = ((speed * t * radius) / range) * (half === 0 ? 1 : Math.sin(half) / half);
+            const bearing = (motion.track - heading) * rad + half;
+            path.push([x + d * Math.sin(bearing), y - d * Math.cos(bearing)]);
+        }
+        return path;
+    }
+
     function rrMod(read, route) {
         const v = (k) => read('L:RR17_D1_5_MOD' + k, 'number'), n = v('N'), id = v('REV');
         if (route.source !== 5 || !Number.isInteger(n) || n < 2 || n > 512 || !id)
@@ -1488,16 +1683,20 @@
         return result;
     }
     function rrNav(g, mode, read, side, route, near, nativeMap) {
-        var _a;
+        var _a, _b;
         const fmsNext = rrNext(read);
         const white = '#f3f6ff', grey = '#929eab', green = '#51ff76', cyan = '#26e9ff', mag = '#ff51fa', warn = '#ffd654';
-        const R = Math.PI / 180, map = mode === 2;
+        const R = Math.PI / 180, centered = mode === 11, map = mode === 2 || centered;
         const hdg = read('PLANE HEADING DEGREES MAGNETIC', 'degrees'), trueH = read('PLANE HEADING DEGREES TRUE', 'degrees');
-        const gs = read('GPS GROUND SPEED', 'knots'), track = read('GPS GROUND MAGNETIC TRACK', 'degrees');
         const pos = { lat: read('PLANE LATITUDE', 'degrees'), lon: read('PLANE LONGITUDE', 'degrees') };
+        const owner = g.canvas && typeof g.canvas === 'object' ? g.canvas.parentNode || g.canvas : g;
+        if (!map || !Number.isFinite(hdg))
+            rrClearPrediction(owner);
+        const motion = map && Number.isFinite(hdg) ? rrPredictMotion(owner, read, pos, trueH, Date.now()) : null;
+        const gs = map ? ((_a = motion === null || motion === void 0 ? void 0 : motion.gs) !== null && _a !== void 0 ? _a : NaN) : read('GPS GROUND SPEED', 'knots'), track = map ? (motion ? hdg + motion.track - trueH : NaN) : read('GPS GROUND MAGNETIC TRACK', 'degrees');
         const flag = (k) => read('L:RR17_' + side + '_' + k, 'Bool') === 1, range = [5, 10, 20, 40, 80, 160, 320][read('L:RR17_' + side + '_RANGE', 'enum')] || 20;
-        const diff = (x) => ((x + 540) % 360) - 180, fmt = (v) => Number.isFinite(v) ? ('00' + (Math.round((v + 360) % 360) % 360 || 360)).slice(-3) : '---';
-        const x = 400, y = map ? 565 : 369, r = map ? 476 : 235, span = map ? 45 : 180;
+        const diff = (x) => ((x + 540) % 360) - 180, fmt = (v) => (Number.isFinite(v) ? ('00' + (Math.round((v + 360) % 360) % 360 || 360)).slice(-3) : '---');
+        const x = 400, y = centered ? 380 : map ? 565 : 369, r = centered ? 292 : map ? 476 : 235, span = centered ? 180 : map ? 45 : 180;
         function tx(s, a, b, c, size, align) {
             g.fillStyle = c || white;
             g.font = 'bold ' + (size || 25) + 'px Consolas, monospace';
@@ -1649,7 +1848,7 @@
                     arc(u, v, 6, mag, 3);
                     const w = 15 * p.id.length + 6, left = Math.max(12, Math.min(788 - w, u + (u + 14 + w > 788 ? -14 - w : 14))), edge = (z) => Math.max(68, Math.min(686, z));
                     const options = [-17, 17, -46, 46].map((dy) => edge(v + dy));
-                    const yLabel = (_a = options.find((z) => taken.every(([l, t, r, b]) => left + w < l || left > r || z + 14 < t || z - 14 > b))) !== null && _a !== void 0 ? _a : options[0];
+                    const yLabel = (_b = options.find((z) => taken.every(([l, t, r, b]) => left + w < l || left > r || z + 14 < t || z - 14 > b))) !== null && _b !== void 0 ? _b : options[0];
                     taken.push([left, yLabel - 14, left + w, yLabel + 14]);
                     label(p.id, left, yLabel, white, 24, 'left');
                 }
@@ -1696,7 +1895,30 @@
             : gps
                 ? read('GPS IS ACTIVE WAY POINT', 'Bool') === 1
                 : read('NAV HAS NAV:' + rx, 'Bool') === 1;
-        if (map) {
+        if (centered) {
+            rrCenterData(g, read, route, fmsNext, gs, range, flag('FPL'));
+            if (near === null || near === void 0 ? void 0 : near.status)
+                tx(near.status, 774, 75, warn, 19, 'right');
+            if (flag('DCLT'))
+                tx('DCLT', 774, 48, cyan, 20, 'right');
+            g.save();
+            for (let j = 1; j <= 5; j++) {
+                const radius = (r * j) / 5;
+                g.setLineDash(j === 5 ? [] : [5, 5]);
+                arc(x, y, radius, '#021008', j === 5 ? 6 : 4);
+                arc(x, y, radius, j === 5 ? green : '#48c764', j === 5 ? 3 : 2);
+                if (j !== 5) {
+                    const a = x - radius * 0.68, b = y - radius * 0.733;
+                    const label = String((range * j) / 5);
+                    const w = label.length * 13 + 7;
+                    g.fillStyle = '#010308';
+                    g.fillRect(a - w / 2, b - 10, w, 20);
+                    tx(label, a, b, green, 19);
+                }
+            }
+            g.restore();
+        }
+        else if (map) {
             tx('RNG ' + range, 48, 43, white, 25, 'left');
             if (flag('FPL'))
                 tx('FPL', 48, 77, mag, 23, 'left');
@@ -1726,9 +1948,18 @@
             tx('HDG', 400, 340, warn, 40);
             return;
         }
-        box(fmt(hdg), 400, 40, 98);
-        tx('M', 468, 42, white, 22);
-        line(white, 3, [400, 62, 400, y - r + 13]);
+        if (centered) {
+            g.lineWidth = 2.5;
+            g.strokeStyle = white;
+            g.strokeRect(359, 39, 82, 36);
+            tx(fmt(hdg), 400, 58, white, 30);
+            line(white, 3, [400, 75, 400, y - r]);
+        }
+        else {
+            box(fmt(hdg), 400, 40, 98);
+            tx('M', 468, 42, white, 22);
+            line(white, 3, [400, 62, 400, y - r + 13]);
+        }
         if (source) {
             const dist = source.distance;
             box(dist !== null ? dist.toFixed(1) : '---', 111, 46, 133);
@@ -1741,6 +1972,15 @@
             const a = diff(i - hdg);
             if (Math.abs(a) > span)
                 continue;
+            if (centered) {
+                const sn = Math.sin(a * R), cos = Math.cos(a * R), d = r - (i % 10 ? 9 : 17);
+                line(green, 2.5, [x + sn * r, y - cos * r, x + sn * d, y - cos * d]);
+                if (i % 30 === 0) {
+                    const lbl = i % 90 === 0 ? 'NESW'[i / 90] : String(i / 10);
+                    tx(lbl, x + sn * (r - 33), y - cos * (r - 33), green, 24);
+                }
+                continue;
+            }
             rotate(a, () => {
                 line(white, 2.7, [0, -r, 0, -r + (i % 10 ? 11 : 22)]);
                 if (i % 30 === 0)
@@ -1769,8 +2009,6 @@
             ]));
         if (gs > 2 && Number.isFinite(track) && Math.abs(diff(track - hdg)) <= span)
             rotate(track - hdg, () => {
-                if (map)
-                    line('#238b4b', 2, [0, -16, 0, -r + 12]);
                 line(green, 3, [-8, -r, 0, -r - 12, 8, -r, 0, -r + 12, -8, -r]);
             });
         if (map) {
@@ -1788,7 +2026,10 @@
             };
             g.save();
             g.beginPath();
-            g.rect(15, 90, 770, 541);
+            if (centered)
+                g.arc(x, y, r - 2, 0, Math.PI * 2);
+            else
+                g.rect(15, 90, 770, 541);
             g.clip();
             if (near && range <= 40 && flag('DATA') && !flag('DCLT')) {
                 const names = new Set(), labels = [];
@@ -1812,13 +2053,16 @@
                     tx(edge.name, u, v, '#98bed2', 16);
                 }
             }
+            const stationLabels = [];
             if (near && !flag('DCLT'))
                 for (const p of near) {
                     if ((p.kind === 'Intersection' && (range > 40 || !flag('DATA'))) ||
                         (p.kind === 'Vor' && !flag('NVAD')))
                         continue;
                     const v = loc(p);
-                    if (v[0] < 20 || v[0] > 780 || v[1] < 115 || v[1] > 605)
+                    if (centered
+                        ? Math.hypot(v[0] - x, v[1] - y) > r - 20
+                        : v[0] < 20 || v[0] > 780 || v[1] < 115 || v[1] > 605)
                         continue;
                     const c = p.kind === 'Airport' ? cyan : p.kind === 'Intersection' ? '#bcc7d9' : green;
                     if (p.kind === 'Intersection' || p.kind === 'Vor') {
@@ -1841,7 +2085,23 @@
                         if (p.kind === 'Ndb')
                             arc(v[0], v[1], 3, c, 1);
                     }
-                    tx(p.id, v[0] + 11, v[1], c, 18, 'left');
+                    if (centered) {
+                        if (p.kind === 'Airport')
+                            line(c, 2, [v[0] - 5, v[1] + 5, v[0] + 5, v[1] - 5]);
+                        // Keep remote airport labels inside the compass and clear of the aircraft.
+                        for (const dx of [38, -38]) {
+                            const sx = v[0] + dx, sy = v[1] - 11;
+                            if (Math.hypot(sx - x, sy - y) > r - 50 ||
+                                Math.hypot(sx - x, sy - y) < 43 ||
+                                stationLabels.some(([u, w]) => Math.abs(sx - u) < 65 && Math.abs(sy - w) < 18))
+                                continue;
+                            stationLabels.push([sx, sy]);
+                            tx(p.id, sx, sy, c, 17);
+                            break;
+                        }
+                    }
+                    else
+                        tx(p.id, v[0] + 11, v[1], c, 18, 'left');
                 }
             const active = route.source === 5 && route.state === 2 ? 0 : rrActive(read, route), shown = flag('FPL');
             if (shown && route.points.length) {
@@ -1873,7 +2133,7 @@
                     if (p.hidden)
                         return;
                     const v = loc(p), a = v[0], b = v[1];
-                    if (a < 0 || a > 800 || b < 80 || b > 640)
+                    if (centered ? Math.hypot(a - x, b - y) > r + 10 : a < 0 || a > 800 || b < 80 || b > 640)
                         return;
                     g.save();
                     g.translate(a, b);
@@ -1891,11 +2151,12 @@
                     if (route.source === 5) {
                         for (const offset of [-14, 12, -40, 38, -66, 64]) {
                             const yLabel = b + offset;
-                            if (yLabel < 110 || yLabel > 610)
+                            if (!centered && (yLabel < 110 || yLabel > 610))
                                 continue;
                             for (const sign of [1, -1]) {
                                 const center = a + sign * 61;
-                                if (center < 50 ||
+                                if ((centered && Math.hypot(center - x, yLabel - y) > r - 44) ||
+                                    center < 50 ||
                                     center > 750 ||
                                     labels.some((l) => Math.abs(l[0] - center) < 98 && Math.abs(l[1] - yLabel) < 24))
                                     continue;
@@ -1910,13 +2171,55 @@
                     let by = b - 18;
                     while (labels.some((l) => Math.abs(l[0] - bx) < 90 && Math.abs(l[1] - by) < 24))
                         by += 25;
-                    if (by < 616) {
+                    if (centered ? Math.hypot(bx - x, by - y) < r - 20 : by < 616) {
                         tx(p.id, bx, by, mag, 24, a > 660 ? 'right' : 'left');
                         labels.push([bx, by]);
                     }
                 });
             }
+            if (motion) {
+                const path = rrPredictionPath(motion, trueH, range, r, x, y);
+                const tip = path[path.length - 1];
+                // Never enlarge the prediction just to clear the ownship at wide ranges.
+                if (tip && Math.hypot(tip[0] - x, tip[1] - y) > (centered ? 20 : 30)) {
+                    g.save();
+                    g.beginPath();
+                    g.moveTo(x, y);
+                    g.arc(x, y, r, centered ? 0 : -Math.PI, centered ? 2 * Math.PI : 0);
+                    g.clip();
+                    g.setLineDash([]);
+                    g.lineCap = 'round';
+                    g.lineJoin = 'round';
+                    g.beginPath();
+                    g.moveTo(x, y);
+                    for (let i = 1; i < path.length; i++)
+                        g.lineTo(path[i][0], path[i][1]);
+                    g.strokeStyle = '#010308';
+                    g.lineWidth = 5;
+                    g.stroke();
+                    g.strokeStyle = cyan;
+                    g.lineWidth = 2.5;
+                    g.stroke();
+                    arc(tip[0], tip[1], 4, '#010308', 5);
+                    arc(tip[0], tip[1], 4, white, 2);
+                    g.restore();
+                }
+            }
             g.restore();
+            if (centered) {
+                // A small white aircraft keeps the track visible at tighter zooms.
+                const points = [
+                    0, -16, 3, -13, 3, -5, 16, 1, 16, 4, 3, 2, 3, 10, 9, 13, 9, 15, 0, 13, -9, 15, -9, 13, -3, 10, -3, 2,
+                    -16, 4, -16, 1, -3, -5, -3, -13, 0, -16,
+                ];
+                g.save();
+                g.translate(x, y);
+                line('#010308', 4, points);
+                g.fillStyle = white;
+                g.fill();
+                g.restore();
+                return;
+            }
             if (shown) {
                 const note = route.status ||
                     (active >= 0
@@ -2364,28 +2667,41 @@
             data.ecolor = data.egt >= data.high ? R : data.egt > 625 ? Y : G;
             return data;
         }
+        const columns = [126, 285, 515, 674];
         function dial(x, y, v, max, marks, color, precision, flag) {
-            var r = 71, lo = 147, span = 156;
+            // Keep the upper left quadrant free for the reading in expanded ENG.
+            // The oil page retains its original scale and needle convention.
+            const compact = mode === 4, r = compact ? 56 : 71, lo = compact ? -84 : 147, span = compact ? 240 : 156;
+            const ink = !good(v) ? D : compact && color === G ? W : color;
             function angle(t) {
                 return (lo + span * clamp(t / max, 0, 1)) * rad;
             }
-            arc(x, y, r, lo, lo + span, W, 3.3);
+            arc(x, y, r, lo, lo + span, compact ? (good(v) ? G : D) : W, compact ? 4.5 : 3.3);
+            if (compact) {
+                for (let i = 1; i < 4; i++) {
+                    const a = angle((max * i) / 4), u = Math.cos(a), w = Math.sin(a);
+                    line(x + (r - 10) * u, y + (r - 10) * w, x + r * u, y + r * w, good(v) ? G : D, 3);
+                }
+            }
             marks.forEach(function (m) {
                 var a = angle(m[0]), u = Math.cos(a), w = Math.sin(a);
                 line(x + (r - 4) * u, y + (r - 4) * w, x + (r + 10) * u, y + (r + 10) * w, m[1], 4);
             });
             if (good(v)) {
                 var a = angle(v);
-                line(x, y, x + (r - 3) * Math.cos(a), y + (r - 3) * Math.sin(a), color, 4);
+                line(x, y, x + (r - 3) * Math.cos(a), y + (r - 3) * Math.sin(a), ink, 4);
             }
-            txt(num(v, precision) + (flag && good(v) ? '*' : ''), x, y + 31, 32, good(v) ? color : D);
+            if (compact)
+                txt(num(v, precision), x - 9, y - 35, 29, ink, 'right');
+            else
+                txt(num(v, precision) + (flag && good(v) ? '*' : ''), x, y + 31, 32, ink);
         }
         function labels(name, unit, y) {
             txt(name, 400, y - 18, 26);
             txt(unit, 400, y + 14, 24);
         }
         function multi(es, oil, limit) {
-            var X = [126, 285, 515, 674];
+            const X = columns;
             if (oil) {
                 txt('ENGINE OIL', 400, 83, 32);
                 txt('* DELTA EST', 675, 83, 19, D);
@@ -2395,11 +2711,22 @@
                 labels('FUEL', 'USED', 687);
             }
             else {
-                txt('EPR', 400, 223, 26);
-                labels('N1', '% RPM', 330);
-                labels('N2', '% RPM', 474);
-                labels('EGT', String.fromCharCode(176) + 'C', 618);
-                labels('FF', 'PPH', 715);
+                // Fixed columns keep a reverser indication aligned with its engine.
+                for (const y of [82, 573, 696])
+                    line(35, y, 765, y, G, 2.5);
+                for (const [i, e] of es.entries()) {
+                    if (!(e.rev > 0))
+                        txt(i + 1, X[i], 118, 25, G);
+                }
+                const row = (name, unit, y) => {
+                    txt(name, 400, y, 26, G);
+                    txt(unit, 400, y + 29, 23, G);
+                };
+                row('N1', '% RPM', 211);
+                row('N2', '% RPM', 355);
+                row('EGT', String.fromCharCode(176) + 'C', 499);
+                txt('EPR', 400, 607, 26, G);
+                row('FF', 'PPH', 645);
             }
             es.forEach(function (e, i) {
                 var x = X[i];
@@ -2414,24 +2741,24 @@
                     txt(good(e.used) ? Math.round(e.used / 10) * 10 : '---', x, 685, 29, good(e.used) ? C : D);
                 }
                 else {
-                    txt(num(e.epr, 2), x, 223, 29, good(e.epr) ? (e.epr > limit ? Y : G) : D);
-                    dial(x, 336, e.n1, 110, [
+                    txt(num(e.epr, 2), x, 607, 29, good(e.epr) ? (e.epr > limit ? Y : W) : D);
+                    dial(x, 211, e.n1, 110, [
                         [15, Y],
                         [100.5, R],
                     ], e.n1color, 1);
-                    dial(x, 480, e.n2, 110, e.start
+                    dial(x, 355, e.n2, 110, e.start
                         ? [
                             [54, Y],
                             [100, R],
                         ]
                         : [[100, R]], e.n2color, 1);
-                    dial(x, 624, e.egt, 720, e.start
+                    dial(x, 499, e.egt, 720, e.start
                         ? [[495, R]]
                         : [
                             [625, Y],
                             [655, R],
                         ], e.ecolor);
-                    txt(good(e.flow) ? Math.round(e.flow / 10) * 10 : '---', x, 716, 30, good(e.flow) ? G : D);
+                    txt(good(e.flow) ? Math.round(e.flow / 10) * 10 : '---', x, 659, 29, good(e.flow) ? W : D);
                 }
             });
         }
@@ -2506,11 +2833,10 @@
             // Mounted SYS!C17-SYS-ENG publishes the target and its display mirror.
             // The old standby display's SED mode is not a validity flag for this pair.
             const rating = (_a = bounded(get('L:C17_ENG_SET_EPR', 'number'), 0.85, limit)) !== null && _a !== void 0 ? _a : bounded(get('L:AP N1 rating display', 'number'), 0.85, limit);
-            var expanded = mode === 4, revY = expanded ? 43 : 92, hot = null, reverse = false;
+            var expanded = mode === 4, revY = expanded ? 118 : 92, headerY = expanded ? 31 : 155, hot = null;
             for (const [i, e] of es.entries()) {
                 if (e.rev > 0) {
-                    var x = [115, 247, 553, 685][i], col = e.rev >= 99 ? C : Y;
-                    reverse = true;
+                    var x = expanded ? columns[i] : [115, 247, 553, 685][i], col = e.rev >= 99 ? C : Y;
                     txt(e.rev >= 99 ? 'REV' : 'UNLK', x, revY, 24, col);
                     arc(x, revY, 32, 220, 320, col);
                     arc(x, revY, 32, 40, 140, col);
@@ -2523,16 +2849,13 @@
             }));
             var t = time('egtAt', !!hot);
             if (max)
-                txt('HI N1 ELAPSED ' + max, 50, expanded && reverse ? 722 : 33, 25, C, 'left');
-            // Center the expanded page while leaving the top alert strip clear.
-            if (expanded)
-                g.translate(0, -60);
-            txt('LIMIT   ' + num(limit, 2), 47, 155, 26, W, 'left');
-            txt('RATING  ' + (good(rating) ? num(rating, 2) : 'NOT SET'), 47, 186, 26, good(rating) ? C : D, 'left');
+                txt('HI N1 ELAPSED ' + max, 50, expanded ? 725 : 33, 25, C, 'left');
+            txt('LIMIT   ' + num(limit, 2), 47, headerY, 26, W, 'left');
+            txt('RATING  ' + (good(rating) ? num(rating, 2) : 'NOT SET'), 47, headerY + 31, 26, good(rating) ? C : D, 'left');
             if (hot) {
-                txt('MAX EGT  ' + num(hot.egt) + String.fromCharCode(176) + 'C', 740, 155, 24, hot.ecolor, 'right');
+                txt('MAX EGT  ' + num(hot.egt) + String.fromCharCode(176) + 'C', 740, headerY, 24, hot.ecolor, 'right');
                 if (t)
-                    txt('ELAPSED ' + t, 740, 186, 25, hot.ecolor, 'right');
+                    txt('ELAPSED ' + t, 740, headerY + 31, 25, hot.ecolor, 'right');
             }
             if (mode === 3)
                 normal(es, limit, rating);
@@ -2637,7 +2960,7 @@
             let current = first, lastSlot = 0, queued = null, started = false;
             function event(args) {
                 const name = typeof args === 'string' ? args : args && args[0];
-                const hit = typeof name === 'string' && /^RR17_D2_([1-4])_([0-9]|10)$/.exec(name);
+                const hit = typeof name === 'string' && /^RR17_D2_([1-4])_([0-9]|10|11)$/.exec(name);
                 if (!hit || Number(hit[1]) !== n)
                     return false;
                 queued = Number(hit[2]);
@@ -2645,7 +2968,7 @@
             }
             function sample(read) {
                 const raw = read(slot, 'number');
-                const valid = Number.isInteger(raw) && raw >= 1 && raw <= 11;
+                const valid = Number.isInteger(raw) && raw >= 1 && raw <= 12;
                 if (!started) {
                     started = true;
                     if (n === 2 || n === 3) {
@@ -2813,6 +3136,7 @@
                     return;
                 }
                 const mode = this.rrKeysForDisplay().sample(read);
+                const centered = mode === 11, map = centered || mode === 2;
                 // Draw the new page completely before changing which surface Coherent composites.
                 const prev = this.canvas, alternate = this.rrFaces[0] === prev ? this.rrFaces[1] : this.rrFaces[0];
                 // Coherent can retain a canvas texture until the DOM surface changes.
@@ -2842,7 +3166,17 @@
                         next.style.background = 'transparent';
                         if (mode !== 10) {
                             g.save();
-                            if (this.layers.video === 'WX') {
+                            if (centered) {
+                                g.beginPath();
+                                if (this.layers.video === 'WX') {
+                                    g.moveTo(400, 380);
+                                    g.arc(400, 380, 292, (-3 * Math.PI) / 4, -Math.PI / 4);
+                                }
+                                else
+                                    g.arc(400, 380, 292, 0, 2 * Math.PI);
+                                g.clip();
+                            }
+                            else if (this.layers.video === 'WX') {
                                 g.beginPath();
                                 g.moveTo(400, 565);
                                 g.arc(400, 565, 476, (-3 * Math.PI) / 4, -Math.PI / 4);
@@ -2859,18 +3193,18 @@
                             g.restore();
                         }
                     }
-                    if (mode >= 8)
+                    if (!centered && mode >= 8)
                         rrPpi(g, mode, read, side, this.layers);
                     else if (mode === 0)
                         rrPfd(g, read, 1, side);
-                    else if (mode === 1 || mode === 2 || mode === 7) {
-                        if ((mode === 2 || mode === 7) &&
+                    else if (mode === 1 || map || mode === 7) {
+                        if ((map || mode === 7) &&
                             (this.mode !== mode || now >= this.routeAt || now < this.routeAt - 350)) {
                             this.routeAt = now + 350;
                             this.route = rrReadRoute(read, this.mem, now);
                         }
-                        rrNav(g, mode, read, side, this.route, mode === 2 ? this.near(read, side, now) : [], this.layers.visible);
-                        if (mode === 2 || mode === 7) {
+                        rrNav(g, mode, read, side, this.route, map ? this.near(read, side, now) : [], this.layers.visible);
+                        if (map || mode === 7) {
                             const st = this.layers.status, video = this.layers.video || 'OFF';
                             g.fillStyle = this.layers.visible ? '#9be1bd' : '#ffd056';
                             g.font = mode === 7 ? '24px Consolas, monospace' : 'bold 20px Consolas, monospace';
@@ -2892,7 +3226,7 @@
                                 g.strokeStyle = '#010308';
                                 g.strokeText(label, 25, 728);
                             }
-                            g.fillText(label, 25, mode === 7 ? 728 : 620);
+                            g.fillText(label, 25, mode === 7 ? 728 : centered ? 672 : 620);
                         }
                     }
                     else if (mode >= 3 && mode <= 6) {
@@ -2903,7 +3237,7 @@
                     }
                     else
                         throw Error('MODE');
-                    if (mode === 2 || mode === 8) {
+                    if (map || mode === 8) {
                         const frame = this.readTraffic(read, now);
                         if (mode === 8 && frame.status === 'LIVE') {
                             g.font = 'bold 22px Consolas, monospace';

@@ -24,14 +24,14 @@ export function registerMfd(device: 1 | 2 | 3 | 4) {
       started = false;
     function event(args) {
       const name = typeof args === 'string' ? args : args && args[0];
-      const hit = typeof name === 'string' && /^RR17_D2_([1-4])_([0-9]|10)$/.exec(name);
+      const hit = typeof name === 'string' && /^RR17_D2_([1-4])_([0-9]|10|11)$/.exec(name);
       if (!hit || Number(hit[1]) !== n) return false;
       queued = Number(hit[2]);
       return true;
     }
     function sample(read) {
       const raw = read(slot, 'number');
-      const valid = Number.isInteger(raw) && raw >= 1 && raw <= 11;
+      const valid = Number.isInteger(raw) && raw >= 1 && raw <= 12;
       if (!started) {
         started = true;
         if (n === 2 || n === 3) {
@@ -202,6 +202,8 @@ export function registerMfd(device: 1 | 2 | 3 | 4) {
         return;
       }
       const mode = this.rrKeysForDisplay().sample(read);
+      const centered = mode === 11,
+        map = centered || mode === 2;
       // Draw the new page completely before changing which surface Coherent composites.
       const prev = this.canvas,
         alternate = this.rrFaces[0] === prev ? this.rrFaces[1] : this.rrFaces[0];
@@ -236,7 +238,14 @@ export function registerMfd(device: 1 | 2 | 3 | 4) {
           next.style.background = 'transparent';
           if (mode !== 10) {
             g.save();
-            if (this.layers.video === 'WX') {
+            if (centered) {
+              g.beginPath();
+              if (this.layers.video === 'WX') {
+                g.moveTo(400, 380);
+                g.arc(400, 380, 292, (-3 * Math.PI) / 4, -Math.PI / 4);
+              } else g.arc(400, 380, 292, 0, 2 * Math.PI);
+              g.clip();
+            } else if (this.layers.video === 'WX') {
               g.beginPath();
               g.moveTo(400, 565);
               g.arc(400, 565, 476, (-3 * Math.PI) / 4, -Math.PI / 4);
@@ -253,26 +262,18 @@ export function registerMfd(device: 1 | 2 | 3 | 4) {
             g.restore();
           }
         }
-        if (mode >= 8) rrPpi(g, mode, read, side, this.layers);
+        if (!centered && mode >= 8) rrPpi(g, mode, read, side, this.layers);
         else if (mode === 0) rrPfd(g, read, 1, side);
-        else if (mode === 1 || mode === 2 || mode === 7) {
+        else if (mode === 1 || map || mode === 7) {
           if (
-            (mode === 2 || mode === 7) &&
+            (map || mode === 7) &&
             (this.mode !== mode || now >= this.routeAt || now < this.routeAt - 350)
           ) {
             this.routeAt = now + 350;
             this.route = rrReadRoute(read, this.mem, now);
           }
-          rrNav(
-            g,
-            mode,
-            read,
-            side,
-            this.route,
-            mode === 2 ? this.near(read, side, now) : [],
-            this.layers.visible
-          );
-          if (mode === 2 || mode === 7) {
+          rrNav(g, mode, read, side, this.route, map ? this.near(read, side, now) : [], this.layers.visible);
+          if (map || mode === 7) {
             const st = this.layers.status,
               video = this.layers.video || 'OFF';
             g.fillStyle = this.layers.visible ? '#9be1bd' : '#ffd056';
@@ -295,14 +296,14 @@ export function registerMfd(device: 1 | 2 | 3 | 4) {
               g.strokeStyle = '#010308';
               g.strokeText(label, 25, 728);
             }
-            g.fillText(label, 25, mode === 7 ? 728 : 620);
+            g.fillText(label, 25, mode === 7 ? 728 : centered ? 672 : 620);
           }
         } else if (mode >= 3 && mode <= 6) {
           if (this.mode !== mode) this.timers = {};
           this.timers.seconds = read('E:ABSOLUTE TIME', 'seconds');
           rrSystems(g, mode, read, this.timers);
         } else throw Error('MODE');
-        if (mode === 2 || mode === 8) {
+        if (map || mode === 8) {
           const frame = this.readTraffic(read, now);
           if (mode === 8 && frame.status === 'LIVE') {
             g.font = 'bold 22px Consolas, monospace';

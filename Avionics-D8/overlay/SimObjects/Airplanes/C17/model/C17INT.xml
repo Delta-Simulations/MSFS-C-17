@@ -4471,7 +4471,18 @@
           <NODE_ID>BUTTON_APPR</NODE_ID>
           <TOOLTIPID>APPROACH</TOOLTIPID>
           <LEFT_SINGLE_CODE>
-            (K:AP_APR_HOLD) ! (&gt;K:AP_APR_HOLD)
+            (L:RR17_D1_5_GP_RNAV,number) 1 ==
+            (L:RR17_D1_5_GP_STATE,number) 1 == or
+            (L:RR17_D1_5_GP_STATE,number) 2 == or
+            (A:GPS DRIVES NAV1,bool) and
+            (A:AUTOPILOT APPROACH HOLD,bool)
+            (A:AUTOPILOT GLIDESLOPE ARM,bool) or
+            (A:AUTOPILOT GLIDESLOPE ACTIVE,bool) or ! and if{
+              (E:SIMULATION TIME,seconds) (&gt;L:RR17_GP_TIME,number)
+              (L:RR17_GP_PRESS,number) 1 + 65536 % (&gt;L:RR17_GP_PRESS,number)
+            } els{
+              (K:AP_APR_HOLD) ! (&gt;K:AP_APR_HOLD)
+            }
           </LEFT_SINGLE_CODE>
         </UseTemplate>
         <UseTemplate Name="DELTASIM_PushButton_Template">
@@ -4737,7 +4748,12 @@
 </Component>
 <Component ID="RR17_D2_1_ND" Node="PushButton_PFD_1_2">
  <UseTemplate Name="ASOBO_GT_Anim_Code"><ANIM_NAME>PushButton_PFD_1_2</ANIM_NAME><ANIM_LENGTH>100</ANIM_LENGTH><ANIM_LAG>1000</ANIM_LAG><ANIM_CODE>(O:RR17_DOWN,seconds) (P:Absolute time,seconds) &gt; 100 *</ANIM_CODE></UseTemplate>
- <UseTemplate Name="ASOBO_GT_Interaction_LeftSingle_Code"><TOOLTIPID>ND</TOOLTIPID><LEFT_SINGLE_CODE>(P:Absolute time,seconds) 0.14 + (&gt;O:RR17_DOWN,seconds) (L:RR17_D2_MFD1,number) 3 == if{ 2 (&gt;L:RR17_D2_MFD1,number) 1 (&gt;L:MFDX1 mode,enum) (&gt;H:RR17_D2_1_1) } els{ (L:RR17_D2_MFD1,number) 2 == if{ 8 (&gt;L:RR17_D2_MFD1,number) 7 (&gt;L:MFDX1 mode,enum) (&gt;H:RR17_D2_1_7) } els{ 3 (&gt;L:RR17_D2_MFD1,number) 2 (&gt;L:MFDX1 mode,enum) (&gt;H:RR17_D2_1_2) } }</LEFT_SINGLE_CODE></UseTemplate>
+ <UseTemplate Name="ASOBO_GT_Interaction_LeftSingle_Code"><TOOLTIPID>ND</TOOLTIPID><LEFT_SINGLE_CODE>(P:Absolute time,seconds) 0.14 + (&gt;O:RR17_DOWN,seconds)
+    (L:RR17_D2_MFD1,number) 3 == if{ 2 (&gt;L:RR17_D2_MFD1,number) 1 (&gt;L:MFDX1 mode,enum) (&gt;H:RR17_D2_1_1) } els{
+      (L:RR17_D2_MFD1,number) 2 == if{ 8 (&gt;L:RR17_D2_MFD1,number) 7 (&gt;L:MFDX1 mode,enum) (&gt;H:RR17_D2_1_7) } els{
+        (L:RR17_D2_MFD1,number) 8 == if{ 12 (&gt;L:RR17_D2_MFD1,number) 2 (&gt;L:MFDX1 mode,enum) (&gt;H:RR17_D2_1_11) } els{ 3 (&gt;L:RR17_D2_MFD1,number) 2 (&gt;L:MFDX1 mode,enum) (&gt;H:RR17_D2_1_2) }
+      }
+    }</LEFT_SINGLE_CODE></UseTemplate>
 </Component>
 <Component ID="RR17_D2_1_ENG" Node="PushButton_PFD_1_4">
  <UseTemplate Name="ASOBO_GT_Anim_Code"><ANIM_NAME>PushButton_PFD_1_4</ANIM_NAME><ANIM_LENGTH>100</ANIM_LENGTH><ANIM_LAG>1000</ANIM_LAG><ANIM_CODE>(O:RR17_DOWN,seconds) (P:Absolute time,seconds) &gt; 100 *</ANIM_CODE></UseTemplate>
@@ -4753,7 +4769,12 @@
 </Component>
 <Component ID="RR17_D2_2_ND" Node="PushButton_PFD_2_2">
  <UseTemplate Name="ASOBO_GT_Anim_Code"><ANIM_NAME>PushButton_PFD_2_2</ANIM_NAME><ANIM_LENGTH>100</ANIM_LENGTH><ANIM_LAG>1000</ANIM_LAG><ANIM_CODE>(O:RR17_DOWN,seconds) (P:Absolute time,seconds) &gt; 100 *</ANIM_CODE></UseTemplate>
- <UseTemplate Name="ASOBO_GT_Interaction_LeftSingle_Code"><TOOLTIPID>ND</TOOLTIPID><LEFT_SINGLE_CODE>(P:Absolute time,seconds) 0.14 + (&gt;O:RR17_DOWN,seconds) (L:RR17_D2_MFD2,number) 3 == if{ 2 (&gt;L:RR17_D2_MFD2,number) 1 (&gt;L:MFDX2 mode,enum) (&gt;H:RR17_D2_2_1) } els{ (L:RR17_D2_MFD2,number) 2 == if{ 8 (&gt;L:RR17_D2_MFD2,number) 7 (&gt;L:MFDX2 mode,enum) (&gt;H:RR17_D2_2_7) } els{ 3 (&gt;L:RR17_D2_MFD2,number) 2 (&gt;L:MFDX2 mode,enum) (&gt;H:RR17_D2_2_2) } }</LEFT_SINGLE_CODE></UseTemplate>
+ <UseTemplate Name="ASOBO_GT_Interaction_LeftSingle_Code"><TOOLTIPID>ND</TOOLTIPID><LEFT_SINGLE_CODE>(P:Absolute time,seconds) 0.14 + (&gt;O:RR17_DOWN,seconds)
+    (L:RR17_D2_MFD2,number) 3 == if{ 2 (&gt;L:RR17_D2_MFD2,number) 1 (&gt;L:MFDX2 mode,enum) (&gt;H:RR17_D2_2_1) } els{
+      (L:RR17_D2_MFD2,number) 2 == if{ 8 (&gt;L:RR17_D2_MFD2,number) 7 (&gt;L:MFDX2 mode,enum) (&gt;H:RR17_D2_2_7) } els{
+        (L:RR17_D2_MFD2,number) 8 == if{ 12 (&gt;L:RR17_D2_MFD2,number) 2 (&gt;L:MFDX2 mode,enum) (&gt;H:RR17_D2_2_11) } els{ 3 (&gt;L:RR17_D2_MFD2,number) 2 (&gt;L:MFDX2 mode,enum) (&gt;H:RR17_D2_2_2) }
+      }
+    }</LEFT_SINGLE_CODE></UseTemplate>
 </Component>
 <Component ID="RR17_D2_2_ENG" Node="PushButton_PFD_2_4">
  <UseTemplate Name="ASOBO_GT_Anim_Code"><ANIM_NAME>PushButton_PFD_2_4</ANIM_NAME><ANIM_LENGTH>100</ANIM_LENGTH><ANIM_LAG>1000</ANIM_LAG><ANIM_CODE>(O:RR17_DOWN,seconds) (P:Absolute time,seconds) &gt; 100 *</ANIM_CODE></UseTemplate>
@@ -4769,7 +4790,12 @@
 </Component>
 <Component ID="RR17_D2_3_ND" Node="PushButton_PFD_3_2">
  <UseTemplate Name="ASOBO_GT_Anim_Code"><ANIM_NAME>PushButton_PFD_3_2</ANIM_NAME><ANIM_LENGTH>100</ANIM_LENGTH><ANIM_LAG>1000</ANIM_LAG><ANIM_CODE>(O:RR17_DOWN,seconds) (P:Absolute time,seconds) &gt; 100 *</ANIM_CODE></UseTemplate>
- <UseTemplate Name="ASOBO_GT_Interaction_LeftSingle_Code"><TOOLTIPID>ND</TOOLTIPID><LEFT_SINGLE_CODE>(P:Absolute time,seconds) 0.14 + (&gt;O:RR17_DOWN,seconds) (L:RR17_D2_MFD3,number) 3 == if{ 2 (&gt;L:RR17_D2_MFD3,number) 1 (&gt;L:MFDX3 mode,enum) (&gt;H:RR17_D2_3_1) } els{ (L:RR17_D2_MFD3,number) 2 == if{ 8 (&gt;L:RR17_D2_MFD3,number) 7 (&gt;L:MFDX3 mode,enum) (&gt;H:RR17_D2_3_7) } els{ 3 (&gt;L:RR17_D2_MFD3,number) 2 (&gt;L:MFDX3 mode,enum) (&gt;H:RR17_D2_3_2) } }</LEFT_SINGLE_CODE></UseTemplate>
+ <UseTemplate Name="ASOBO_GT_Interaction_LeftSingle_Code"><TOOLTIPID>ND</TOOLTIPID><LEFT_SINGLE_CODE>(P:Absolute time,seconds) 0.14 + (&gt;O:RR17_DOWN,seconds)
+    (L:RR17_D2_MFD3,number) 3 == if{ 2 (&gt;L:RR17_D2_MFD3,number) 1 (&gt;L:MFDX3 mode,enum) (&gt;H:RR17_D2_3_1) } els{
+      (L:RR17_D2_MFD3,number) 2 == if{ 8 (&gt;L:RR17_D2_MFD3,number) 7 (&gt;L:MFDX3 mode,enum) (&gt;H:RR17_D2_3_7) } els{
+        (L:RR17_D2_MFD3,number) 8 == if{ 12 (&gt;L:RR17_D2_MFD3,number) 2 (&gt;L:MFDX3 mode,enum) (&gt;H:RR17_D2_3_11) } els{ 3 (&gt;L:RR17_D2_MFD3,number) 2 (&gt;L:MFDX3 mode,enum) (&gt;H:RR17_D2_3_2) }
+      }
+    }</LEFT_SINGLE_CODE></UseTemplate>
 </Component>
 <Component ID="RR17_D2_3_ENG" Node="PushButton_PFD_3_4">
  <UseTemplate Name="ASOBO_GT_Anim_Code"><ANIM_NAME>PushButton_PFD_3_4</ANIM_NAME><ANIM_LENGTH>100</ANIM_LENGTH><ANIM_LAG>1000</ANIM_LAG><ANIM_CODE>(O:RR17_DOWN,seconds) (P:Absolute time,seconds) &gt; 100 *</ANIM_CODE></UseTemplate>
@@ -4785,7 +4811,12 @@
 </Component>
 <Component ID="RR17_D2_4_ND" Node="PushButton_PFD_4_2">
  <UseTemplate Name="ASOBO_GT_Anim_Code"><ANIM_NAME>PushButton_PFD_4_2</ANIM_NAME><ANIM_LENGTH>100</ANIM_LENGTH><ANIM_LAG>1000</ANIM_LAG><ANIM_CODE>(O:RR17_DOWN,seconds) (P:Absolute time,seconds) &gt; 100 *</ANIM_CODE></UseTemplate>
- <UseTemplate Name="ASOBO_GT_Interaction_LeftSingle_Code"><TOOLTIPID>ND</TOOLTIPID><LEFT_SINGLE_CODE>(P:Absolute time,seconds) 0.14 + (&gt;O:RR17_DOWN,seconds) (L:RR17_D2_MFD4,number) 3 == if{ 2 (&gt;L:RR17_D2_MFD4,number) 1 (&gt;L:MFDX4 mode,enum) (&gt;H:RR17_D2_4_1) } els{ (L:RR17_D2_MFD4,number) 2 == if{ 8 (&gt;L:RR17_D2_MFD4,number) 7 (&gt;L:MFDX4 mode,enum) (&gt;H:RR17_D2_4_7) } els{ 3 (&gt;L:RR17_D2_MFD4,number) 2 (&gt;L:MFDX4 mode,enum) (&gt;H:RR17_D2_4_2) } }</LEFT_SINGLE_CODE></UseTemplate>
+ <UseTemplate Name="ASOBO_GT_Interaction_LeftSingle_Code"><TOOLTIPID>ND</TOOLTIPID><LEFT_SINGLE_CODE>(P:Absolute time,seconds) 0.14 + (&gt;O:RR17_DOWN,seconds)
+    (L:RR17_D2_MFD4,number) 3 == if{ 2 (&gt;L:RR17_D2_MFD4,number) 1 (&gt;L:MFDX4 mode,enum) (&gt;H:RR17_D2_4_1) } els{
+      (L:RR17_D2_MFD4,number) 2 == if{ 8 (&gt;L:RR17_D2_MFD4,number) 7 (&gt;L:MFDX4 mode,enum) (&gt;H:RR17_D2_4_7) } els{
+        (L:RR17_D2_MFD4,number) 8 == if{ 12 (&gt;L:RR17_D2_MFD4,number) 2 (&gt;L:MFDX4 mode,enum) (&gt;H:RR17_D2_4_11) } els{ 3 (&gt;L:RR17_D2_MFD4,number) 2 (&gt;L:MFDX4 mode,enum) (&gt;H:RR17_D2_4_2) }
+      }
+    }</LEFT_SINGLE_CODE></UseTemplate>
 </Component>
 <Component ID="RR17_D2_4_ENG" Node="PushButton_PFD_4_4">
  <UseTemplate Name="ASOBO_GT_Anim_Code"><ANIM_NAME>PushButton_PFD_4_4</ANIM_NAME><ANIM_LENGTH>100</ANIM_LENGTH><ANIM_LAG>1000</ANIM_LAG><ANIM_CODE>(O:RR17_DOWN,seconds) (P:Absolute time,seconds) &gt; 100 *</ANIM_CODE></UseTemplate>

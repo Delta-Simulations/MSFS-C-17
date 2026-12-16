@@ -1,3 +1,5 @@
+import { createGlidepath } from './Glidepath';
+import { arrivalRate } from './Arrival';
 import { rrBus } from '../shared/SimulatorBus';
 import { rnavConstraint } from './Descent';
 import { d6Vertical } from './Vertical';
@@ -34,8 +36,17 @@ export function d6Start(h, s, repo) {
     lock = false,
     last = 0,
     wp = '',
-    revision = -1;
+    revision = -1,
+    lastTracked = -Infinity;
   const vertical = d6Vertical(read, write, (k, v) => SimVar.SetSimVarValue('K:' + k, 'number', v));
+  const gp = createGlidepath(
+    s,
+    read,
+    write,
+    pub,
+    (k, v) => SimVar.SetSimVarValue('K:' + k, 'number', v),
+    vertical
+  );
   write('VSTATE', 0);
   write('GUIDE', 0);
   const active = () => planner.getFlightPlan(0);
@@ -47,6 +58,7 @@ export function d6Start(h, s, repo) {
   clearRequest();
   write('LNAV', 0);
   function release() {
+    gp.reset();
     vertical.stop(0);
     if (owns) SimVar.SetSimVarValue('GPS OVERRIDDEN', 'Bool', false);
     owns = false;
@@ -82,6 +94,25 @@ export function d6Start(h, s, repo) {
       c &&
       [d.dtk, d.xtk, d.leg_distance_remaining, c.endLat, c.endLon].every(Number.isFinite)
     );
+    // The SDK advances activeLateralLeg before publishing the new leg's
+    // distance. Never pair the new runway with the last yards to the FAF.
+    // Keep the last coherent outputs only for a short recalculation.
+    if (!ln.isAwaitingCalculate && good) lastTracked = now;
+    if (
+      ln.isAwaitingCalculate &&
+      good &&
+      now >= lastTracked &&
+      now - lastTracked <= 500 &&
+      !h.editingPlan &&
+      !h.loading &&
+      !repo.planInMod.get() &&
+      (!gp.active() ||
+        (read('AUTOPILOT MASTER', 'Bool') &&
+          read('AUTOPILOT NAV1 LOCK', 'Bool') &&
+          read('GPS DRIVES NAV1', 'Bool') &&
+          read('RADIO HEIGHT', 'feet') > 1000))
+    )
+      return;
     const dis = good ? Math.max(0, d.leg_distance_remaining) : 0;
     let total = dis,
       target = 0,
@@ -108,7 +139,7 @@ export function d6Start(h, s, repo) {
         leg = j;
         target = Math.round(z.altitude1 / 0.3048);
         dist = total;
-        if (total > 0.2 && gs > 30) vs = Math.round(((target - alt) * gs) / total / 60);
+        if (total > 0.2 && gs > 30) vs = arrivalRate(p, i, j, dis, alt, gs, target, s);
       }
     }
     const path = good && rnavConstraint(p, i, h.airports, s);
@@ -140,6 +171,36 @@ export function d6Start(h, s, repo) {
       }
     }
     if (owns && !good && !ln.isAwaitingCalculate) release();
+    const agl = read('RADIO HEIGHT', 'feet');
+    const sample = {
+      plan: p,
+      index: i,
+      airport: h.airports[1],
+      serial: h.lastSerial,
+      lat,
+      lon,
+      alt,
+      agl,
+      gs,
+      track: motion.track,
+      remaining: dis,
+      xtk: d.xtk,
+      good: good && !ln.isAwaitingCalculate,
+      suspended: !!d.is_suspended,
+      owns,
+      now,
+      changing: !!(h.editingPlan || h.loading || repo.planInMod.get()),
+    };
+    gp.update(sample);
+    if (path && path.buffered && gp.active() && !gp.tracking() && vertical.active()) {
+      // Remove the advisory +120 ft buffer at the FAF during an armed
+      // intercept, while respecting its published minimum altitude.
+      const intercept = gp.fafTarget(leg);
+      if (intercept !== null && intercept <= target && intercept >= target - 120) {
+        target = intercept;
+        vs = dist > 0.2 ? Math.round(((target - alt) * gs) / dist / 60) : 0;
+      }
+    }
     vertical.tick({
       now,
       serial: h.lastSerial,
@@ -152,7 +213,7 @@ export function d6Start(h, s, repo) {
       owns,
       good,
       suspended: d.is_suspended,
-      path: path ? { runway: !!path.runway, xtk: d.xtk, agl: read('RADIO HEIGHT', 'feet') } : undefined,
+      path: path ? { runway: !!path.runway, xtk: d.xtk, agl } : undefined,
     });
     if (now - last >= 250 || now < last) {
       last = now;
@@ -169,9 +230,16 @@ export function d6Start(h, s, repo) {
         LEG: i + 1,
         TRACK: +good,
         SUSP: +!!d.is_suspended,
+        // The SDK suspends on entry to the last leg, even miles before the runway.
+        RW_TRACK: +(
+          !!d.is_suspended &&
+          i === p.length - 1 &&
+          gp.runwayTracked() &&
+          l.leg.fixIcaoStruct?.type === 'R'
+        ),
         GUIDE: +owns,
         ALT: target,
-        VS: vs,
+        VS: Number.isFinite(vs) ? vs : 0,
         DIST: dist,
         SPD: spd,
         XTK: good ? d.xtk : 0,
@@ -200,10 +268,12 @@ export function d6Start(h, s, repo) {
       b = h.airports[1],
       mod = repo.planInMod.get();
     if (op === 13) {
+      if (gp.active()) gp.reset();
       vertical.stop(0);
       return;
     }
     if (op === 12) {
+      if (gp.tracking()) throw Error('GP ACTIVE');
       if (mod) throw Error('CHECK MOD');
       vertical.arm(Date.now());
       return;
@@ -317,7 +387,7 @@ export function d6Start(h, s, repo) {
       return;
     }
     if (op === 4 || op === 5) {
-      if (op === 4 && vertical.active()) throw Error('CANCEL VNAV');
+      if (op === 4 && (vertical.active() || gp.active())) throw Error('CANCEL VNAV');
       if (!mod || !h.pending) throw Error('NO MOD');
       await preview(null);
       if (op === 4) {
@@ -501,6 +571,7 @@ export function d6Start(h, s, repo) {
   }
   h.d6 = {
     vertical,
+    gp,
     step,
     poll,
     action,

@@ -77,7 +77,7 @@ async function test() {
   await interrupted;
   for (const get of readers) assert.equal(get(read, t + 1).primary, 'Climb');
   for (let i = 1; i <= 4; i++) {
-    for (const page of [8, 2]) {
+    for (const page of [8, 2, 11]) {
       await write(data, Date.now());
       const { text, calls } = draw(page, i, true);
       assert(
@@ -117,20 +117,50 @@ async function test() {
             'range ring ' + ring
           );
       }
+    for (const video of ['TERR', 'WX']) {
+      for (const visible of [true, false]) {
+        const center = draw(11, i, visible, video);
+        assert(center.text.includes('20 NM') && center.text.includes('TCAS TA/RA'));
+        assert(
+          center.text.some((s) => s.includes(video === 'WX' ? 'WX ON' : visible ? 'TAWS' : 'TERR WAIT'))
+        );
+        for (let ring = 1; ring <= 5; ring++)
+          assert(
+            center.calls.some(
+              (c) => c[0] === 'arc' && c[1] === 400 && c[2] === 380 && c[3] === (292 * ring) / 5
+            )
+          );
+        if (visible)
+          assert(
+            center.calls.some(
+              (c) =>
+                c[0] === 'arc' &&
+                c[1] === 400 &&
+                c[2] === 380 &&
+                c[3] === 292 &&
+                Math.abs(c[5] - c[4] - (video === 'WX' ? Math.PI / 2 : 2 * Math.PI)) < 1e-6
+            )
+          );
+      }
+    }
     const chart = draw(7, i, true, 'TERR');
     assert(chart.text.includes('TERR MSL'), chart.text.join('|'));
-    assert(chart.calls.some(c=>c[0]==='clearRect'&&c[1]===0&&c[2]===0&&c[3]===800&&c[4]===760));
+    assert(
+      chart.calls.some(
+        (c) => c[0] === 'clearRect' && c[1] === 0 && c[2] === 0 && c[3] === 800 && c[4] === 760
+      )
+    );
     const terrain = draw(10, i, true, 'TERR');
     assert(terrain.text.includes('TAWS') && terrain.text.includes('TERR REL'));
-    assert(terrain.calls.some(c=>c[0]==='arc'&&c[1]===400&&c[2]===610&&c[3]===515));
-    assert(!terrain.text.some(t=>t.includes('WX ON')));
+    assert(terrain.calls.some((c) => c[0] === 'arc' && c[1] === 400 && c[2] === 610 && c[3] === 515));
+    assert(!terrain.text.some((t) => t.includes('WX ON')));
     assert(draw(10, i, false, 'TERR').text.includes('TERR WAIT'));
     assert(draw(2, i, true, 'TERR').text.includes('TAWS'));
     const ske = draw(9, i, false);
     assert(ske.text.includes('NOT BUILT'));
   }
   console.log(
-    'OFFLINE ONLY - four compiled MFDs, atomic traffic frames, map and TFC alerts, arrows, ground suppression, clear WXR / MAP ranges, full CHART, TAWS, SKE'
+    'OFFLINE ONLY - four compiled MFDs, atomic traffic frames, forward and centered MAP and TFC alerts, arrows, ground suppression, clear WXR / MAP ranges, full CHART, TAWS, SKE'
   );
 }
 test().catch((e) => {

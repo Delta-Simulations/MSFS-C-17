@@ -5,7 +5,7 @@ export function rrVideo(mode: number, read: SimRead, side: string): Video {
   const key = 'L:RR17_' + side;
   if (mode === 10) return read(key + '_PPI_TERR', 'Bool') ? 'TERR' : 'WX';
   if (mode === 7) return 'TERR'; // The chart stays north-up.
-  if (mode !== 2) return 'OFF';
+  if (mode !== 2 && mode !== 11) return 'OFF';
   switch (read(key + '_VIDEO', 'number')) {
     case 1:
       return 'OFF';

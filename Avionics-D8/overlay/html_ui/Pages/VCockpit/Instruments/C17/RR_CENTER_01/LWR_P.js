@@ -655,6 +655,139 @@
         });
     }
 
+    // Display choice is independent of both autopilot tuning and the opposite seat.
+    function rrNavDisplay(read, side, mission = rrNext(read)) {
+        const key = 'L:RR17_' + side + '_NAV_DISPLAY';
+        const drives = read('GPS DRIVES NAV1', 'Bool');
+        const rx = read('AUTOPILOT NAV SELECTED', 'number') === 2 ? 2 : 1;
+        const knob = read(key, 'number');
+        const manual = read(key + '_SET', 'Bool') === 1;
+        const auto = !manual &&
+            !knob &&
+            drives === 0 &&
+            ['NAV1 LOCK', 'APPROACH HOLD', 'GLIDESLOPE ARM', 'GLIDESLOPE ACTIVE'].some((k) => read('AUTOPILOT ' + k, 'Bool') === 1);
+        const pos = auto ? rx : knob || 0;
+        const finite = (n) => (typeof n === 'number' && Number.isFinite(n) ? n : null);
+        const miles = (d) => (d >= 0 ? finite(d) : null);
+        const empty = {
+            name: '',
+            supported: true,
+            gps: false,
+            selected: false,
+            valid: false,
+            loc: false,
+            ident: '',
+            course: null,
+            distance: null,
+            cdi: null,
+            gsi: null,
+        };
+        if (pos === 1 || pos === 2) {
+            const nav = (name, unit = 'Bool') => read('NAV ' + name + ':' + pos, unit);
+            const valid = nav('HAS NAV') === 1;
+            const dme = nav('HAS DME') === 1;
+            const loc = nav('HAS LOCALIZER') === 1;
+            const selected = drives === 0 && pos === rx;
+            let gsi = null;
+            if (valid && loc && nav('HAS GLIDE SLOPE') === 1) {
+                gsi = finite(nav('GSI', 'number'));
+                if (gsi === null && selected && read('HSI GSI NEEDLE VALID', 'Bool') === 1)
+                    gsi = finite(read('HSI GSI NEEDLE', 'number'));
+            }
+            return Object.assign(Object.assign({}, empty), { name: (loc ? 'LOC ' : 'VOR ') + pos, valid,
+                selected,
+                loc, ident: valid || dme ? nav('IDENT', 'string') || '' : '', course: valid ? finite(nav('OBS', 'degrees')) : null, distance: dme ? miles(nav('DME', 'nautical miles')) : null, cdi: valid ? finite(nav('CDI', 'number')) : null, gsi });
+        }
+        if (pos !== 0)
+            return Object.assign(Object.assign({}, empty), { name: ['TAC', 'ETAC', 'SKE'][pos + 3] || 'NAV', supported: false });
+        const active = read('GPS IS ACTIVE WAY POINT', 'Bool') === 1;
+        const id = active ? read('GPS WP NEXT ID', 'string') || '' : '';
+        const selected = drives === 1;
+        // If the hidden FMS is tracking a route without owning the simulator GPS,
+        // never pair its fix with the course or deviation from an unrelated GPS leg.
+        if (mission && read('L:RR17_D1_5_GUIDE', 'number') !== 1 && (!active || id !== mission)) {
+            return Object.assign(Object.assign({}, empty), { name: 'MSN', gps: true, valid: true, ident: mission, distance: miles(read('L:RR17_D1_5_NEXTDIST', 'number')) });
+        }
+        let cdi = null;
+        if (active && selected)
+            cdi = finite(read('HSI CDI NEEDLE', 'number'));
+        if (active && cdi === null) {
+            const scale = finite(read('GPS CDI SCALING', 'meters'));
+            const xtk = finite(read('GPS WP CROSS TRK', 'meters'));
+            if (scale !== null && scale > 0 && xtk !== null)
+                cdi = (127 * xtk) / scale;
+        }
+        return Object.assign(Object.assign({}, empty), { name: 'MSN GPS', gps: true, selected, valid: active, ident: id || mission, course: active ? finite(read('GPS WP DESIRED TRACK', 'degrees')) : null, distance: active ? miles(read('GPS WP DISTANCE', 'nautical miles')) : null, cdi });
+    }
+    function rrNext(read) {
+        const val = (k) => read('L:RR17_D1_5_' + k, 'number');
+        const age = Date.now() - (val('BEATHI') * 1000000 + val('BEAT'));
+        if (!Number.isFinite(age) ||
+            age > 6000 ||
+            age < -5000 ||
+            val('STATE') !== 2 ||
+            val('TRACK') !== 1 ||
+            (val('SUSP') && val('RW_TRACK') !== 1))
+            return '';
+        let code = val('NEXT'), name = '';
+        if (!Number.isSafeInteger(code) || code <= 0 || code >= Math.pow(37, 7))
+            return '';
+        while (code) {
+            const n = code % 37;
+            if (!n)
+                return '';
+            name = (n - 1).toString(36).toUpperCase() + name;
+            code = Math.floor(code / 37);
+        }
+        return name;
+    }
+
+    // NEXT and NEXTDIST describe the active LNAV leg. The CDU leg list can be
+    // unavailable during publication or show a pending MOD with different indices.
+    function progressRows(read, plan) {
+        const get = (key) => read('L:RR17_D1_5_' + key, 'number');
+        const stamp = (key) => get(key + 'HI') * 1000000 + get(key);
+        const status = (message) => ({ next: [message, '', 'STATUS'], detail: [] });
+        const target = (source, name, distance, offPath = false) => ({
+            next: [
+                name,
+                Number.isFinite(distance) && distance >= 0 ? distance.toFixed(1) + ' NM' : 'NO DATA',
+                source + ' NEXT',
+                'DISTANCE',
+            ],
+            detail: offPath ? ['OFF PATH'] : [],
+        });
+        if (get('STATE') === 2) {
+            const age = Date.now() - stamp('BEAT');
+            if (!Number.isFinite(age) || age > 6000 || age < -5000)
+                return status('FMS STALE');
+            const serial = stamp('SERIAL');
+            if (!(serial > 0) || stamp('COMMIT') !== serial)
+                return status('FMS UPDATING');
+            const index = get('LEG');
+            const legs = plan && !plan.mod && plan.serial === serial ? plan.legs : null;
+            const last = legs && legs.length && index === legs.length;
+            if (get('SUSP') === 1 && get('RW_TRACK') !== 1)
+                return status(last ? 'END / SUSP' : 'SUSPENDED');
+            if (get('TRACK') !== 1) {
+                if (legs && legs.length && index > legs.length)
+                    return status('END OF PLAN');
+                return status('NO TRACK');
+            }
+            const name = rrNext(read);
+            const distance = get('NEXTDIST');
+            const offPath = Math.abs(get('XTK')) > 5;
+            if (stamp('COMMIT') !== serial || stamp('SERIAL') !== serial)
+                return status('FMS UPDATING');
+            return name ? target('FMS', name, distance, offPath) : status('NO FIX ID');
+        }
+        // Native GPS direct-to can have a valid waypoint without a full flight plan.
+        const active = read('GPS IS ACTIVE WAY POINT', 'Bool') === 1;
+        const id = active && String(read('GPS WP NEXT ID', 'string') || '').trim();
+        if (id)
+            return target('GPS', id, read('GPS WP DISTANCE', 'nautical miles'));
+        return status(active || read('GPS IS ACTIVE FLIGHT PLAN', 'Bool') === 1 ? 'NO TARGET' : 'NO ROUTE');
+    }
     function readFms(io, cache) {
         const get = (k) => io.read('L:RR17_D1_5_' + k, 'number'), stamp = (k) => get(k + 'HI') * 1000000 + get(k === 'CDU_' ? 'CDU_LO' : k);
         const id = stamp('SERIAL'), age = Date.now() - stamp('BEAT');
@@ -2219,6 +2352,7 @@
             constructor() {
                 super(...arguments);
                 this.root = null;
+                this.pickDirect = false;
             }
             get templateID() {
                 return 'RR17_' + tag;
@@ -2448,6 +2582,7 @@
             goto(p) {
                 this.skeReturn = undefined;
                 this.d6hold = false;
+                this.pickDirect = false;
                 this.rrSelect = false;
                 this.rrInsert = false;
                 this.gpsLoad = false;
@@ -2853,12 +2988,35 @@
                     }
                     if (p === 'VNAV' && this.shared && ['L5', 'R5'].includes(k))
                         return this.d6(k === 'L5' ? 12 : 13);
+                    if (p === 'ALEGS' && this.shared && !this.shared.mod && !this.d6hold && k === 'R6') {
+                        if (x) {
+                            const matches = [];
+                            this.shared.legs.forEach((l, i) => { if (l[0] === x && x !== 'DISCONT')
+                                matches.push(i); });
+                            if (!matches.length)
+                                return this.fail('NOT IN ACT PLAN');
+                            if (matches.length === 1)
+                                return this.d6(1, matches[0], '');
+                            this.pageNo = Math.floor(matches[0] / 5);
+                            this.scratch = '';
+                            this.pickDirect = true;
+                            this.msg = 'SELECT DUPLICATE';
+                        }
+                        else {
+                            this.pickDirect = !this.pickDirect;
+                            if (this.pickDirect)
+                                this.msg = 'LEFT KEY OR IDENT';
+                        }
+                        return this.paint();
+                    }
                     if (p === 'ALEGS' && this.shared && row <= 5) {
                         const idx = this.pageNo * 5 + row - 1;
                         if (!this.shared.legs[idx])
                             return this.fail('SELECT FIX');
                         if (this.shared.mod)
                             return this.fail('EXEC OR CANCEL');
+                        if (this.pickDirect && n === 2)
+                            return this.fail('USE LEFT KEY');
                         if (n === 2)
                             return this.d6(3, idx, x);
                         if (this.d6hold)
@@ -3537,11 +3695,6 @@
                 const simPos = (n, u, d) => number('GPS POSITION ' + n, u, d);
                 const next = trim(r('GPS WP NEXT ID', 'string')), mfd = side + 1;
                 const flight = io.yes('GPS IS ACTIVE FLIGHT PLAN') && next;
-                const fmsLeg = this.shared &&
-                    !this.shared.mod &&
-                    r('L:RR17_D1_5_TRACK', 'number') === 1 &&
-                    r('L:RR17_D1_5_SUSP', 'number') === 0 &&
-                    this.shared.legs[r('L:RR17_D1_5_LEG', 'number') - 1];
                 const rr = (k) => flag('L:RR17_' + seat + '_' + k);
                 const end = ['', 'INDEX>'];
                 let title = '', rows = [];
@@ -3612,7 +3765,7 @@
                         ];
                     }
                     else {
-                        title = f.mod ? 'MOD LEGS EXEC' : this.d6hold ? 'HOLD 090R' : 'ACT LEGS';
+                        title = f.mod ? 'MOD LEGS EXEC' : this.d6hold ? 'HOLD 090R' : this.pickDirect ? 'DIRECT TO' : 'ACT LEGS';
                         for (let i = 0; i < 5; i++) {
                             const j = o * 5 + i, l = f.legs[j];
                             if (!l) {
@@ -3622,13 +3775,13 @@
                             rows.push(l[0] === 'DISCONT'
                                 ? ['DISCONTINUITY']
                                 : [
-                                    l[0],
+                                    this.pickDirect && !f.mod ? '<' + l[0] : l[0],
                                     l[2] || l[3] ? (l[3] || '---') + '/' + (l[2] || '----') : l[1],
                                     (!f.mod && r('L:RR17_D1_5_LEG', 'number') === j + 1 ? 'ACT ' : '') + String(j + 1),
                                     l[0] === f.exit ? 'SID EXIT' : l[0] === f.entry ? 'STAR ENTRY' : '',
                                 ]);
                         }
-                        rows.push(['<FLT PLN', f.mod ? 'CANCEL>' : 'INDEX>']);
+                        rows.push(['<FLT PLN', f.mod ? 'CANCEL>' : this.d6hold ? 'INDEX>' : this.pickDirect ? 'BACK>' : 'DIRECT TO>']);
                     }
                 }
                 else if (p === 'FIXLIST') {
@@ -4067,17 +4220,9 @@
                 }
                 else if (p === 'PROG') {
                     title = 'PROGRESS';
+                    const progress = progressRows(r, this.shared);
                     rows = [
-                        [
-                            fmsLeg ? fmsLeg[0] : flight || '-----',
-                            fmsLeg
-                                ? number('L:RR17_D1_5_NEXTDIST', 'number', 1) + ' NM'
-                                : flight
-                                    ? number('GPS WP DISTANCE', 'nautical miles', 1) + ' NM'
-                                    : '---',
-                            fmsLeg ? 'FMS NEXT' : 'NEXT',
-                            'DISTANCE',
-                        ],
+                        progress.next,
                         [
                             number('GROUND VELOCITY', 'knots'),
                             number('GPS GROUND MAGNETIC TRACK', 'degrees'),
@@ -4091,7 +4236,7 @@
                             'VS FPM',
                         ],
                         [number('FUEL TOTAL QUANTITY WEIGHT', 'pounds'), '', 'FUEL LB'],
-                        [],
+                        progress.detail,
                         end,
                     ];
                 }

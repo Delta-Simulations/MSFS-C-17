@@ -70,6 +70,6 @@ export function rnavConstraint(p, i: number, airports, s) {
     let target = Math.round(z.altitude1 / 0.3048);
     if (!Number.isFinite(target) || (!runway && target <= 0)) return;
     if (!runway && z.altDesc === v.AtOrAbove) target += 120;
-    return { target, runway, leg: j, extra };
+    return { target, runway, leg: j, extra, buffered: !runway && z.altDesc === v.AtOrAbove };
   }
 }

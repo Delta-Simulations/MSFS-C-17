@@ -319,9 +319,10 @@ export function rrLayers(canvas, device: number) {
       const radar = video === 'WX',
         ppi = mode === 10,
         chart = mode === 7,
-        scale = chart ? 360 : ppi ? (taws ? 515 : 590) : 476,
-        half = chart ? 405 : ppi ? 590 : radar ? 476 : 630,
-        y = chart ? 380 : ppi ? (taws ? 610 : 676) : 565;
+        centered = mode === 11,
+        scale = centered ? 292 : chart ? 360 : ppi ? (taws ? 515 : 590) : 476,
+        half = centered ? scale : chart ? 405 : ppi ? 590 : radar ? 476 : 630,
+        y = centered || chart ? 380 : ppi ? (taws ? 610 : 676) : 565;
       const selected = read('L:RR17_' + side + '_WX_GAIN', 'number') || 0;
       if (radar && gain !== selected) {
         const factor = [1, 0.55, 1.8][selected] || 1;
@@ -362,7 +363,7 @@ export function rrLayers(canvas, device: number) {
       }
       page = mode;
       root.style.transform =
-        !radar && (mode === 2 || ppi)
+        !radar && (mode === 2 || centered || ppi)
           ? 'scale(1.045,1.067) rotate(' + -h + 'deg) scale(' + 1 / 1.045 + ',' + 1 / 1.067 + ')'
           : 'rotate(0deg)';
       const img = root.querySelector('img');

@@ -38,9 +38,38 @@ export function d6Vertical(read, write, send) {
     reason = n;
     write('VSTATE', n);
   }
-  function stop(n) {
+  // Removing the coupling alone leaves MSFS flying the last VS setpoint.
+  // Drop only a rate that still belongs to us. GP and ALT capture take over
+  // directly, so a zero-rate command must not race those transfers.
+  function stop(n, transfer = false) {
+    const previous = armed;
     armed = null;
     status(n || 0);
+    if (
+      transfer ||
+      !previous ||
+      previous.rate === null ||
+      previous.rate === 0 ||
+      !ap('MASTER') ||
+      yes('SIM ON GROUND') ||
+      !ap('VERTICAL HOLD') ||
+      ap('ALTITUDE LOCK') ||
+      ap('APPROACH HOLD') ||
+      ap('GLIDESLOPE ARM') ||
+      ap('GLIDESLOPE ACTIVE') ||
+      ap('FLIGHT LEVEL CHANGE')
+    )
+      return;
+    const feedback = setpoint();
+    if (!Number.isFinite(feedback) || Math.abs(feedback - previous.rate) > 60) return;
+    const failed = () => {
+      if (!armed && reason === n) status(5);
+    };
+    try {
+      Promise.resolve(send('AP_VS_VAR_SET_ENGLISH', 0)).catch(failed);
+    } catch (_) {
+      failed();
+    }
   }
   function descent(x: VerticalSample) {
     return approachDescent({
@@ -154,7 +183,6 @@ export function d6Vertical(read, write, send) {
       const cue = x.path && x.good && x.owns && !x.suspended ? descent(x) : undefined;
       if (!cue || cue.status !== 'TRACK') {
         if (cue && cue.status === 'PILOT') return stop(4);
-        if (!ap('ALTITUDE LOCK')) command('AP_VS_VAR_SET_ENGLISH', 0);
         return stop(cue && cue.status === 'HANDOFF' ? 7 : 8);
       }
       if (a.rate === null || (t - a.sent >= 1000 && cue.rate !== a.rate)) {
@@ -181,7 +209,7 @@ export function d6Vertical(read, write, send) {
     if (remaining <= 35) {
       capture = t;
       command('AP_ALT_HOLD_ON', 1);
-      stop(6);
+      stop(6, true);
       return;
     }
     if (x.dist <= 0.2 || Math.abs(x.vs) > 3300 || Math.sign(x.vs) !== a.direction) return stop(4);

@@ -70,8 +70,9 @@ export function drawTraffic(
   side: Side,
   frame: TrafficFrame
 ) {
-  if (mode !== 2 && mode !== 8) return;
-  const map = mode === 2;
+  const centered = mode === 11,
+    map = mode === 2 || centered;
+  if (!map && mode !== 8) return;
   g.save();
   g.setLineDash([]);
   g.textBaseline = 'middle';
@@ -80,8 +81,19 @@ export function drawTraffic(
   const pos = { lat: read('PLANE LATITUDE', 'degrees'), lon: read('PLANE LONGITUDE', 'degrees') };
   const heading = read('PLANE HEADING DEGREES TRUE', 'degrees');
   const ground = frame.status === 'GROUND' || !!read('SIM ON GROUND', 'Bool');
+  if (centered) {
+    g.fillStyle = ground || frame.status === 'LIVE' ? cyan : amber;
+    const available = frame.status === 'LIVE' && [pos.lat, pos.lon, heading].every(Number.isFinite);
+    g.textAlign = 'left';
+    g.fillText(
+      ground ? 'TFC STBY' : available ? 'TCAS TA/RA' : frame.status === 'LIVE' ? 'TFC POS' : 'TFC WAIT',
+      25,
+      704
+    );
+    g.textAlign = 'center';
+  }
   if (ground || frame.status !== 'LIVE' || ![pos.lat, pos.lon, heading].every(Number.isFinite)) {
-    if (!map || !ground) {
+    if (!centered && (!map || !ground)) {
       g.fillStyle = ground ? cyan : amber;
       g.fillText(
         ground ? 'TFC STBY' : frame.status === 'LIVE' ? 'TFC POS' : 'TFC WAIT',
@@ -93,11 +105,11 @@ export function drawTraffic(
     return;
   }
   const range = [5, 10, 20, 40, 80, 160, 320][read('L:RR17_' + side + '_RANGE', 'enum')] || 20;
-  const radius = map ? 476 : 296,
-    cy = map ? 565 : 375;
+  const radius = centered ? 292 : map ? 476 : 296,
+    cy = centered ? 380 : map ? 565 : 375;
   g.save();
   g.beginPath();
-  if (map) g.rect(15, 90, 770, 541);
+  if (map && !centered) g.rect(15, 90, 770, 541);
   else g.arc(400, cy, radius + 2, 0, Math.PI * 2);
   g.clip();
   // Render the SDK's higher alert levels last, so ordinary traffic cannot obscure them.

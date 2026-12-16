@@ -114,7 +114,7 @@ export function rrNext(read: SimRead) {
     age < -5000 ||
     val('STATE') !== 2 ||
     val('TRACK') !== 1 ||
-    val('SUSP')
+    (val('SUSP') && val('RW_TRACK') !== 1)
   )
     return '';
   let code = val('NEXT'),

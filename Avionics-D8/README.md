@@ -63,7 +63,21 @@ OFFLINE ONLY for the revised importer. The tablet loads H1Routes.js and shares t
 
 **OFFLINE ONLY** for this build. On either side, use ND to select MAP. The RDR key cycles terrain, off and weather. On the PPI radar page the same key alternates weather and terrain. The chart keeps the north-up elevation layer. The outer range knob changes the map range and the inner knob changes the radar range. Each MFD has separate BRT and BKGND rocker settings. Native WX needs precipitation to show returns.
 
-For an RNAV approach in MSFS, select a lower altitude, confirm GPS NAV and AP engagement, then use VNAV > AUTO VS. The simulator guidance uses vertical speed toward the next supported crossing altitude. It stops issuing descent rates at the selected altitude margin or 1,000 ft AGL and leaves AP disconnect to the pilot. Verify each crossing and take over if the CDU shows CHECK PATH. The KDJT trial used temporary guidance. This build still needs its own flight check.
+### Centered map and engine display
+
+**OFFLINE ONLY** — Repeated ND presses cycle forward MAP, compass, CHART and centered MAP. The centered view uses a heading-up rose and four dotted rings at fifths of the selected range. It shares the forward view's RDR, range and declutter controls. The active waypoint block shows distance and signed cross-track error. ETA and TTG are estimates to that waypoint at the current ground speed. The PFD has softer sky and ground colors. The expanded ENG page groups four C-17 engines under green scales, with white readings unless an alert or data flag applies.
+
+**OFFLINE ONLY** — On either MAP, a thin cyan curve projects measured motion up to 45 seconds ahead, limited to a 90-degree turn and the displayed range. It hides below 15 knots and when shorter than the aircraft symbol. It can appear with no route. The magenta line is the planned path. The curve sends no flight commands.
+
+### Active route and simulated RNAV
+
+**OFFLINE ONLY** — On ACT LEGS press DIRECT TO on the lower right and choose the left key beside the intended active-plan fix. You can also type a unique fix, then press DIRECT TO. Review MOD LEGS before EXEC or CANCEL. PROG uses fresh FMS leg data first and reports stale or suspended guidance. The last tracked runway can remain visible when sequencing stops at the end of the plan.
+
+**OFFLINE ONLY** — AUTO VS checks intervening altitude windows before targeting an exact altitude. For an RNAV arrival in MSFS, confirm the active approach and transition, engage AP and GPS NAV and select a lower altitude for VNAV > AUTO VS if needed. The pilot remains responsible for reaching the intercept from below. APR requests GP ARM when the active approach leg has a supported runway glidepath. It will not start an automatic descent from far above the path. The green GP annunciation requires acknowledgement of the vertical speed command. Press APR again to cancel. The controller yields to a pilot mode or setpoint change. A CHECK GP message requires pilot attention.
+
+**OFFLINE ONLY** — This uses the selected facility's runway angle and crossing height with SDK leg distances, then commands the simulator's vertical-speed servo. It does not tune a radio or select an approach. Native radio APR is preserved. At about 1,000 ft radio height the controller shows HANDOFF and requests zero vertical speed if it still owns the command. It leaves AP disconnect to the pilot. The synthetic replay acknowledges commands immediately. Live aircraft response, terrain, radar and turn timing need in-sim checks.
+
+**NOT BUILT** — Automatic flare, touchdown and rollout. No guidance is inferred through a discontinuity, hold or missing runway angle.
 
 ## Review
 Edit the [TypeScript source alongside the aircraft instruments](../src/instruments/src/RR17/README.md). From the repository root, run npm run build:d8 and npm run test:d8 with the existing project dependencies installed. The overlay contains the generated JavaScript and can be installed without a compiler. The cockpit model transforms live under source/.

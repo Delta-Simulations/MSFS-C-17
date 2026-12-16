@@ -56,6 +56,16 @@ if(process.env.D6){
   assert(h.pending,cdu.msg);await new Promise(r=>setTimeout(r,650));cdu.syncFms();assert(cdu.shared.mod);
   await cdu.press('R6');assert(!h.pending,cdu.msg);await new Promise(r=>setTimeout(r,650));cdu.syncFms();assert(!cdu.shared.mod);
   console.log('PASS HOLD via CDU mailbox, shared MOD and CANCEL')
+  await cdu.press('LEGS');assert.equal(cdu.model().rows[5][1],'DIRECT TO>');
+  await cdu.press('R6');assert.equal(cdu.model().title,'DIRECT TO');
+  assert(cdu.model().rows[1][0].startsWith('<'));
+  await cdu.press('R6');assert.equal(cdu.model().title,'ACT LEGS');
+  cdu.scratch='ZZZZ';await cdu.press('R6');assert.equal(cdu.msg,'NOT IN ACT PLAN');assert(!h.pending);
+  cdu.scratch='QUIZR';await cdu.press('R6');assert.equal(h.pending?.op,1,cdu.msg);
+  await new Promise(r=>setTimeout(r,650));cdu.syncFms();assert(cdu.shared.mod);
+  await cdu.press('R6');await new Promise(r=>setTimeout(r,650));cdu.syncFms();assert(!cdu.shared.mod);
+  console.log('OFFLINE ONLY - visible DIRECT TO, matching active fix, MOD and cancel');
+
  }finally{clearInterval(worker)}
 }
 console.log('PASS active pages, paging, separate local draft');
