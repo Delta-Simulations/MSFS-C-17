@@ -36,7 +36,7 @@ function rr17WacapInputs(useSimVar) {
 function rr17WacapScroll(react, messages, requested, limit, setScroll) {
   const ids = messages.map(message => message.id);
   const previous = react.useRef([]);
-  const reset = ids.some(id => !previous.current.includes(id));
+  const reset = ids.some(id => previous.current.indexOf(id) < 0);
   const pos = reset || !Number.isFinite(requested) ? 0 : Math.max(0, Math.min(Math.trunc(requested), limit));
   react.useEffect(() => {
     previous.current = ids;
@@ -68,7 +68,11 @@ function wacap(html) {
       'const { Park_brake, Speed_brake, Landing_light, Taxi_light } = rr17WacapInputs(useSimVar);'].join(nl);
     part = once(part, bindings, code);
     // A transfer between tanks can change the imbalance at constant total fuel.
-    return once(part, /SlatDisable\]\);/g, 'SlatDisable, Fuel_Delta]);');
+    part = once(part, /SlatDisable\]\);/g, 'SlatDisable, Fuel_Delta]);');
+    // Reserve the top, third and seventh lines for the three fixed advisories.
+    // Leave their slots empty when the respective switches are off.
+    return once(part, /609 \+ index \* 13/g,
+      '609 + ({ 1: 0, 5: 2, 2: 6, 4: 3, 8: 4, 6: 7, 7: 8 })[message.id] * 21');
   });
   edit('WACAP_Right', (part) => {
     part = once(part, /Para_R,\s*MAIN_PWR,\s*MAIN_PWR\]\);/g,

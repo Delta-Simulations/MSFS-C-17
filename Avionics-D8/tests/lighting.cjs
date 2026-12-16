@@ -29,7 +29,7 @@ assert.equal(lighting(g, result.xml).xml, result.xml);
 assert.equal(JSON.stringify(g), generated);
 assert.deepEqual(card.emissiveTexture, card.pbrMetallicRoughness.baseColorTexture);
 assert.deepEqual(card.emissiveFactor, [1, 0.4, 0.08]);
-assert.deepEqual(letters.emissiveFactor, [0.48, 1, 0.86]);
+assert.deepEqual(letters.emissiveFactor, [0.22, 1, 0.18]);
 const code = result.xml.match(fill)[0].match(/<EMISSIVE_CODE>([\s\S]*?)<\/EMISSIVE_CODE>/)[1].trim();
 function level(light, down, power, pot) {
   const inputs = {

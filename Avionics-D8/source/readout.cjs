@@ -24,6 +24,11 @@ function render(html) {
   result = require('./wacap.cjs')(result);
   result = require('./afcs-readout.cjs')(result);
   result = require('./overhead.cjs').readout(result);
+  // Match XML_Warnings, used by the WAP, AFCS and overhead display materials.
+  // Delta's default gate is the wiper circuit. Its switch is independent.
+  const gate = 'circuit: "81"';
+  assert.equal(result.split(gate).length, 2, 'Unexpected READOUT power gate');
+  result = result.replace(gate, 'circuit: "65"');
   const match = /<script id="READOUT_BUNDLED_LOGIC">([\s\S]*?)<\/script>/.exec(result);
   assert(match && match[1].includes('RR17Radio(useSimVar, jsxRuntime)'));
   new vm.Script(match[1], { filename: generated });

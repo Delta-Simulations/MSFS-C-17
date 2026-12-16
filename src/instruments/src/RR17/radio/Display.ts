@@ -31,7 +31,7 @@ export default function renderRadio(useSimVar: ReadHook, jsxRuntime: { jsx: Jsx;
   const secure = read('L:C17_Nav_System_Secured', 'enum');
   const ident = read('A:TRANSPONDER IDENT:1', 'bool') === 1;
   const code = read('A:TRANSPONDER CODE:1', 'enum');
-  const squawk = /^[0-7]{1,4}$/.test(String(code)) ? String(code).padStart(4, '0') : '';
+  const squawk = /^[0-7]{1,4}$/.test(String(code)) ? ('000' + code).slice(-4) : '';
   const radios: Record<number, Radio> = {};
   for (const n of [1, 2]) {
     const spacing = read('A:COM SPACING MODE:' + n, 'enum');

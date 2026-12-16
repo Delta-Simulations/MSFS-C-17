@@ -192,6 +192,9 @@ if (process.argv[2]) {
   assert.notEqual(readout.original, readout.generated);
   assert.equal(result.split(bundle).length, 2);
   assert(result.includes('RR17Radio(useSimVar, jsxRuntime)'));
+  assert(result.includes('circuit: "65"') && !result.includes('circuit: "81"'));
+  assert(!result.includes('...rr17OverheadText') && !result.includes('.padStart('));
+  assert.throws(() => readout.render(original.replace('circuit: "81"', 'circuit: "0"')), /power gate/);
   assert.throws(() => readout.render(result), /READOUT/);
   assert.throws(() => readout.render(original.replace('/C17/READOUT/template.js', '')), /READOUT/);
   assert.equal(readout.render(original).toString('utf8'), result);
