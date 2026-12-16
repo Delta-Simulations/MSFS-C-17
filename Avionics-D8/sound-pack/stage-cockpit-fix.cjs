@@ -15,7 +15,7 @@ assert.equal(p.basename(qa), 'D8-screen-qa');
 assert(!qa.toLowerCase().includes('community'));
 const community = p.dirname(delta);
 const base = p.basename(delta), paint = 'rr17-charleston-8k', deck = 'rr17-c17-flightdeck';
-const patch = p.join(qa, 'charleston-v33', 'cockpit-fix');
+const patch = p.join(qa, 'charleston-v33', 'cockpit-fix-2');
 const read = file => fs.readFileSync(file);
 const json = file => JSON.parse(read(file).toString('utf8').replace(/^\uFEFF/, ''));
 const receipt = json(p.join(qa, 'charleston-v33', 'installed-v33.json'));
@@ -36,7 +36,8 @@ assert.equal(sha(local(model+'RR17Cockpit.bin')), 'd4e94c7d4b0039ab01901154a5a60
 const panel = 'SimObjects/Airplanes/C17/Panel/panel.cfg';
 assert(local(panel).equals(built(panel)) && local(panel).includes('C17/READOUT/RR17.html'));
 const original = category(JSON.parse(local(gltf)),local(xml).toString('utf8'));
-const migrated = zones(original.g,original.xml);
+const bound = zones(original.g,original.xml);
+const migrated = require('../source/starter-lenses.cjs')(bound.g,bound.xml);
 assert.deepEqual(migrated.g,JSON.parse(built(gltf)));
 assert.equal(migrated.xml,built(xml).toString('utf8'));
 const html = readout.render(local(readout.original).toString('utf8'));
