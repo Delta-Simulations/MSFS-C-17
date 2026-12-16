@@ -130,6 +130,7 @@ function verifyPedestal() {
   model = require('./source/overhead.cjs').model(model.g, model.xml);
   model = require('./source/lighting.cjs')(model.g, model.xml);
   model = require('./source/dashboard.cjs')(model.g, model.xml);
+  model = require('./source/zone-controls.cjs')(model.g, model.xml);
   for (const [name, content] of [
     [gltf, JSON.stringify(model.g)],
     [xml, model.xml],

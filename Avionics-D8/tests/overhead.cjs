@@ -18,7 +18,8 @@ function sample(values) {
 }
 const missing = 'NOT BUILT';
 const empty = { rpm: missing, hyd: Array(4).fill(missing), fuel: Array(4).fill(missing),
-  supply: [missing, missing], missing };
+  supply: [missing, missing], missing, discharge: [missing,missing], inlet: Array(3).fill(missing),
+  zones: Array(3).fill(missing), temp: Array(4).fill(missing), qty: Array(4).fill(missing) };
 assert.deepEqual(sample({}), empty);
 for (const invalid of [NaN, Infinity, -1, null, '23']) {
   assert.deepEqual(sample({ 'A:APU PCT RPM': invalid, 'A:ENG HYDRAULIC PRESSURE:4': invalid,
@@ -27,20 +28,23 @@ for (const invalid of [NaN, Infinity, -1, null, '23']) {
 const signals = {
   'A:APU PCT RPM': 98.67,
   'A:BLEED AIR APU': 0, 'A:APU BLEED PRESSURE RECEIVED BY ENGINE': 27,
+  'A:AMBIENT TEMPERATURE': 20, 'A:SIM ON GROUND': 1, 'E:ABSOLUTE TIME': 2000,
 };
 for (let i = 1; i <= 4; i++) {
   signals['A:ENG HYDRAULIC PRESSURE:' + i] = [0, 144000, 432000, 583200][i - 1];
+  signals['A:ENG HYDRAULIC QUANTITY:' + i] = 100;
   signals['A:FUELSYSTEM TANK WEIGHT:' + i] = [0, 41249, 35350, 34697][i - 1];
   signals['A:BLEED AIR ENGINE:' + i] = i === 4 ? 0 : true;
   signals['A:TURB ENG BLEED AIR:' + i] = [45, 36, 12, 60][i - 1];
 }
 const data = sample(signals);
 assert.deepEqual(data, { rpm: 99, hyd: [0, 1000, 3000, 4050], fuel: [0, 41200, 35400, 34700],
-  supply: [45, 12], missing });
+  supply: [45, 12], missing, discharge: ['68','68'], inlet: ['68','68','68'], zones: ['68','68','68'],
+  temp: ['20','20','20','20'], qty: ['7.7','15.8','7.7','7.2'] });
 assert.deepEqual(sample({ ...signals, 'A:BLEED AIR APU': 1 }).supply, [45, 27]);
 assert.deepEqual(sample({ ...signals, 'A:BLEED AIR ENGINE:3': false }).supply, [45, missing]);
 for (const [name, unit] of firstHooks) {
-  if (name.includes('HYDRAULIC')) assert.equal(unit, 'psf');
+  if (name.includes('HYDRAULIC')) assert.equal(unit, name.includes('QUANTITY') ? 'percent' : 'psf');
   if (name.includes('TANK')) assert.equal(unit, 'pounds');
 }
 assert.equal(overhead.text(45, 32, true).children, 'SRC 45');
@@ -91,7 +95,9 @@ if (process.argv[2]) {
   assert(!component.includes('APU_PCT * 4'));
   const make = vm.runInNewContext('(useSimVar, react, jsxRuntime, setTimeout, clearTimeout) => {' +
     component + ' return Ap_Disp; }', {});
-  let mode, ref, timer, priorMode;
+  let mode, timer, priorMode;
+  const refs = [];
+  let index = 0;
   const el = (name, props) => name === 'text' ? props : props.children;
   signals['L:C17_Fuel_Qty_Sel'] = 1;
   const ap = make((key, unit) => {
@@ -99,14 +105,25 @@ if (process.argv[2]) {
     return [signals[key] ?? 0];
   }, {
     useState(initial) { mode ??= initial; return [mode, next => { mode = next; }]; },
-    useRef(initial) { ref ??= { current: initial }; return ref; },
+    useRef(initial) { const slot = index++; refs[slot] ??= { current: initial }; return refs[slot]; },
     useEffect(fn, [dep]) { if (dep !== priorMode) { priorMode = dep; fn(); } },
   }, { jsx: el, jsxs: el }, (fn, delay) => { assert.equal(delay, 5000); timer = fn; }, () => {});
-  const render = () => Array.from(ap().flat(Infinity)).filter(p => p && p.y <= 482 && p.x <= 746);
+  const render = () => {
+    index = 0;
+    return Array.from(ap().flat(Infinity)).filter(p => p && p.y <= 482 && p.x <= 746);
+  };
   const rows = render();
   assert.equal(rows.length, 28);
   assert(rows.every(row => row.textAnchor === 'end' && Number.isInteger(row.x)));
-  assert.equal(rows.filter(p => p.children === missing).length, 17);
+  assert.equal(rows.filter(p => p.children === missing).length, 1);
+  const at = (x,y) => rows.find(p => p.x === x && p.y === y).children;
+  assert.deepEqual([319,406].map(x => at(x,115)), data.discharge);
+  assert.deepEqual([261,366,467].map(x => at(x,181)), data.inlet);
+  assert.deepEqual([261,366,467].map(x => at(x,235)), data.zones);
+  [[302,152,225],[302,320,395],[300,504,577],[299,678,746]].forEach(([y,t,q],i) => {
+    assert.equal(at(t,y), data.temp[i]);
+    assert.equal(at(q,y), data.qty[i]);
+  });
   assert.deepEqual(rows.filter(p => p.y === 48).map(p => p.children), ['SRC 45', 'SRC 12']);
   assert.deepEqual(rows.filter(p => p.y === 425).map(p => p.children), data.hyd);
   assert.deepEqual(rows.filter(p => p.y === 482).map(p => p.children), data.fuel);

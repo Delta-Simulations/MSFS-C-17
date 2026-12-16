@@ -2,8 +2,9 @@
 const assert = require('node:assert/strict');
 
 const hit = 'RR17_CAT_SELECTOR';
+const right = 'RR17_CAT_RIGHT';
 
-// The moving metal lever is the primary target. Give the area immediately
+// Both lever poses are primary targets. Give the area immediately
 // behind it a flat target just in front of the 10.91 mm panel collision.
 // Reuse the rocker plane's centered vertices and existing packed buffers.
 function clickArea(g, mount, lever) {
@@ -43,7 +44,8 @@ function clickArea(g, mount, lever) {
       assert.deepEqual(targets, [target], 'Existing CAT target node');
     }
     const index = g.nodes.indexOf(targets[0]);
-    assert.deepEqual(mount.children, [lever, index]);
+    const other = g.nodes.findIndex(n => n.name === right);
+    assert.deepEqual(mount.children, other < 0 ? [lever, index] : [lever, index, other]);
     assert.deepEqual(g.nodes.filter((n) => n.children?.includes(index)), [mount]);
     assert(!g.animations.some((anim) => anim.channels.some((c) => c.target.node === index)));
     assert.deepEqual(g.nodes.filter((n) => n.mesh === target.mesh), targets);
@@ -100,8 +102,23 @@ module.exports = function category(g, xml) {
   const bound = g.animations.filter((a) => a.name === id || a.channels.some((c) => c.target.node === index));
   if (bound.length) assert.deepEqual(bound, [clip]);
 
-  // The mount turns positive local X rotation toward the right (CAT II).
-  // The shared clip runs from +15 to -15 degrees, so CAT I starts at 100.
+  // Use the two verified endpoints directly. Visibility and click handling
+  // share the actual category bit. No additional animation clock or AP input.
+  const lever = g.nodes[index];
+  const sin = Math.sin(Math.PI / 24), cos = Math.cos(Math.PI / 24);
+  const leftPose = [-sin, 0, 0, cos];
+  const rightNode = { ...lever, name: right, extensions: { ASOBO_unique_id: { id: right } },
+    rotation: [sin, 0, 0, cos] };
+  const copies = g.nodes.filter(n => n.name === right || n.extensions?.ASOBO_unique_id?.id === right);
+  if (copies.length) {
+    assert.deepEqual(copies, [rightNode], 'Existing CAT II lever');
+    assert.deepEqual(lever.rotation, leftPose);
+    const second = g.nodes.indexOf(copies[0]);
+    assert.deepEqual(g.nodes.filter(n => n.children?.includes(second)), [mount]);
+    assert(!bound.length && !g.animations.some(a => a.channels.some(c => c.target.node === second)));
+  } else {
+    assert.deepEqual(lever.rotation, [-0.11233631521463394, 0, 0, 0.9936702847480774], 'Stock CAT pose');
+  }
   const nl = xml.includes('\r\n') ? '\r\n' : '\n';
   const previous = [
     '<!-- RR17 approach category -->',
@@ -130,22 +147,20 @@ module.exports = function category(g, xml) {
     '</Component>',
     '<!-- /RR17 approach category -->',
   ].join(nl);
-  // LeftSingle and Lock share one action. Only the picked surface receives
-  // a click. Highlight the lever even for clicks on the fixed surround.
-  const interaction = (surface) => [
+  const interaction = (surface, highlight = id, command = '(L:RR17_CAT_II, Bool) !') => [
     '  <UseTemplate Name="ASOBO_GT_Interaction_LeftSingle_Code">',
     '    <TOOLTIPID>CAT I / CAT II</TOOLTIPID>',
     '    <TOOLTIP_TITLE>CAT I / CAT II</TOOLTIP_TITLE>',
-    '    <HIGHLIGHT_NODE_ID>' + id + '</HIGHLIGHT_NODE_ID>',
+    '    <HIGHLIGHT_NODE_ID>' + highlight + '</HIGHLIGHT_NODE_ID>',
     '    <CURSOR>Hand</CURSOR>',
     '    <LEFT_SINGLE_CODE>',
-    '      (L:RR17_CAT_II, Bool) ! (&gt;L:RR17_CAT_II, Bool)',
+    '      ' + command + ' (&gt;L:RR17_CAT_II, Bool)',
     '      ' + surface + ' (&gt;L:RR17_CAT_TARGET, number)',
     '      (L:RR17_CAT_CLICKS, number) 1 + 65536 % (&gt;L:RR17_CAT_CLICKS, number)',
     '    </LEFT_SINGLE_CODE>',
     '  </UseTemplate>',
   ];
-  const block = [
+  const animated = [
     '<!-- RR17 approach category -->',
     '<Component ID="RR17_CAT_LEVER" Node="' + id + '">',
     '  <UseTemplate Name="ASOBO_GT_Anim_Code">',
@@ -160,16 +175,39 @@ module.exports = function category(g, xml) {
     '</Component>',
     '<!-- /RR17 approach category -->',
   ].join(nl);
+  // Selecting the opposite detent is idempotent for repeated events on one
+  // mesh. The fixed backing is reachable on either side of the handle.
+  const detent = (name, active, target) => [
+    '<Component ID="RR17_CAT_LEVER_' + (active ? 'II' : 'I') + '" Node="' + name + '">',
+    '  <UseTemplate Name="ASOBO_GT_Visibility">',
+    '    <VISIBILITY_CODE>(L:RR17_CAT_II, Bool)' + (active ? '' : ' !') + '</VISIBILITY_CODE>',
+    '  </UseTemplate>',
+    ...interaction(target, name, active ? '0' : '1'),
+    '</Component>',
+  ];
+  const block = [
+    '<!-- RR17 approach category -->',
+    ...detent(id, false, 1),
+    ...detent(right, true, 3),
+    '<Component ID="' + hit + '" Node="' + hit + '">',
+    ...interaction(2, hit),
+    '</Component>',
+    '<!-- /RR17 approach category -->',
+  ].join(nl);
   const anchor = /<UseTemplate Name="GENERIC_Toggle_Switch_Template">\s*<ANIM>[^<]*<\/ANIM>\s*<NODE_ID>Switch_Pilot_ID<\/NODE_ID>/g;
   one(xml.match(anchor) || [], 'pilot selector anchor');
   // Migrate only the exact earlier binding. Fail closed on an edited or
   // duplicate handler instead of installing a second toggle.
-  xml = xml.replace(previous, block).replace(proxyOnly, block);
+  xml = xml.replace(previous, block).replace(proxyOnly, block).replace(animated, block);
   const rest = xml.replace(block, '');
-  assert(![id, hit, 'RR17_CAT_LEVER', 'RR17 approach category'].some((s) => rest.includes(s)) &&
+  assert(![id, right, hit, 'RR17_CAT_LEVER', 'RR17 approach category'].some((s) => rest.includes(s)) &&
     !/(?:&gt;|>)L:RR17_CAT_II\b/i.test(rest), 'Existing CAT binding');
   if (!xml.includes(block)) xml = xml.replace(anchor, (text) => block + nl + text);
   clickArea(g, mount, index);
-  if (!bound.length) g.animations.push(clip);
+  if (!copies.length) {
+    if (bound.length) g.animations.splice(g.animations.indexOf(bound[0]), 1);
+    lever.rotation = leftPose;
+    mount.children.push(g.nodes.push(rightNode) - 1);
+  }
   return { g, xml };
 };

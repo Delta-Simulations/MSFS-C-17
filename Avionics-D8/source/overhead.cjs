@@ -1,9 +1,11 @@
 'use strict';
 const assert = require('node:assert/strict');
+const rr17Environment = require('./environment.cjs');
+const rr17Reservoirs = require('./reservoirs.cjs');
 
 // Embedded in the local READOUT only. Keep all subscriptions unconditional.
 // Delta uses the legacy hydraulic and pneumatic models, plus four fuel tanks.
-function rr17OverheadInputs(useSimVar) {
+function rr17OverheadInputs(useSimVar, memory = {}) {
   const read = (name, unit) => useSimVar('A:' + name, unit)[0];
   const valid = value => Number.isFinite(value) && value >= 0;
   const on = value => value === true || value === 1;
@@ -13,13 +15,14 @@ function rr17OverheadInputs(useSimVar) {
   const apu = read('APU BLEED PRESSURE RECEIVED BY ENGINE', 'psi');
   const apuBleed = on(read('BLEED AIR APU', 'Bool'));
   const sources = [[], []];
-  const hyd = [], fuel = [];
+  const hyd = [], pressurePsi = [], fuel = [];
   for (let i = 1; i <= 4; i++) {
     const pressure = read('ENG HYDRAULIC PRESSURE:' + i, 'psf');
     const pounds = read('FUELSYSTEM TANK WEIGHT:' + i, 'pounds');
     const psi = read('TURB ENG BLEED AIR:' + i, 'psi');
     const enabled = on(read('BLEED AIR ENGINE:' + i, 'Bool'));
     hyd.push(valid(pressure) ? integer(pressure / 144, 9999) : missing);
+    pressurePsi.push(valid(pressure) ? pressure / 144 : NaN);
     fuel.push(valid(pounds) ? integer(Math.round(pounds / 100) * 100, 99999) : missing);
     if (enabled && valid(psi)) sources[i <= 2 ? 0 : 1].push(psi);
   }
@@ -29,7 +32,11 @@ function rr17OverheadInputs(useSimVar) {
     if (apuBleed && valid(apu)) side.push(apu);
     return side.length ? integer(Math.max(...side), 999) : missing;
   });
-  return { rpm, hyd, fuel, supply, missing };
+  const air = rr17Environment(useSimVar, memory, supply);
+  const reservoirs = rr17Reservoirs(read, memory.hyd || (memory.hyd = {}), air.dt,
+    air.cargoC, air.ambientC, pressurePsi);
+  return { rpm, hyd, fuel, supply, missing, discharge: air.discharge, inlet: air.inlet,
+    zones: air.zones, temp: reservoirs.temp, qty: reservoirs.qty };
 }
 
 function rr17OverheadText(value, size, source) {
@@ -64,8 +71,8 @@ function readout(html) {
     "if (rrPrevFuel.current === Fuel_Disp_Mode) return;" + nl +
     "rrPrevFuel.current = Fuel_Disp_Mode;" + nl + "setFuelDisplayMode('8888');");
   part = once(part, /let \[Fuel_1\] = useSimVar\('A:FUELSYSTEM TANK WEIGHT:1'[\s\S]*?let APU_EGT = APU_PCT \* 4;/g,
-    [marker, String(rr17OverheadInputs), String(rr17OverheadText),
-      'const rrOH = rr17OverheadInputs(useSimVar);'].join(nl).replace(/\r?\n/g, nl));
+    [marker, String(rr17Environment), String(rr17Reservoirs), String(rr17OverheadInputs), String(rr17OverheadText),
+      'const rrOH = rr17OverheadInputs(useSimVar, react.useRef({}).current);'].join(nl).replace(/\r?\n/g, nl));
 
   // Coordinates identify Delta's independent UV windows. Do not move the
   // neighboring AFCS, pedestal or warning windows on this shared texture.
@@ -77,12 +84,15 @@ function readout(html) {
   row(425, [325, 410, 532, 646], i => 'rrOH.hyd[' + i + '], 30');
   row(408, [145], () => 'rrOH.rpm, 32');
   row(482, [305, 410, 540, 642], i => "fuelDisplayMode === 'normal' ? rrOH.fuel[" + i + "] : '88888', 27");
-  // No pack, zone, hydraulic temperature, reservoir gallon or APU EGT
-  // sensors in Delta's configuration. RPM is not an EGT reading.
-  for (const [y, xs] of [[115, [319, 406]], [181, [261, 366, 467]], [235, [261, 366, 467]],
-    [302, [152, 225, 320, 395]], [300, [504, 577]], [299, [678, 746]], [448, [145]]]) {
-    row(y, xs, () => 'rrOH.missing');
-  }
+  row(115, [319, 406], i => 'rrOH.discharge[' + i + '], 28');
+  row(181, [261, 366, 467], i => 'rrOH.inlet[' + i + '], 28');
+  row(235, [261, 366, 467], i => 'rrOH.zones[' + i + '], 28');
+  [[302, 152, 225], [302, 320, 395], [300, 504, 577], [299, 678, 746]].forEach(([y, t, q], i) => {
+    row(y, [t], () => 'rrOH.temp[' + i + '], 27');
+    row(y, [q], () => 'rrOH.qty[' + i + '], 25');
+  });
+  // Delta has no APU exhaust temperature probe. Avoid scaling APU RPM.
+  row(448, [145], () => 'rrOH.missing');
   const text = /\{\s*x:\s*(\d+),\s*y:\s*(\d+),\s*fontSize:\s*\d+,\s*(?:fill:\s*"#[0-9A-F]+",\s*)?className:\s*"OHPNL",\s*textAnchor:\s*"end",\s*children:\s*([^\r\n]+)\s*\}/g;
   part = part.replace(text, (_, x, y, old) => {
     const key = x + ',' + y;
