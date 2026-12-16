@@ -26,15 +26,21 @@ const before=fs.readFileSync(p.join(prev,exterior),'utf8'),gltf=load(p.join(mode
 const upgrade=require('./fans-v31.cjs'),next=upgrade(before,gltf);
 assert.equal(upgrade(next,gltf),next);
 assert.equal(next.match(/<ANIM_NAME>Turbine_Blade_[1-4]<\/ANIM_NAME>/g).length,4);
-if(smooth)assert.equal(next,before,'Expected the existing V3.1 fan model');
+const geom=p.join(p.dirname(p.join(pkg,exterior)),'RR17CH');
+const binary=fs.readFileSync(p.join(model,'C17.bin'));
+assert.equal(gltf.buffers[0].byteLength,binary.length);
 const desired=load(p.join(prev,'manifest.json'));desired.package_version=version;
 const outXml=p.join(pkg,exterior);
 if(!verify){
  fs.mkdirSync(tools,{recursive:true});real(tools);
  for(const name of ['build.cjs','dds.cjs','vector.cjs'])fs.copyFileSync(p.join(__dirname,name),p.join(tools,name));
  for(const f of [outXml,p.join(pkg,'manifest.json')])assert(fs.lstatSync(f).isFile());
+ fs.writeFileSync(geom+'.gltf',JSON.stringify(gltf));
+ fs.writeFileSync(geom+'.bin',binary);
  fs.writeFileSync(outXml,next);fs.writeFileSync(p.join(pkg,'manifest.json'),JSON.stringify(desired,null,2)+'\n');
 }
+assert.deepEqual(load(geom+'.gltf'),gltf);
+assert(fs.readFileSync(geom+'.bin').equals(binary));
 assert.equal(fs.readFileSync(outXml,'utf8'),next);
 assert.deepEqual(load(p.join(pkg,'manifest.json')),desired);
 for(const test of ['wing-flex','fans-v31'])run(p.join(__dirname,'../tests',test+'.cjs'),outXml);
@@ -43,10 +49,10 @@ if(!mode)run(p.join(__dirname,'fuselage-v3.cjs'),root,p.join(qa,'charleston-v2',
 if(!verify)run(p.join(tools,'build.cjs'),root,'--layout','--charleston-flex');
 run(p.join(tools,'build.cjs'),root,'--verify','--charleston-flex');
 const layout=load(p.join(pkg,'layout.json')).content;
-assert.equal(layout.length,19);
+assert.equal(layout.length,21);
 for(const entry of layout){
  const x=entry.path,old=p.join(prev,x),file=p.join(pkg,x);
- if(x===exterior)continue;
+ if([exterior,exterior.replace('.xml','.gltf'),exterior.replace('.xml','.bin')].includes(x))continue;
  if(!/(MAIN FUSE|MODEL_FUSELAGE_.*)\.PNG\.DDS(\.json)?$/i.test(x)||(smooth&&x.includes('FUSELAGE_NORMAL'))){
   assert.equal(sha(file),sha(old),x);continue;
  }

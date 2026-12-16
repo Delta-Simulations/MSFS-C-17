@@ -38,7 +38,7 @@ def main(delta, qa):
     source = final / "rr17-c17-sound"
     paint = qa / "charleston-v32/rr17-charleston-8k"
     assert read(paint / "manifest.json")["package_version"] == "1.2.2"
-    assert len(content(paint)) == 19
+    assert len(content(paint)) == 21
     assert {x["path"]:x["size"] for x in read(paint / "layout.json")["content"]} == {
         x["path"]:x["size"] for x in index(paint)}
     assert read(final / "hashes.json") == {p.relative_to(source).as_posix():digest(p) for p in content(source)}
@@ -74,7 +74,7 @@ def main(delta, qa):
     bundle = work / "Charleston-3.2-FlightDeck-local.zip"
     entries = [(f, f.relative_to(root.parent).as_posix())
                for root in (paint, overlay) for f in root.rglob("*") if f.is_file()]
-    assert len(entries) == len({path.lower() for _, path in entries}) == 66
+    assert len(entries) == len({path.lower() for _, path in entries}) == 68
     with ZipFile(bundle, "w", compression=ZIP_DEFLATED, compresslevel=4) as z:
         for f, path in entries:
             z.write(f, path)

@@ -182,6 +182,8 @@ def config(source, folder):
     assert not tree.findall('.//Sound[@WwiseData="true"]')
     expected = {x.attrib["FileName"]+".wav" for x in root.iter("Sound")}
     assert expected == {p.name for p in folder.glob("*.wav")}, expected ^ {p.name for p in folder.glob("*.wav")}
+    from spool import tune
+    tune(root)
     ET.indent(tree, space="  ")
     tree.write(folder/"sound.xml", encoding="utf-8", xml_declaration=True)
     print("Configured", len(list(root.iter("Sound"))), "WaveData routes and", len(expected), "samples")
@@ -228,7 +230,7 @@ def main(delta, qa):
     for pkg in (paint, deck):
         entries = index(pkg)
         assert len(entries) == len({r["path"].lower() for r in entries})
-        assert len(entries) == (5 if pkg == deck else 20 + len(list(folder.glob("*.wav"))))
+        assert len(entries) == (5 if pkg == deck else 22 + len(list(folder.glob("*.wav"))))
         write(pkg/"layout.json", dict(content=entries))
     credits = (old/"Credits.txt").read_text(encoding="utf-8-sig")
     (stage/"Credits.txt").write_text(credits + "\n3.3 private mix. Aircraft Guy additional edits in seconds\n" +

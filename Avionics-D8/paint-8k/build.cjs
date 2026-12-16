@@ -29,7 +29,9 @@ const variantFlex=process.argv.includes('--charleston-flex');
 if(variantFlex){
   assert(process.argv.includes('--layout')||process.argv.includes('--verify'));
   assert(['charleston-v3','charleston-v31','charleston-v32'].includes(path.basename(path.dirname(q))));
-  for(const name of ['model.cfg','RR17CH.xml']){
+  const names=['model.cfg','RR17CH.xml'];
+  if(path.basename(path.dirname(q))!=='charleston-v3')names.push('RR17CH.gltf','RR17CH.bin');
+  for(const name of names){
     const file=path.join(packageDir,'model.RR17CH',name);
     assert(fs.lstatSync(file).isFile());
     files.push(file);

@@ -1,11 +1,13 @@
 #requires -Version 7.0
 # Default is a read-only comparison. Pass -Install with MSFS closed to apply.
+# -FanSpool selects the existing Charleston exterior, sound XML and package layout.
 # -Terrain selects only the four MFDs and their layouts in Delta and FlightDeck.
 [CmdletBinding()]
 param(
     [Parameter(Mandatory)][string] $Patch,
     [Parameter(Mandatory)][string] $Community,
     [switch] $Install,
+    [switch] $FanSpool,
     [switch] $Terrain
 )
 Set-StrictMode -Version Latest
@@ -61,7 +63,16 @@ $html = "$delta/html_ui/Pages/VCockpit/Instruments/C17"
 $model = "$delta/SimObjects/Airplanes/C17/model"
 $sound = "$paint/SimObjects/Airplanes/RR17_Charleston_8K/sound"
 $wave = "$sound/rr17_traffic.wav"
-if ($Terrain) {
+if ($FanSpool -and $Terrain) { throw 'Choose a single patch.' }
+if ($FanSpool) {
+    $packages = @($paint)
+    $ext = "$paint/SimObjects/Airplanes/RR17_Charleston_8K/model.RR17CH/RR17CH"
+    $keys = @("$ext.bin","$ext.gltf","$ext.xml","$sound/sound.xml","$paint/layout.json")
+    if ((Get-CheckedHash "$Community/$model/C17.gltf") -cne '664272c767f4821b386709065399f1e37302f6d54f57e8a7365fc59dba1e6a93' -or
+        (Get-CheckedHash "$Community/$model/C17.bin") -cne 'f7c07239dc33276b9f5af9653071cc57375c53ac346804a0c270842f63df8ae1') {
+        throw 'Delta exterior changed. Rebuild against that version.'
+    }
+} elseif ($Terrain) {
     $packages = @($delta, 'rr17-c17-flightdeck')
     $keys = @(
         foreach ($pkg in $packages) {

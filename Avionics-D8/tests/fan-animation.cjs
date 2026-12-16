@@ -62,7 +62,7 @@ function evaluate(text, vars) {
 const rotations = [...block.matchAll(/<ANIM_NAME>(.*?)<\/ANIM_NAME>\s*<ANIM_CODE>([\s\S]+?)<\/ANIM_CODE>/g)];
 const visibility = [...block.matchAll(/ Node="([^"]+)">\s*<UseTemplate Name="ASOBO_GT_Visibility">\s*<VISIBILITY_CODE>(.*?)<\/VISIBILITY_CODE>/g)];
 assert.equal(rotations.length,4);
-assert.equal(visibility.length,16);
+assert.equal(visibility.length,28);
 for (const tag of ['<ANIM_LENGTH>360','<ANIM_DELTA>1','<ANIM_WRAP>1','<ANIM_LAG>0']) {
   assert.equal(block.split(tag).length,5);
 }
@@ -77,7 +77,7 @@ for (const i of engines) {
   assert.equal(name,'Turbine_Blade_'+i);
   const angle = (...args)=>evaluate(code,vars(...args));
   assert(angle(0)===0);
-  assert(angle(0,0,5)===-1 && angle(0,0,-5)===1);
+  assert(angle(0,0,5)===0 && angle(0,0,-5)>0);
   assert(angle(0,1,5)===0 && angle(60,1,5)===0);
   assert(angle(0.1)>0 && angle(0.1)<angle(1));
   assert(angle(3)<angle(10) && angle(10)<angle(22) && angle(22)<angle(24.93));
@@ -85,20 +85,30 @@ for (const i of engines) {
   for (const n of [0,3,12,21.999,22,24.93,100]) {
     assert(Math.abs(angle(n,0,2,30)*30 - angle(n,0,2,120)*120)<1e-8);
   }
+  for(const n of [0,1,7,8,13,17,21.99])assert(angle(n,0,-25,6)<5);
+  for(const n of [0,10,20,22,40,70,90,100,110]){
+    assert.equal(angle(n,0,0,Infinity),0);
+    assert(angle(n,0,0,5)<=160);
+    for(const hz of [20,24,30,60,120])assert(Math.abs(angle(n,0,0,hz)*hz-angle(n)*60)<1e-6);
+  }
+  assert(Math.abs(angle(22)-angle(21.9999))<.0001);
+  assert(angle(100)>angle(85)&&angle(85)>angle(65));
   const meshes = visibility.filter(([,node])=>node.endsWith('_'+i));
-  assert.equal(meshes.length,4);
+  assert.equal(meshes.length,7);
   for (const n of [-1,0,.1,2.999,3,3.001,10,21.999,22,22.001,24.93,100,...Array.from({length:1101},(_,k)=>k/10)]) {
     for (const covered of [0,1]) {
       const on = meshes.filter(([,,text])=>evaluate(text,vars(n,covered))).map(([,node])=>node);
       const active=covered?0:n;
       const expected=active>=22?['Blur_Eng_Node_']:
         [active<3?'Still_Eng_Node_':'Slow_Eng_Node_', 'FanBlade_'];
+      if(active>=8 && active<22)expected.push('RR17_FAN_SWEEP_'+(active<13?0:active<17?1:2)+'_');
       assert.deepEqual(on,expected.map(prefix=>prefix+i));
     }
   }
 }
 if (folder) {
   const g = JSON.parse(fs.readFileSync(path.join(folder,'C17.gltf'),'utf8'));
+  require('../source/fan-stages.cjs').addStages(g);
   for (const [,name] of rotations) {
     const clip = g.animations.find(a=>a.name===name);
     const [channel]=clip.channels;

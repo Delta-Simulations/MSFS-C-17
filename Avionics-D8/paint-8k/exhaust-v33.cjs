@@ -18,7 +18,7 @@ const real=d=>assert.equal(fs.realpathSync(d),d);
 const manifest=json(p.join(src,'manifest.json')),layout=json(p.join(src,'layout.json'));
 assert.equal(manifest.package_version,'1.2.2');
 assert.equal(manifest.title,'Charleston 07-7187 | 8K');
-assert.equal(layout.content.length,19);
+assert.equal(layout.content.length,21);
 const files=['manifest.json','layout.json',...layout.content.map(e=>e.path)].sort();
 function checkTree(root){
  real(root);
@@ -218,4 +218,4 @@ for(const entry of layout.content){
 }
 if(!mode)save(p.join(pkg,'layout.json'),layout);
 assert.deepEqual(json(p.join(pkg,'layout.json')),layout);
-console.log('OFFLINE ONLY 1.2.3. All 21 files verified, 7 complete DDS mip chains. Changes confined to BC7 cone/core/strake1/shield blocks and metadata.');
+console.log('OFFLINE ONLY 1.2.3. All 23 files verified, 7 complete DDS mip chains. Changes confined to BC7 cone/core/strake1/shield blocks and metadata.');

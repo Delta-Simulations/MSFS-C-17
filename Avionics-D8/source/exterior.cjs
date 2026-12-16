@@ -45,8 +45,9 @@ function exterior(root, local) {
   xml=require('./wing-flex.cjs')(xml);
   xml=require('./fan-animation.cjs')(xml);
   require('./fan.cjs')(g,bin);
-  const effect = require('./inlet-effect.cjs')(g,xml,bin);
-  const result = require('./liner.cjs')(g,effect.bin);
+  require('./fan-stages.cjs').addStages(g);
+  xml = require('./clean-inlets.cjs')(xml);
+  const result = require('./liner.cjs')(g,bin);
   assert.equal(g.buffers[0].byteLength,result.bin.length);
   for (const v of g.bufferViews) {
     assert(v.buffer===0 && (v.byteOffset||0)+v.byteLength<=result.bin.length,'Exterior buffer bounds');
@@ -55,7 +56,7 @@ function exterior(root, local) {
   art(local);
   local.set(model+stem+'.gltf',Buffer.from(JSON.stringify(g)));
   local.set(model+stem+'.bin',result.bin);
-  local.set(model+'C17.xml',Buffer.from(effect.xml));
+  local.set(model+'C17.xml',Buffer.from(xml));
 }
 module.exports = exterior;
 module.exports.art = art;

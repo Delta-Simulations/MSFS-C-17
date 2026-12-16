@@ -21,22 +21,12 @@ function fan(i) {
     ];
   }
 
-  // A visual rotation rate, never an engine RPM conversion. With 36 identical
-  // blades, half a pitch is 5 degrees. Advance < 4.4 degrees/frame at >=20 Hz
-  // until the blur disk takes over, then increase the spinner rate continuously.
-  // Delta's wind fallback was -windZ/5 per frame. Use its 60 Hz equivalent
-  // in degrees/second and bound it to avoid aliasing a stationary engine.
   return [
     '<Component ID="Turbine_Blade_' + i + '">',
     '  <UseTemplate Name="ASOBO_GT_Anim">',
     '    <ANIM_NAME>Turbine_Blade_' + i + '</ANIM_NAME>',
     '    <ANIM_CODE>',
-    '      ' + n1 + ' 0 &gt; if{',
-    '        ' + n1 + ' 4 * ' + n1 + ' ' + blur + ' - 0 max 60 * +',
-    '      } els{',
-    '        (A:AIRCRAFT WIND Z, knots) 12 * neg -80 max 80 min',
-    '      }',
-    '      ' + uncovered + ' * (A:ANIMATION DELTA TIME, seconds) 0 max *',
+    '      ' + require('./fan-stages.cjs').rotation(i),
     '    </ANIM_CODE>',
     '    <ANIM_LENGTH>360</ANIM_LENGTH>',
     '    <ANIM_WRAP>1</ANIM_WRAP>',
@@ -47,6 +37,8 @@ function fan(i) {
     ...show('STILL', 'Still_Eng_Node', exposedN1 + ' ' + slow + ' &lt;'),
     ...show('SLOW', 'Slow_Eng_Node', exposedN1 + ' ' + slow + ' &gt;= ' + exposedN1 + ' ' + blur + ' &lt; and'),
     ...show('FAN_STILL', 'FanBlade', exposedN1 + ' ' + blur + ' &lt;'),
+    ...require('./fan-stages.cjs').stages.flatMap(([lo],k,all)=>show('SWEEP_'+k,'RR17_FAN_SWEEP_'+k,
+      exposedN1+' '+lo+' &gt;= '+exposedN1+' '+(all[k+1]?.[0]??blur)+' &lt; and')),
     ...show('BLUR', 'Blur_Eng_Node', exposedN1 + ' ' + blur + ' &gt;='),
   ];
 }
@@ -55,6 +47,9 @@ module.exports = function fanAnimation(xml) {
   const nl = xml.includes('\r\n') ? '\r\n' : '\n';
   const result = [start, ...engines.flatMap(fan), end].join(nl + '\t\t\t');
   if (xml.includes(start)) {
+    const old=xml.match(/<!-- RR17 N1 fans -->[\s\S]+?<!-- \/RR17 N1 fans -->/)?.[0];
+    if(old && require('node:crypto').createHash('sha256').update(old.replaceAll('\r\n','\n')).digest('hex')===
+      'bec282b8355abbacbc71aab8bf0eb9daaa1ca81effff7ab3ee45fdf5694b68bd') xml=xml.replace(old,result);
     assert(xml.includes(result) && !other.test(xml.replace(result, '')), 'Conflicting N1 fan bindings');
     return xml;
   }

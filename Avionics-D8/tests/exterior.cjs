@@ -77,15 +77,16 @@ if(root){
   assert.equal(g.buffers[0].uri,'RR17Exterior.bin');
   assert.equal(g.buffers[0].byteLength,payload.get(rel+'RR17Exterior.bin').length);
   assert.equal(xml.match(/ModelFile="RR17Exterior.gltf"/g)?.length,1);
-  assert.equal(xml.match(/<!-- RR17 intake condensation -->/g)?.length,1);
+  assert(!/RR17_INLET_|intake condensation|Charleston inlet FX/.test(xml));
   assert.equal(xml.match(/<!-- RR17 N1 fans -->/g)?.length,1);
-  assert.equal(g.nodes.filter(n=>n.name?.startsWith('RR17_INLET_')).length,4);
+  assert.equal(g.nodes.filter(n=>n.name?.startsWith('RR17_INLET_')).length,0);
   assert.equal(g.nodes.filter(n=>n.name?.startsWith('RR17_LINER_')).length,4);
   // A second installation uses the updated XML alongside stock model files.
   const fresh=JSON.parse(read('C17.gltf')), freshBin=read('C17.bin');
   fan(fresh,freshBin);
-  const next=require('../source/inlet-effect.cjs')(fresh,require('../source/fan-animation.cjs')(xml),freshBin);
-  assert.equal(next.xml,xml);
-  assert(require('../source/liner.cjs')(fresh,next.bin).bin.equals(payload.get(rel+'RR17Exterior.bin')));
+  require('../source/fan-stages.cjs').addStages(fresh);
+  assert.equal(require('../source/fan-animation.cjs')(xml),xml);
+  assert(require('../source/liner.cjs')(fresh,freshBin).bin.equals(payload.get(rel+'RR17Exterior.bin')));
+  assert.equal(g.nodes.filter(n=>n.name?.startsWith('RR17_FAN_SWEEP_')).length,12);
 }
 console.log('OFFLINE ONLY - 144 blades, 16,848 UVs, unchanged mesh and animation, both DDS mip chains'+(root?', repeated integrated exterior assembly':''));
