@@ -1,3 +1,4 @@
+import { alignmentView, alignPrefix } from '../shared/Alignment';
 import { rr17Include } from '../shared/LoadScript';
 import { decodeEvent } from './Keys';
 import { createIO, timeout } from './IO';
@@ -263,6 +264,10 @@ export function registerCdu(head: 1 | 2 | 3 | 4, tag: 'LWR_P' | 'LWR_CP' | 'UPR_
     };
   }
   class RRDisplay extends BaseInstrument {
+    // Local to this display for the instrument session, independent of the
+    // selected page, material brightness, and the shared route.
+    amber = head > 2;
+    lamp = 'L:RR17_DU_' + tag + '_MSG';
     recover?: number | null;
     root: HTMLElement | null = null;
     signature: string;
@@ -325,6 +330,7 @@ export function registerCdu(head: 1 | 2 | 3 | 4, tag: 'LWR_P' | 'LWR_CP' | 'UPR_
         this.signature = '';
         this.paint();
       } else if (Date.now() - (this.last || 0) > 340) this.paint();
+      this.updateLamp();
     }
     Init() {
       super.Init();
@@ -333,6 +339,7 @@ export function registerCdu(head: 1 | 2 | 3 | 4, tag: 'LWR_P' | 'LWR_CP' | 'UPR_
     disconnectedCallback() {
       if (this.recover != null) clearInterval(this.recover);
       this.recover = null;
+      if (this.io) this.updateLamp(false);
       if (this.nav) this.nav.destroy();
       this.session = (this.session || 0) + 1;
       this.root = null;
@@ -367,6 +374,17 @@ export function registerCdu(head: 1 | 2 | 3 | 4, tag: 'LWR_P' | 'LWR_CP' | 'UPR_
       if (!this.root || this.root.isConnected === false) this.refresh();
       if (!this.root || Date.now() - (this.last || 0) < 180) return;
       this.paint();
+      this.updateLamp();
+    }
+    // The MSG lamp follows settled messages, never keystrokes or short-lived busy prompts.
+    updateLamp(lit = this.power && !this.busy && !!this.msg) {
+      const desired = lit ? 1 : 0;
+      if (this.io.read(this.lamp) === desired) return;
+      try {
+        this.io.put(this.lamp, 'number', desired).catch(() => {});
+      } catch (_) {
+        // A missing annunciator must never disable the screen.
+      }
     }
     target() {
       return this.io.powered(paired) ? (this.io.yes(focusName) ? side + 2 : side) : head;
@@ -748,6 +766,10 @@ export function registerCdu(head: 1 | 2 | 3 | 4, tag: 'LWR_P' | 'LWR_CP' | 'UPR_
         p = this.page,
         plan = this.activePlan(),
         io = this.io;
+      if (k === 'MSG') {
+        this.updateLamp(false);
+        return this.paint();
+      }
       if (k === 'SKE' || (p === 'SKE' && k === 'L6')) {
         // Visit the status page without forfeiting a draft, its review position or scratchpad.
         if (p === 'SKE' && this.skeReturn) {
@@ -1207,6 +1229,7 @@ export function registerCdu(head: 1 | 2 | 3 | 4, tag: 'LWR_P' | 'LWR_CP' | 'UPR_
           );
         } else if (p === 'EFBLOAD' && (k === 'R1' || k === 'L6')) this.goto('EFB');
         else if (k === 'R6' && !['RADIO', 'IDX', 'REVIEW', 'FPL', 'SEC'].includes(p)) this.goto('IDX');
+        else if (p === 'CFG' && k === 'R5') this.amber = !this.amber;
         else if (p === 'COMM') {
           if (k === 'L1' || k === 'R1') this.goto('RADIO');
           else this.fail('NOT AVAILABLE');
@@ -1501,7 +1524,18 @@ export function registerCdu(head: 1 | 2 | 3 | 4, tag: 'LWR_P' | 'LWR_CP' | 'UPR_
             );
           } else this.fail('SELECT ROW 1 TO 4');
         } else if (p === 'MFD' && k === 'L1') this.goto('ENGINE');
-        else if (p === 'NAV' && k === 'L1') this.goto('POS');
+        else if (p === 'POS' && k === 'R5') {
+          const a = alignmentView(io.read);
+          if (!a.accept) this.fail(a.label === 'PREALIGN' ? a.action : a.label);
+          else {
+            const request = alignPrefix + 'ACCEPT';
+            await this.run(
+              'ACCEPTING',
+              () => io.put(request, 'number', ((io.read(request) || 0) + 1) % 1000000),
+              () => {}
+            );
+          }
+        } else if (p === 'NAV' && k === 'L1') this.goto('POS');
         else if (p === 'NAV' && k === 'L2') await this.loadRoute();
         else this.fail('NOT AVAILABLE');
       } else this.fail('NOT AVAILABLE');
@@ -2086,7 +2120,8 @@ export function registerCdu(head: 1 | 2 | 3 | 4, tag: 'LWR_P' | 'LWR_CP' | 'UPR_
           end,
         ];
       } else if (p === 'POS') {
-        title = 'POSITION';
+        const a = alignmentView(r);
+        title = 'NAV SENSOR';
         rows = [
           [simPos('LAT', 'degrees', 5), simPos('LON', 'degrees', 5), 'LAT', 'LONG'],
           [
@@ -2095,15 +2130,15 @@ export function registerCdu(head: 1 | 2 | 3 | 4, tag: 'LWR_P' | 'LWR_CP' | 'UPR_
             'GPS ALT FT',
             'HDG MAG',
           ],
+          [a.switches, a.label, 'IRU ON', 'ALIGNMENT'],
           [],
-          [],
-          [],
+          [a.noTaxi ? 'NO TAXI' : '', a.action, '', a.legend, false, a.accept],
           end,
         ];
       } else if (p === 'NAV') {
         title = 'NAV DATA';
         rows = [
-          ['<POSITION', flight || '-----', '', 'NEXT'],
+          ['<NAV SENSOR', flight || '-----', '', 'NEXT'],
           [window.rr17Sim2020 ? '<SIM PLAN' : '<EFB ROUTE', '', '', '', !this.nav.routesAvailable()],
           [number('NAV OBS:1', 'degrees'), number('NAV OBS:2', 'degrees'), '1 CRS', '2 CRS'],
           [
@@ -2253,7 +2288,7 @@ export function registerCdu(head: 1 | 2 | 3 | 4, tag: 'LWR_P' | 'LWR_CP' | 'UPR_
           [
             number('FLAPS HANDLE INDEX', 'number'),
             number('GEAR TOTAL PCT EXTENDED', 'percent'),
-            'FLAP INDEX',
+            'FLAP HANDLE',
             'GEAR PCT',
           ],
           [
@@ -2268,7 +2303,9 @@ export function registerCdu(head: 1 | 2 | 3 | 4, tag: 'LWR_P' | 'LWR_CP' | 'UPR_
             'AIL PCT',
             'SPLR PCT',
           ],
-          [flag('BRAKE PARKING POSITION'), p === 'CFG' ? '' : 'NO CALC', 'PARK BRK'],
+          p === 'CFG'
+            ? [flag('BRAKE PARKING POSITION'), this.amber ? 'AMBER>' : 'GREEN>', 'PARK BRK', 'DU COLOR', false, true]
+            : [flag('BRAKE PARKING POSITION'), 'NO CALC', 'PARK BRK'],
           end,
         ];
       } else if (p === 'ENGINE') {
@@ -2320,7 +2357,7 @@ export function registerCdu(head: 1 | 2 | 3 | 4, tag: 'LWR_P' | 'LWR_CP' | 'UPR_
       }
       // Delta controls the material brightness separately on each DU. Do not dim it twice.
       try {
-        const v = { ...this.model(), focus: false };
+        const v = { ...this.model(), focus: false, amber: this.amber, msgLit: !this.busy && !!this.msg };
         v.focus = this.io.yes(focusName) && this.target() === head;
         const key = JSON.stringify(v);
         if (key !== this.signature) {

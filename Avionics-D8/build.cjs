@@ -15,6 +15,7 @@ const entries = [
   ['fms/index', 'RR17_D5/core'],
   ['hud/index', 'LegacyHUD/template'],
   ['clock/index', 'RR17_AUX/template'],
+  ['radio/Display', 'radio-display'],
 ];
 for (const [index, tag] of ['LWR_P', 'LWR_CP', 'UPR_P', 'UPR_CP'].entries()) {
   entries.push(
@@ -75,11 +76,12 @@ async function build() {
       },
     });
     try {
-      const result = await bundle.generate({ format: 'iife' });
+      const radio = input === 'radio/Display';
+      const result = await bundle.generate({ format: 'iife', name: radio ? 'RR17Radio' : undefined });
       assert.equal(result.output.length, 1);
       const [chunk] = result.output;
       new vm.Script(chunk.code, { filename: output + '.js' });
-      outputs.set(path.join(overlay, output + '.js'), chunk.code);
+      outputs.set(path.join(radio ? path.join(__dirname, 'source') : overlay, output + '.js'), chunk.code);
     } finally {
       await bundle.close();
     }
@@ -112,13 +114,21 @@ function verifyPedestal() {
   model = require('./source/rockers.cjs')(model.g, model.xml);
   model = require('./source/radar-controls.cjs')(model.g, model.xml);
   model = require('./source/radio.cjs')(model.g, model.xml);
+  model = require('./source/radio-controls.cjs')(model.g, model.xml);
   model = require('./source/nav-display.cjs')(model.g, model.xml);
   model = require('./source/ske.cjs')(model.g, model.xml);
   model = require('./source/auxiliary.cjs')(model.g, model.xml);
   model = require('./source/lnav.cjs')(model.g, model.xml);
+  model = require('./source/vnav.cjs')(model.g, model.xml);
+  model = require('./source/afcs-controls.cjs')(model.g, model.xml);
   model = require('./source/approach.cjs')(model.g, model.xml);
   model = require('./source/center-map.cjs')(model.g, model.xml);
   model = require('./source/bdhi.cjs')(model.g, model.xml);
+  model = require('./source/compass.cjs')(model.g, model.xml);
+  model = require('./source/category.cjs')(model.g, model.xml);
+  model = require('./source/unit-bindings.cjs')(model.g, model.xml);
+  model = require('./source/overhead.cjs').model(model.g, model.xml);
+  model = require('./source/lighting.cjs')(model.g, model.xml);
   for (const [name, content] of [
     [gltf, JSON.stringify(model.g)],
     [xml, model.xml],

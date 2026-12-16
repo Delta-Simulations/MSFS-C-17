@@ -38,7 +38,7 @@
             const prefix = 'L:RR17_CLOCK_' + this.side + '_';
             const mode = read(prefix + 'SEL', 'number');
             const press = read(prefix + 'CTRL', 'number');
-            const now = read('ABSOLUTE TIME', 'seconds');
+            const now = read('E:SIMULATION TIME', 'seconds');
             if (Number.isFinite(now) && Number.isFinite(press)) {
                 // A simulation time reset cannot leave an elapsed timer running backwards.
                 if (this.started !== null && now < this.started)
@@ -59,10 +59,10 @@
             const running = this.started !== null && this.stopped === null;
             const elapsed = this.started === null ? 0 : (this.stopped === null ? now : this.stopped) - this.started;
             const timer = elapsedText(elapsed);
-            const utc = clockTime(read('ZULU TIME', 'seconds'));
+            const utc = clockTime(read('E:ZULU TIME', 'seconds'));
             return {
                 mode: mode === 2 ? 'ET' : mode === 1 ? 'LOCAL' : 'UTC',
-                time: mode === 2 ? timer : mode === 1 ? clockTime(read('LOCAL TIME', 'seconds')) : utc,
+                time: mode === 2 ? timer : mode === 1 ? clockTime(read('E:LOCAL TIME', 'seconds')) : utc,
                 bottom: mode === 2 ? 'UTC ' + utc : 'ET ' + timer,
                 running,
                 held: this.stopped !== null,
@@ -106,11 +106,7 @@
 
     function read(name, unit) {
         try {
-            const api = SimVar;
-            const time = name === 'ZULU TIME' || name === 'LOCAL TIME' || name === 'ABSOLUTE TIME';
-            const v = time && typeof api.GetGlobalVarValue === 'function'
-                ? api.GetGlobalVarValue(name, unit)
-                : api.GetSimVarValue(name, unit);
+            const v = SimVar.GetSimVarValue(name, unit);
             return typeof v === 'boolean' ? Number(v) : Number.isFinite(v) ? v : NaN;
         }
         catch (_) {
@@ -121,7 +117,9 @@
         constructor() {
             super(...arguments);
             this.clocks = [new PanelClock('P'), new PanelClock('CP')];
-            this.frame = 0;
+            this.lastDraw = -Infinity;
+            this.fallback = null;
+            this.visibleFace = null;
         }
         get templateID() {
             return 'RR17_AUX';
@@ -129,16 +127,52 @@
         get IsGlassCockpit() {
             return true;
         }
+        connectedCallback() {
+            super.connectedCallback();
+            // Some hosts throttle Update on auxiliary textures. This timer schedules
+            // painting only. All displayed times still come from the simulation.
+            if (this.fallback === null)
+                this.fallback = setInterval(() => this.draw(), 100);
+            this.draw();
+        }
+        disconnectedCallback() {
+            if (this.fallback !== null)
+                clearInterval(this.fallback);
+            this.fallback = null;
+            this.lastDraw = -Infinity;
+            this.visibleFace = null;
+            if (typeof super.disconnectedCallback === 'function')
+                super.disconnectedCallback();
+        }
         Update() {
             super.Update();
+            this.draw();
+        }
+        draw() {
             const now = Date.now();
-            if (now >= this.frame && now - this.frame < 150)
+            if (now >= this.lastDraw && now - this.lastDraw < 95)
                 return;
-            this.frame = now;
-            const canvas = this.querySelector('canvas');
-            const g = canvas && canvas.getContext('2d');
-            if (g)
-                paint(g, read, this.clocks);
+            const front = this.querySelector('canvas');
+            if (!front || !front.parentNode)
+                return;
+            // Present a complete new texture on each tick. Coherent can retain the
+            // previous frame indefinitely when the same canvas stays visible.
+            let back = this.querySelector('canvas[data-rr-buffer]');
+            if (!back) {
+                back = front.cloneNode(false);
+                back.setAttribute('data-rr-buffer', '1');
+                back.style.visibility = 'hidden';
+                front.parentNode.appendChild(back);
+            }
+            const next = this.visibleFace === front ? back : front;
+            const g = next.getContext('2d');
+            if (!g)
+                return;
+            paint(g, read, this.clocks);
+            next.style.visibility = 'visible';
+            (next === front ? back : front).style.visibility = 'hidden';
+            this.visibleFace = next;
+            this.lastDraw = now;
         }
     }
     registerInstrument('rr17-aux-element', RR17Auxiliary);

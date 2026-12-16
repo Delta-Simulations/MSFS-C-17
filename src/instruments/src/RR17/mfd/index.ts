@@ -263,7 +263,7 @@ export function registerMfd(device: 1 | 2 | 3 | 4) {
           }
         }
         if (!centered && mode >= 8) rrPpi(g, mode, read, side, this.layers);
-        else if (mode === 0) rrPfd(g, read, 1, side);
+        else if (mode === 0) rrPfd(g, read, 1, side, this);
         else if (mode === 1 || map || mode === 7) {
           if (
             (map || mode === 7) &&

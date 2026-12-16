@@ -69,7 +69,7 @@ export function rrSystems(g: CanvasRenderingContext2D, mode: number, read: SimRe
     line(0, 0, 9, -17, G, 4);
     g.restore();
   }
-  function vert(x, y, lo, hi, min, max, value, label1, label2) {
+  function vert(x, y, lo, hi, value, label1, label2) {
     var h = 100,
       step = h / (hi - lo);
     line(x, y, x, y + h);
@@ -79,145 +79,165 @@ export function rrSystems(g: CanvasRenderingContext2D, mode: number, read: SimRe
       if (n === hi || n === lo || n === 0)
         txt(n === lo && lo < 0 ? Math.abs(n) : n, x - 20, pos, 23, W, 'right');
     }
-    txt(label1, x + 14, y + 1, 24, W, 'left');
-    txt(label2, x + 14, y + h, 24, W, 'left');
-    if (good(value) && value >= min && value <= max) pointer(x + 3, y + (hi - value) * step, 90);
-    else if (!good(value)) txt('--', x + 18, y + 50, 18, D);
+    if (label1) txt(label1, x + 28, y + 1, 24, W, 'left');
+    if (label2) txt(label2, x + 28, y + h, 24, W, 'left');
+    if (good(value)) pointer(x + 3, y + (hi - clamp(value, lo, hi)) * step, 90);
+    else txt('--', x + 18, y + 50, 18, D);
   }
-  function deflect(x, y, w, n, sign, count) {
+  function deflect(x, y, w, n, sign, count, travel = 40) {
     if (!good(n)) {
       txt('?', x + w / 2, y + sign * 18, 20, D);
       return;
     }
-    if (Math.abs(n) < 1) return;
-    var h = clamp(n, -100, 100) * sign * 0.43,
-      d = h > 0 ? 1 : -1;
-    for (var k = 0; k < count; k++) box(x + (k * w) / count, y, w / count - 4, h, G, true);
-    [x - 3, x + w - 1].forEach(function (u) {
-      line(u, y, u, y + d * 43, D, 2);
-      for (var t = 0; t <= 2; t++) line(u, y + t * d * 21.5, u + (u < x ? 6 : -6), y + t * d * 21.5, D, 2);
-    });
+    // Gate each pair of travel limits on measured deflection, independently
+    // of the handle, trim, opposite wing and minimum visible stroke width.
+    const neutral = Math.abs(n) <= 0.01;
+    const dir = n < 0 ? -sign : sign;
+    const extent = Math.min(100, Math.abs(n)) * travel / 100;
+    for (let k = 0; k < count; k++) {
+      box(x + (k * w) / count, y, w / count - 4, dir * Math.max(3, extent), G, true);
+    }
+    if (neutral) return;
+    const limit = y + dir * travel;
+    for (const u of [x - 3, x + w - 1]) {
+      const inward = u < x ? 1 : -1;
+      line(u, y, u, limit, W, 3);
+      line(u, limit, u + inward * 7, limit, W, 3);
+      // The outboard aileron scales also mark half travel.
+      if (count === 1) line(u, y + dir * travel / 2, u - inward * 6, y + dir * travel / 2, W, 3);
+    }
   }
   function cfg() {
-    var rud = get('RUDDER TRIM', 'degrees'),
-      stab = get('ELEVATOR TRIM POSITION', 'degrees');
-    var ail = get('AILERON TRIM', 'degrees');
-    txt('RUD TRIM', 400, 30, 27);
-    txt('NL', 316, 69, 24);
-    txt('NR', 484, 69, 24);
-    line(350, 68, 450, 68);
-    for (var i = -10; i <= 10; i += 5) {
-      line(400 + i * 5, 68, 400 + i * 5, 81);
-      if (i % 10 === 0) txt(Math.abs(i), 400 + i * 5, 99, 23);
+    const rud = get('RUDDER TRIM', 'degrees'),
+      stab = get('ELEVATOR TRIM POSITION', 'degrees'),
+      ail = get('AILERON TRIM', 'degrees');
+    txt('RUD TRIM', 400, 28, 28);
+    txt('NL', 291, 68, 24);
+    txt('NR', 509, 68, 24);
+    line(325, 68, 475, 68);
+    for (let i = -10; i <= 10; i += 5) {
+      const x = 400 + i * 7.5;
+      line(x, 68, x, i % 10 === 0 ? 81 : 76);
+      if (i % 10 === 0) txt(Math.abs(i), x, 97, 23);
     }
-    if (good(rud) && Math.abs(rud) <= 12.9) pointer(400 + rud * 5, 65, 0);
-    else if (!good(rud)) txt('--', 400, 52, 18, D);
-    vert(543, 85, -5, 15, -5, 13, stab, 'NU', 'ND');
-    txt('STAB', 631, 122, 24);
-    txt('TRIM', 631, 149, 24);
-    vert(712, 304, -10, 10, -14.2, 16.6, ail, '', '');
-    txt('AIL', 710, 205, 24);
-    txt('TRIM', 710, 231, 24);
-    txt('RWD', 710, 268, 24);
-    txt('LWD', 710, 440, 24);
+    if (good(rud)) pointer(400 + clamp(rud, -10, 10) * 7.5, 65, 0);
+    else txt('--', 400, 53, 18, D);
+    vert(553, 95, -5, 15, stab, 'NU', 'ND');
+    txt('STAB', 640, 131, 25);
+    txt('TRIM', 640, 160, 25);
+    vert(750, 314, -10, 10, ail, '', '');
+    txt('AIL', 730, 209, 25);
+    txt('TRIM', 730, 238, 25);
+    txt('RWD', 730, 277, 24);
+    txt('LWD', 730, 452, 24);
 
-    // Aft view. Delta uses opposing aileron polarity on the two sim surfaces.
-    var elevator = get('ELEVATOR DEFLECTION PCT', 'percent'),
+    // Aft view, with the actual position of each moving surface.
+    const elevator = get('ELEVATOR DEFLECTION PCT', 'percent'),
       rudder = get('RUDDER DEFLECTION PCT', 'percent');
-    var flap = bounded(get('FLAPS HANDLE INDEX', 'number'), 0, 5);
-    var onGround = get('SIM ON GROUND', 'bool'),
+    const handle = bounded(get('FLAPS HANDLE INDEX', 'number'), 0, 5);
+    const selected = Number.isInteger(handle) ? handle : null;
+    const onGround = get('SIM ON GROUND', 'bool'),
       spd = get('SPOILERS HANDLE POSITION', 'percent');
     g.beginPath();
-    g.moveTo(400, 432);
-    g.bezierCurveTo(360, 432, 343, 421, 355, 372);
-    [
-      [131, 372],
-      [121, 350],
-      [132, 350],
-      [141, 360],
-      [391, 360],
-      [393, 159],
-      [311, 159],
-      [311, 147],
-      [489, 147],
-      [489, 159],
-      [407, 159],
-      [409, 360],
-      [659, 360],
-      [668, 350],
-      [679, 350],
-      [669, 372],
-      [445, 372],
-    ].forEach(function (pt) {
-      g.lineTo(pt[0], pt[1]);
-    });
-    g.bezierCurveTo(457, 421, 440, 432, 400, 432);
-    g.strokeStyle = D;
+    g.moveTo(400, 427);
+    g.bezierCurveTo(365, 427, 351, 415, 353, 379);
+    for (const [x, y] of [
+      [110, 379], [100, 356], [111, 356], [120, 365], [390, 365],
+      [393, 163], [300, 163], [300, 150], [500, 150], [500, 163], [407, 163],
+      [410, 365], [680, 365], [689, 356], [700, 356], [690, 379], [447, 379],
+    ]) g.lineTo(x, y);
+    g.bezierCurveTo(449, 415, 435, 427, 400, 427);
+    g.strokeStyle = W;
     g.lineWidth = 3;
     g.stroke();
-    for (var k = 0; k < 2; k++) {
-      var side = k ? 'RIGHT' : 'LEFT',
-        sp = get('SPOILERS ' + side + ' POSITION', 'percent');
-      var a = get('AILERON ' + side + ' DEFLECTION PCT', 'percent');
-      var f = get('TRAILING EDGE FLAPS ' + side + ' PERCENT', 'percent');
-      var sl = get('LEADING EDGE FLAPS ' + side + ' PERCENT', 'percent');
-      deflect(k ? 419 : 322, 147, 63, elevator, -1, 2);
-      deflect(k ? 578 : 151, 366, 72, a, k ? -1 : 1, 1);
-      deflect(k ? 456 : 240, 371, 104, f, 1, 2);
-      deflect(k ? 450 : 234, 359, 116, sp, -1, 4);
-      if (sp > 1) {
-        var ann = onGround === 1 ? 'GND' : spd > 1 && flap !== null && flap < 2 ? 'SPD BR' : '';
-        if (ann) txt(ann, k ? 508 : 292, 288, 24, C);
+
+    const sides = ['LEFT', 'RIGHT'];
+    const flaps = sides.map(side => bounded(get('TRAILING EDGE FLAPS ' + side + ' PERCENT', 'percent'), 0, 100));
+    for (const [k, side] of sides.entries()) {
+      const sp = get('SPOILERS ' + side + ' POSITION', 'percent'),
+        a = get('AILERON ' + side + ' DEFLECTION PCT', 'percent'),
+        sl = bounded(get('LEADING EDGE FLAPS ' + side + ' PERCENT', 'percent'), 0, 100);
+      deflect(k ? 420 : 310, 148, 74, elevator, -1, 2, 32);
+      // Opposing aileron signs on Delta's left and right surfaces.
+      deflect(k ? 588 : 128, 372, 88, a, k ? -1 : 1, 1);
+      const inner = k ? 460 : 228;
+      deflect(inner, 363, 116, sp, -1, 4);
+      deflect(inner, 381, 116, flaps[k], 1, 2);
+      // Outlines show the command while the solid bars follow flap travel.
+      if (selected !== null && selected > 0) {
+        for (let j = 0; j < 2; j++) box(inner + j * 58, 381, 54, selected * 8, G);
       }
-      if (sl > 1) for (var j = 0; j < 4; j++) box((k ? 462 : 204) + j * 34, 516, 26, 16, G, sl >= 99);
-      else if (sl === null) txt('---', k ? 528 : 272, 524, 23, D);
+      if (sp > 1) {
+        const ann = onGround === 1 ? 'GND' : spd > 1 && selected !== null && selected < 2 ? 'SPD BR' : '';
+        if (ann) txt(ann, k ? 516 : 284, 298, 23, C);
+      }
+      // The four panels share a measured extension on each wing.
+      if (sl === null) txt('---', k ? 533 : 267, 522, 23, D);
+      else {
+        for (let j = 0; j < 4; j++) {
+          const x = (k ? 468 : 201) + j * 35;
+          if (sl < 99.99) box(x, 511, 22, 22, D);
+          if (sl > 0.01) {
+            const height = 22 * sl / 100;
+            box(x, 533 - height, 22, height, G, true);
+          }
+        }
+      }
     }
     g.save();
-    g.translate(400, 200);
+    g.translate(400, 202);
     g.rotate(Math.PI / 2);
-    deflect(0, 0, 112, rudder, -1, 2);
+    deflect(0, 0, 123, rudder, -1, 2);
     g.restore();
-    // The active package does not load the legacy Flaps Index XML. Delta's
-    // flight_model.cfg [FLAPS.1] defines six trailing-edge handle detents.
-    const detents = ['UP', '8°', '16°', '24°', '32°', 'FULL'];
-    txt('FLAPS ' + (detents[flap] || '---'), 400, 456, 26);
-    if (Number.isInteger(flap)) txt('HANDLE ' + flap + '/5', 400, 489, 25);
-    const leftFlap = get('TRAILING EDGE FLAPS LEFT PERCENT', 'percent'),
-      rightFlap = get('TRAILING EDGE FLAPS RIGHT PERCENT', 'percent');
-    if (good(leftFlap) && good(rightFlap)) {
-      txt(num(leftFlap) + '%', 246, 465, 22, G);
-      txt(num(rightFlap) + '%', 554, 465, 22, G);
-    }
-    txt('SLATS', 400, 525, 25);
-    txt('GEAR', 400, 560, 25);
-    // MSFS models the pair on each side as a single extension state.
-    function gear(x, y, n, w, h) {
+
+    // Actual trailing-edge travel is independent of the selected flap index.
+    // Delta [FLAPS.1] has a 40-degree range and six evenly spaced detents.
+    const flapText = (value) => {
+      if (value === null) return '---';
+      if (value >= 99.99) return 'FULL';
+      if (value <= 0.01) return 'UP';
+      return num(value * 0.4, 1).replace(/\.0$/, '') + '\u00b0';
+    };
+    const [left, right] = flaps.map(flapText);
+    const setting = left === right ? left : 'L ' + left + '  R ' + right;
+    txt('FLAPS ' + setting, 400, 454, 28);
+    // The unmounted X_FLAPS gauge has a separate selector. An absent LVar
+    // would read as zero and falsely indicate 100, even with the flaps up.
+    txt('INDEX NOT BUILT', 400, 488, 23, D);
+    txt('SLATS', 400, 522, 25);
+
+    txt('GEAR', 400, 555, 26);
+    // Both main symbols on one side use the one extension state MSFS reports.
+    function gear(x, y, n, size) {
       if (n === null) txt('?', x, y, 25, D);
-      else if (n > 0.01) box(x - w / 2, y - h / 2, w, h, n >= 99.99 ? G : R, true);
+      else if (n > 0.01) box(x - size / 2, y - size / 2, size, size, n >= 99.99 ? G : R, true);
     }
-    gear(400, 605, get('GEAR CENTER POSITION', 'percent'), 26, 32);
-    for (var b = 0; b < 2; b++) {
-      var main = get(b ? 'GEAR RIGHT POSITION' : 'GEAR LEFT POSITION', 'percent');
-      var cx = b ? 620 : 180;
-      txt('BRAKE TEMP ' + String.fromCharCode(176) + 'C', cx, 616, 24);
-      for (var z = 0; z < 2; z++) {
-        var cy = 658 + z * 56;
-        gear(b ? 427 : 373, cy, main, 34, 44);
+    gear(400, 600, bounded(get('GEAR CENTER POSITION', 'percent'), 0, 100), 34);
+    // MSFS 2024 supplies one brake temperature per side. The bounds reject
+    // invalid signals (including unsupported zero K), not overheat conditions.
+    const brakeTemps = sides.map((side) => {
+      if (typeof window !== 'undefined' && window.rr17Sim2020 === true) return null;
+      const kelvin = bounded(get('BRAKE ' + side + ' TEMPERATURE', 'kelvin'), 100, 2500);
+      return kelvin === null ? null : Math.max(-99, Math.min(999, Math.round(kelvin - 273.15)));
+    });
+    const hasTemp = brakeTemps.some(good);
+    for (const [i, side] of sides.entries()) {
+      const main = bounded(get('GEAR ' + side + ' POSITION', 'percent'), 0, 100);
+      for (const y of [651, 703]) gear(i ? 426 : 374, y, main, 40);
+      if (hasTemp) {
+        const x = i ? 590 : 210, temp = brakeTemps[i];
+        txt('BRAKE TEMP \u00b0C', x, 603, 25);
+        txt(temp === null ? 'NOT BUILT' : temp, x, 658, temp === null ? 25 : 32, temp === null ? D : temp >= 751 ? R : temp >= 651 ? Y : G);
       }
-      // Delta exposes pedal positions and parking status, but no wheel temperatures.
-      // Keep the input in a separately labeled row with its own units.
-      txt('NOT BUILT', cx, 658, 25, D);
-      const pedal = bounded(get(b ? 'BRAKE RIGHT POSITION' : 'BRAKE LEFT POSITION', 'percent'), 0, 100);
-      txt((b ? 'R' : 'L') + ' PEDAL ' + num(pedal) + '%', cx, 714, 24, good(pedal) ? C : D);
     }
-    if (get('BRAKE PARKING POSITION', 'bool') === 1) txt('PARK BRAKE', 400, 747, 20, C);
+    if (!hasTemp) txt('BRAKE TEMP NOT BUILT', 400, 743, 22, D);
   }
   interface EngineSample {
     flow: number | null;
     n1: number;
     n2: number;
     start: boolean;
-    rev: number;
+    rev: number | null;
     egt: number;
     high: number;
     epr: number | null;
@@ -247,7 +267,7 @@ export function rrSystems(g: CanvasRenderingContext2D, mode: number, read: SimRe
     data.n1 = sim('TURB ENG N1', 'percent');
     data.n2 = sim('TURB ENG N2', 'percent');
     data.start = sim('GENERAL ENG STARTER ACTIVE', 'bool') === 1;
-    data.rev = sim('TURB ENG REVERSE NOZZLE PERCENT', 'percent');
+    data.rev = bounded(sim('TURB ENG REVERSE NOZZLE PERCENT', 'percent'), 0, 100);
     data.egt = sim('GENERAL ENG EXHAUST GAS TEMPERATURE', 'celsius');
     data.high = data.start ? 495 : 655;
     data.epr = bounded(sim('TURB ENG PRESSURE RATIO', 'ratio'), 0.01, 5);
@@ -258,23 +278,23 @@ export function rrSystems(g: CanvasRenderingContext2D, mode: number, read: SimRe
   }
   const columns = [126, 285, 515, 674];
   function dial(x, y, v, max, marks, color, precision?, flag?) {
-    // Keep the upper left quadrant free for the reading in expanded ENG.
+    // Expanded ENG sweeps clockwise from lower left across the top, leaving the lower right for digits.
     // The oil page retains its original scale and needle convention.
     const compact = mode === 4,
-      r = compact ? 56 : 71,
-      lo = compact ? -84 : 147,
-      span = compact ? 240 : 156;
+      r = compact ? 56 : 69,
+      lo = compact ? 155 : 149,
+      span = compact ? 160 : 153;
     const ink = !good(v) ? D : compact && color === G ? W : color;
     function angle(t) {
       return (lo + span * clamp(t / max, 0, 1)) * rad;
     }
-    arc(x, y, r, lo, lo + span, compact ? (good(v) ? G : D) : W, compact ? 4.5 : 3.3);
+    arc(x, y, r, lo, lo + span, W, compact ? 3.5 : 3.3);
     if (compact) {
       for (let i = 1; i < 4; i++) {
         const a = angle((max * i) / 4),
           u = Math.cos(a),
           w = Math.sin(a);
-        line(x + (r - 10) * u, y + (r - 10) * w, x + r * u, y + r * w, good(v) ? G : D, 3);
+        line(x + (r - 10) * u, y + (r - 10) * w, x + r * u, y + r * w, W, 3);
       }
     }
     marks.forEach(function (m) {
@@ -287,8 +307,8 @@ export function rrSystems(g: CanvasRenderingContext2D, mode: number, read: SimRe
       var a = angle(v);
       line(x, y, x + (r - 3) * Math.cos(a), y + (r - 3) * Math.sin(a), ink, 4);
     }
-    if (compact) txt(num(v, precision), x - 9, y - 35, 29, ink, 'right');
-    else txt(num(v, precision) + (flag && good(v) ? '*' : ''), x, y + 31, 32, ink);
+    if (compact) txt(num(v, precision), x + 12, y + 29, 29, ink);
+    else txt(num(v, precision) + (flag && good(v) ? '*' : ''), x + 12, y + 31, 32, ink);
   }
   function labels(name, unit, y) {
     txt(name, 400, y - 18, 26);
@@ -297,35 +317,34 @@ export function rrSystems(g: CanvasRenderingContext2D, mode: number, read: SimRe
   function multi(es, oil, limit?) {
     const X = columns;
     if (oil) {
-      txt('ENGINE OIL', 400, 83, 32);
-      txt('* DELTA EST', 675, 83, 19, D);
-      labels('PRESS', 'PSI', 218);
-      labels('TEMP', String.fromCharCode(176) + 'C', 379);
-      labels('QTY', 'QTS', 540);
-      labels('FUEL', 'USED', 687);
+      txt('ENGINE OIL', 400, 75, 32);
+      if (es.some(e => good(e.q))) txt('* DELTA EST', 671, 75, 19, D);
+      labels('PRESS', 'PSI', 212);
+      labels('TEMP', '\u00b0C', 378);
+      labels('QTY', 'QTS', 544);
+      labels('FUEL', 'USED', 690);
     } else {
       // Fixed columns keep a reverser indication aligned with its engine.
-      for (const y of [82, 573, 696]) line(35, y, 765, y, G, 2.5);
       for (const [i, e] of es.entries()) {
-        if (!(e.rev > 0)) txt(i + 1, X[i], 118, 25, G);
+        if (e.rev === null || e.rev === 0) txt(i + 1, X[i], 118, 25, G);
       }
       const row = (name: string, unit: string, y: number) => {
         txt(name, 400, y, 26, G);
         txt(unit, 400, y + 29, 23, G);
       };
-      row('N1', '% RPM', 211);
-      row('N2', '% RPM', 355);
-      row('EGT', String.fromCharCode(176) + 'C', 499);
-      txt('EPR', 400, 607, 26, G);
-      row('FF', 'PPH', 645);
+      txt('EPR', 400, 178, 26, G);
+      row('N1', '% RPM', 266);
+      row('N2', '% RPM', 399);
+      row('EGT', String.fromCharCode(176) + 'C', 532);
+      row('FF', 'PPH', 667);
     }
     es.forEach(function (e, i) {
       var x = X[i];
       if (oil) {
-        dial(x, 224, e.p, 250, [[70, R]], e.p < 70 ? R : G);
+        dial(x, 218, e.p, 250, [[70, R]], e.p < 70 ? R : G);
         dial(
           x,
-          385,
+          384,
           e.t,
           200,
           [
@@ -335,13 +354,13 @@ export function rrSystems(g: CanvasRenderingContext2D, mode: number, read: SimRe
           ],
           e.t > 177 ? R : e.t < 39 || e.t > 163 ? Y : G
         );
-        dial(x, 546, e.q, 23, [[4, Y]], e.q < 4 ? Y : G, 0, true);
-        txt(good(e.used) ? Math.round(e.used / 10) * 10 : '---', x, 685, 29, good(e.used) ? C : D);
+        dial(x, 550, e.q, 23, [[4, Y]], e.q < 4 ? Y : G, 0, true);
+        txt(good(e.used) ? Math.round(e.used / 10) * 10 : '---', x, 688, 29, good(e.used) ? G : D);
       } else {
-        txt(num(e.epr, 2), x, 607, 29, good(e.epr) ? (e.epr > limit ? Y : W) : D);
+        txt(num(e.epr, 2), x, 178, 29, good(e.epr) ? (e.epr > limit ? Y : W) : D);
         dial(
           x,
-          211,
+          266,
           e.n1,
           110,
           [
@@ -353,7 +372,7 @@ export function rrSystems(g: CanvasRenderingContext2D, mode: number, read: SimRe
         );
         dial(
           x,
-          355,
+          399,
           e.n2,
           110,
           e.start
@@ -367,7 +386,7 @@ export function rrSystems(g: CanvasRenderingContext2D, mode: number, read: SimRe
         );
         dial(
           x,
-          499,
+          532,
           e.egt,
           720,
           e.start
@@ -378,50 +397,54 @@ export function rrSystems(g: CanvasRenderingContext2D, mode: number, read: SimRe
               ],
           e.ecolor
         );
-        txt(good(e.flow) ? Math.round(e.flow / 10) * 10 : '---', x, 659, 29, good(e.flow) ? W : D);
+        txt(good(e.flow) ? Math.round(e.flow / 10) * 10 : '---', x, 681, 29, good(e.flow) ? W : D);
       }
     });
   }
-  function normal(es, limit, rating) {
-    var X = [170, 301, 499, 630],
-      someRev = es.some(function (e) {
-        return e.rev > 0;
-      });
-    function scale(p) {
-      return 593 - 373 * clamp(p - 0.85, 0, 1);
+  function normal(es: EngineSample[], limit: number, rating: number | null) {
+    const top = 231, bottom = 591, step = 40;
+    const scale = (value: number) => bottom - (clamp(value, 0.9, 1.8) * 10 - 9) * step;
+    const total = es.every(e => e.flow !== null) ? es.reduce((sum, e) => sum + (e.flow ?? 0), 0) : null;
+    txt('FF  PPH', 400, 72, 26);
+    box(328, 94, 144, 46, W);
+    txt(total === null ? '---' : Math.round(total / 100) * 100, 400, 117, 32, total === null ? D : G);
+
+    // Use the same thrust mode supplied to Delta's standby engine display.
+    const modeId = get('L:C17_THR_MODE', 'enum');
+    if (rating !== null && Number.isInteger(modeId) && modeId >= 0 && modeId <= 4) {
+      txt(['MAN', 'DRT', 'MCT', 'INT', 'MAX'][modeId], 284, 186, 26, C);
     }
-    var total = es.every(function (e) {
-      return good(e.flow);
-    })
-      ? es.reduce(function (sum, e) {
-          return sum + e.flow;
-        }, 0)
-      : null;
-    txt('FF  PPH', 400, 79, 25);
-    box(334, 101, 132, 44, W);
-    txt(good(total) ? Math.round(total / 100) * 100 : '---', 400, 124, 32, good(total) ? G : D);
-    for (var k = 9; k <= 18; k++) txt((k / 10).toFixed(1), 400, scale(k / 10), 26);
+    for (let n = 9; n <= 18; n++) {
+      txt(n === 9 ? '.9' : (n / 10).toFixed(1), 400, scale(n / 10), 26);
+    }
     txt('EPR', 400, 646, 26);
-    // Keep N1 visible beside EPR in normal format.
-    var n1 = true;
-    if (n1) labels('N1', '% RPM', 706);
-    es.forEach(function (e, i) {
-      var x = X[i],
-        s = i < 2 ? 1 : -1;
-      box(x - 9, 220, 18, 373, W);
-      for (var j = 9; j <= 18; j++) line(x + s * 9, scale(j / 10), x + s * 34, scale(j / 10), W, 2.5);
-      var col = e.epr > limit ? Y : G;
-      if (good(e.epr)) box(x - 7, scale(e.epr), 14, 593 - scale(e.epr), col, true);
-      txt(num(e.epr, 2), x, 646, 32, good(e.epr) ? col : D);
-      if (n1) txt(num(e.n1, 1), x, 706, 32, good(e.n1) ? e.n1color : D);
-    });
-    function ref(v, c, key) {
-      line(100, scale(v), 364, scale(v), c, 3.4);
-      line(436, scale(v), 700, scale(v), c, 3.4);
-      txt(key, 79, scale(v), 28, c);
+    labels('N1', '% RPM', 706);
+    for (const [i, e] of es.entries()) {
+      const x = columns[i], s = i < 2 ? 1 : -1;
+      box(x - 11, top, 22, bottom - top, W);
+      for (let n = 9; n <= 18; n++) {
+        const y = scale(n / 10);
+        line(x + s * 11, y, x + s * 36, y, W, 2.5);
+      }
+      const color = e.epr === null ? D : e.epr > limit ? Y : G;
+      if (e.epr !== null) {
+        const y = scale(e.epr);
+        if (y < bottom) box(x - 8, y, 16, bottom - y, color, true);
+      }
+      txt(num(e.epr, 2), x, 646, 32, color);
+      txt(num(e.n1, 1), x, 706, 32, good(e.n1) ? e.n1color : D);
     }
-    ref(limit, Y, 'L');
-    if (good(rating) && rating <= limit && !someRev) ref(rating, C, 'R');
+    function reference(v: number, color: string, key: string, x: number) {
+      const y = scale(v);
+      line(83, y, 360, y, color, 3);
+      line(440, y, 717, y, color, 3);
+      txt(key, x, y, 26, color);
+    }
+    reference(limit, Y, 'L', 62);
+    if (rating !== null && rating >= 0.9 && !es.some(e => e.rev !== null && e.rev > 0)) {
+      // Opposite sides keep the two legends legible at the same setting.
+      reference(rating, C, 'R', 738);
+    }
   }
   function time(k, on) {
     if (!state || !good(state.seconds)) return '';
@@ -453,8 +476,8 @@ export function rrSystems(g: CanvasRenderingContext2D, mode: number, read: SimRe
       headerY = expanded ? 31 : 155,
       hot: EngineSample | null = null;
     for (const [i, e] of es.entries()) {
-      if (e.rev > 0) {
-        var x = expanded ? columns[i] : [115, 247, 553, 685][i],
+      if (e.rev !== null && e.rev > 0) {
+        var x = columns[i],
           col = e.rev >= 99 ? C : Y;
         txt(e.rev >= 99 ? 'REV' : 'UNLK', x, revY, 24, col);
         arc(x, revY, 32, 220, 320, col);
@@ -469,7 +492,10 @@ export function rrSystems(g: CanvasRenderingContext2D, mode: number, read: SimRe
       })
     );
     var t = time('egtAt', !!hot);
-    if (max) txt('HI N1 ELAPSED ' + max, 50, expanded ? 725 : 33, 25, C, 'left');
+    if (max) {
+      if (expanded) txt('HI N1 ELAPSED ' + max, 400, 31, 20, C);
+      else txt('HI N1 ELAPSED ' + max, 50, 33, 25, C, 'left');
+    }
     txt('LIMIT   ' + num(limit, 2), 47, headerY, 26, W, 'left');
     txt(
       'RATING  ' + (good(rating) ? num(rating, 2) : 'NOT SET'),

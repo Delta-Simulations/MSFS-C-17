@@ -17,9 +17,9 @@ const code = (s) =>
     .split('<LEFT_SINGLE_CODE>')[1]
     .split('</LEFT_SINGLE_CODE>')[0];
 assert.equal(original.replace(code(original), ''), xml.replace(code(xml), ''));
-const [condition, request, native] = code(xml)
+const [condition, request, ilsGuard, ilsRequest, native] = code(xml)
   .trim()
-  .split(/if\{|\}\s*els\{|\}$/);
+  .split(/if\{|\}\s*els\{|\}/);
 assert.equal(native.trim(), '(K:AP_APR_HOLD) ! (&gt;K:AP_APR_HOLD)');
 assert(!request.includes('K:'));
 
@@ -91,6 +91,42 @@ for (const count of [0, 19, 65535]) {
     }
   );
 }
+for (let bits = 0; bits < 128; bits++) {
+  const inputs = {
+    'L:RR17_D1_5_ILS_PLAN,number': bits & 1,
+    'A:GPS DRIVES NAV1,bool': (bits >> 1) & 1,
+    'L:RR17_D1_5_ILS_STATUS,number': (bits >> 2) & 1,
+    'A:AUTOPILOT APPROACH HOLD,bool': bits & 8,
+    'A:AUTOPILOT APPROACH ARM,bool': bits & 64,
+    'A:AUTOPILOT GLIDESLOPE ARM,bool': bits & 16,
+    'A:AUTOPILOT GLIDESLOPE ACTIVE,bool': bits & 32,
+  };
+  assert.deepEqual(evaluate(ilsGuard, inputs), {
+    stack: [!!(bits & 1 && bits & 6 && !(bits & 120))],
+    writes: [],
+  });
+}
+assert.deepEqual(
+  evaluate(ilsRequest, {
+    'E:SIMULATION TIME,seconds': 42,
+    'L:RR17_D1_5_SERIALHI,number': 20,
+    'L:RR17_D1_5_SERIAL,number': 345,
+    'L:RR17_D1_5_LEG,number': 6,
+    'L:RR17_CAT_II,bool': 1,
+    'L:RR17_ILS_PRESS,number': 65535,
+  }),
+  {
+    stack: [],
+    writes: [
+      ['L:RR17_ILS_TIME,number', 42],
+      ['L:RR17_ILS_SERIALHI,number', 20],
+      ['L:RR17_ILS_SERIAL,number', 345],
+      ['L:RR17_ILS_CAT,number', 1],
+      ['L:RR17_ILS_LEG,number', 6],
+      ['L:RR17_ILS_PRESS,number', 0],
+    ],
+  }
+);
 console.log(
-  'OFFLINE ONLY - APR button, GPS glidepath request, native approach fallback and press rollover'
+  'OFFLINE ONLY - APR button, GPS glidepath and ILS requests, native approach fallback and press rollover'
 );

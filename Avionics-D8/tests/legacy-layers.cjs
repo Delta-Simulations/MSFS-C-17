@@ -45,7 +45,7 @@ function test(legacy, native, wx) {
     EWeatherRadar: { OFF: 0, HORIZONTAL: wx },
     Coherent: {
       call(...args) {
-        calls.push(args);
+        calls.push(args.map((v) => Array.isArray(v) ? Array.from(v) : v));
       },
     },
     rr17Sim2020: legacy,
@@ -86,10 +86,10 @@ function test(legacy, native, wx) {
   };
   vm.runInContext(js, ctx);
   const layer = host.exports.rrLayers({ parentNode: { insertBefore() {} } }, 2);
-  const tick = (mode) =>
+  const tick = (mode, ppiTerrain = false) =>
     layer.update(
       mode,
-      (k) => (k === 'PLANE LATITUDE' ? 25 : k === 'PLANE LONGITUDE' ? -80 : 0),
+      (k) => (k === 'PLANE LATITUDE' ? 25 : k === 'PLANE LONGITUDE' ? -80 : k === 'L:RR17_P_PPI_TERR' && ppiTerrain ? 1 : 0),
       'P',
       Date.now()
     );
@@ -112,16 +112,42 @@ function test(legacy, native, wx) {
   assert.equal(layer.visible, true);
   assert.equal(component.bingFlags, 1);
   assert.equal(component.props.reference.get(), host.EBingReference.PLANE);
-  assert.deepEqual(Array.from(component.props.earthColorsElevationRange.get()), [-2500, 1500]);
+  // Inspect the actual native calls, including SDK padding and the water slot.
+  function checkClearance() {
+    assert.equal(component.props.reference.get(), host.EBingReference.PLANE);
+    const [, , colors] = calls.filter((c) => c[0] === 'SET_MAP_HEIGHT_COLORS').at(-1);
+    const [, , min, max] = calls.filter((c) => c[0] === 'SET_MAP_ALTITUDE_RANGE').at(-1);
+    assert.deepEqual([min, max, colors.length], [-1600, 2600, 42]);
+    const at = (ft) => colors[Math.max(1, Math.min(colors.length - 1,
+      Math.floor((ft - min) * colors.length / (max - min))))];
+    const rgb = (hex) => S.BingComponent.hexaToRGBColor(hex);
+    assert.equal(colors[0], rgb('#031828'));
+    for (const ft of [-5000, -1000]) assert.equal(at(ft), rgb('#ed2929'));
+    assert.equal(at(0), rgb('#fff03b'));
+    assert.equal(at(250), rgb('#e3b70c'));
+    assert.equal(at(500), rgb('#2bbb54'));
+    assert.equal(at(1500), rgb('#076043'));
+    for (const ft of [2000, 5000, 10267]) assert.equal(at(ft), rgb('#010509'));
+  }
+  checkClearance();
   tick(7);
   assert.equal(component.bingFlags, 0);
   assert.deepEqual(Array.from(component.props.earthColorsElevationRange.get()), [0, 20000]);
+  assert.deepEqual(calls.filter((c) => c[0] === 'SET_MAP_ALTITUDE_RANGE').at(-1).slice(2), [-100, 20100]);
+  tick(11);
+  checkClearance();
+  tick(10, true);
+  checkClearance();
   tick(2);
+  checkClearance();
   assert.equal(component.bingFlags, 1);
   assert(calls.some((c) => c[0] === 'SET_MAP_PARAMS'));
   assert(calls.some((c) => c[0] === 'SET_MAP_HEIGHT_COLORS'));
   tick(10);
   if (wx) {
+    const mask = calls.filter((c) => c[0] === 'SET_MAP_HEIGHT_COLORS').at(-1)[2];
+    assert.equal(mask.length, 202);
+    assert(mask.every((color) => color === 0));
     assert(calls.some((c) => c[0] === 'SHOW_MAP_WEATHER' && c[2] === wx));
     assert.equal(layer.visible, true);
   } else {

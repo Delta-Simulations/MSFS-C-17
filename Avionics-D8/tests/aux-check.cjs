@@ -30,9 +30,9 @@ for (const [side, name] of [
 }
 const state = {
   'CIRCUIT GENERAL PANEL ON': 1,
-  'ZULU TIME': 86399,
-  'LOCAL TIME': 18001,
-  'ABSOLUTE TIME': 998234,
+  'E:ZULU TIME': 86399,
+  'E:LOCAL TIME': 18001,
+  'E:SIMULATION TIME': 998234,
   'NAV HAS DME:1': 1,
   'NAV DME:1': 24.63,
   'NAV HAS DME:2': 0,
@@ -84,8 +84,8 @@ assert.deepEqual(
 state['L:RR17_CLOCK_P_SEL'] = 2;
 state['L:RR17_CLOCK_P_CTRL'] = 1;
 sample();
-state['ABSOLUTE TIME'] += 70;
-state['ZULU TIME'] = 69;
+state['E:SIMULATION TIME'] += 70;
+state['E:ZULU TIME'] = 69;
 assert.deepEqual(
   sample()
     .filter((c) => c[2] === 226)
@@ -94,7 +94,7 @@ assert.deepEqual(
 );
 state['L:RR17_CLOCK_P_CTRL'] = 2;
 sample();
-state['ABSOLUTE TIME'] += 3600;
+state['E:SIMULATION TIME'] += 3600;
 assert.equal(clocks[0].sample(readValue).time, '00:01:10.0');
 state['L:RR17_CLOCK_P_CTRL'] = 3;
 assert.equal(clocks[0].sample(readValue).time, '00:00:00.0');
@@ -105,12 +105,12 @@ const pilotRows = () =>
     .map((c) => c[0]);
 state['L:RR17_CLOCK_P_SEL'] = 1;
 state['L:RR17_CLOCK_P_CTRL'] = 7; // Four events since the last sample: one cycle plus start.
-state['ABSOLUTE TIME'] = 63932973580.77089;
+state['E:SIMULATION TIME'] = 63932973580.77089;
 assert.deepEqual(pilotRows(), ['LOCAL', '05:00:01', 'ET 00:00:00.0', 'RUN']);
-state['ABSOLUTE TIME'] = 63932973580.928444;
+state['E:SIMULATION TIME'] = 63932973580.928444;
 state['L:RR17_CLOCK_P_CTRL'] = 8;
 assert.deepEqual(pilotRows(), ['LOCAL', '05:00:01', 'ET 00:00:00.1', 'HOLD']);
-state['ABSOLUTE TIME'] += 50;
+state['E:SIMULATION TIME'] += 50;
 state['L:RR17_CLOCK_P_SEL'] = 0;
 assert.deepEqual(pilotRows(), ['UTC', '00:01:09', 'ET 00:00:00.1', 'HOLD']);
 state['L:RR17_CLOCK_P_SEL'] = 2;
@@ -119,7 +119,7 @@ state['L:RR17_CLOCK_P_CTRL'] = 9;
 assert.deepEqual(pilotRows(), ['ET', '00:00:00.0', 'UTC 00:01:09', 'RESET']);
 state['L:RR17_CLOCK_P_CTRL'] = 10;
 assert.equal(pilotRows()[3], 'RUN');
-state['ABSOLUTE TIME'] += 0.04;
+state['E:SIMULATION TIME'] += 0.04;
 state['L:RR17_CLOCK_P_CTRL'] = 11;
 assert.deepEqual(pilotRows(), ['ET', '<0.1 s', 'UTC 00:01:09', 'HOLD']);
 assert.equal(clocks[1].sample(readValue).bottom, 'ET 00:00:00.0');
@@ -162,6 +162,90 @@ assert.deepEqual(sample(), []);
 console.log(
   'OFFLINE ONLY - clock controls, two independent timers, day rollover, DME validity and panel power'
 );
+
+// Run the staged instrument with the host APIs that its template actually loads.
+// Simulate a throttled Update, a frozen sim, and two separate CTRL sequences.
+{
+  const vm = require('node:vm');
+  const gauge = path.resolve(__dirname, '../overlay/html_ui/Pages/VCockpit/Instruments/C17/RR17_AUX');
+  assert(fs.readFileSync(path.join(gauge, 'template.html'), 'utf8').includes('/JS/simvar.js'));
+  let Aux, wall = 0, callback = null;
+  const faces = [];
+  function face() {
+    const rows = [];
+    return {
+      rows, style: {}, parentNode: { appendChild: (f) => faces.push(f) },
+      setAttribute() {}, cloneNode: face,
+      getContext: () => ({
+        fillRect() { rows.length = 0; },
+        fillText(s, x, y) { if (y < 512) rows.push(s); },
+      }),
+    };
+  }
+  faces.push(face());
+  const signals = {
+    'CIRCUIT GENERAL PANEL ON': 1,
+    'E:ZULU TIME': 86399, 'E:LOCAL TIME': 17999, 'E:SIMULATION TIME': 500,
+    'L:RR17_CLOCK_P_CTRL': 0, 'L:RR17_CLOCK_CP_CTRL': 0, 'L:RR17_CLOCK_CP_SEL': 1,
+  };
+  const keys = new Set();
+  const context = {
+    Date: { now: () => wall },
+    SimVar: { GetSimVarValue(k, unit) {
+      keys.add(k);
+      if (k.startsWith('E:')) assert.equal(unit, 'seconds');
+      return signals[k] ?? 0;
+    } },
+    BaseInstrument: class {
+      querySelector(selector) { return faces[selector === 'canvas' ? 0 : 1]; }
+      connectedCallback() {}
+      disconnectedCallback() {}
+      Update() {}
+    },
+    registerInstrument(name, cls) { assert.equal(name, 'rr17-aux-element'); Aux = cls; },
+    setInterval(fn, period) { assert.equal(callback, null); assert.equal(period, 100); callback = fn; return 1; },
+    clearInterval(id) { assert.equal(id, 1); callback = null; },
+  };
+  vm.runInNewContext(fs.readFileSync(path.join(gauge, 'template.js'), 'utf8'), context);
+  const panel = new Aux();
+  panel.connectedCallback();
+  const visible = () => {
+    const shown = faces.filter((f) => f.style.visibility === 'visible');
+    assert.equal(shown.length, 1);
+    return shown[0];
+  };
+  assert.equal(visible().rows[1], '23:59:59');
+  assert.equal(visible().rows[5], '04:59:59');
+  const tick = (seconds, update = false) => {
+    const before = visible();
+    wall += 1000;
+    for (const key of ['E:ZULU TIME', 'E:LOCAL TIME', 'E:SIMULATION TIME']) signals[key] += seconds;
+    if (update) panel.Update();
+    else callback();
+    assert.notEqual(visible(), before);
+    return visible().rows;
+  };
+  signals['L:RR17_CLOCK_P_CTRL']++;
+  assert.equal(tick(1, true)[3], 'RUN');
+  assert.equal(visible().rows[1], '00:00:00');
+  assert.equal(tick(2.5)[2], 'ET 00:00:02.5');
+  assert.equal(tick(0)[2], 'ET 00:00:02.5');
+  signals['L:RR17_CLOCK_P_CTRL']++;
+  signals['L:RR17_CLOCK_CP_CTRL']++;
+  assert.equal(tick(1)[3], 'HOLD');
+  assert.equal(tick(2)[6], 'ET 00:00:02.0');
+  assert.equal(visible().rows[2], 'ET 00:00:03.5');
+  signals['L:RR17_CLOCK_P_CTRL']++;
+  assert.equal(tick(1)[3], 'RESET');
+  assert.equal(tick(-20)[7], 'RESET');
+  for (const key of ['ZULU TIME', 'LOCAL TIME', 'ABSOLUTE TIME']) assert(!keys.has(key));
+  panel.disconnectedCallback();
+  assert.equal(callback, null);
+  panel.connectedCallback();
+  assert.equal(faces.length, 2);
+  panel.disconnectedCallback();
+  console.log('OFFLINE ONLY - staged AUX redraw, visibility, CTRL, UTC rollover, pause and reconnect');
+}
 
 // Optional read-only geometry verification against the owner's original 4.7.0 buffer.
 if (process.argv[2]) {

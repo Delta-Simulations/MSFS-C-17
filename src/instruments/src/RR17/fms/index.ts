@@ -1,3 +1,4 @@
+import { createAlignment } from '../shared/Alignment';
 import { rrBus } from '../shared/SimulatorBus';
 import { installLegacyFacilities } from '../shared/LegacyFacilities';
 import { legacyRoutes } from '../shared/LegacyRoutes';
@@ -168,6 +169,7 @@ class RR17D5 extends BaseInstrument {
   sync: any;
   closeLegacy?: () => void;
   traffic?: ReturnType<typeof createTraffic>;
+  align?: ReturnType<typeof createAlignment>;
   trafficError = '';
   trafficDue = 0;
   sendingTraffic = false;
@@ -212,6 +214,7 @@ class RR17D5 extends BaseInstrument {
     super.connectedCallback();
     if (this.alive) return;
     this.alive = true;
+    this.align = createAlignment();
     this.published = false;
     this.next = 0;
     window.RR17D5 = this;
@@ -221,6 +224,8 @@ class RR17D5 extends BaseInstrument {
     super.Update();
     const now = Date.now();
     this.updateTraffic(now);
+    // Ground alignment remains available during SDK boot and without a route.
+    if (this.alive && this.align) this.align(now).catch(() => {});
     if (this.alive && this.d6 && this.published && !this.loading) {
       try {
         this.d6.step(now);

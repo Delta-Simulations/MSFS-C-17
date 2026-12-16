@@ -58,6 +58,19 @@ export function rrLiveTexture(
     src.endsWith('_' + uid)
   );
 }
+// PLANE reference indexes the palette by clearance in feet (aircraft MSL minus
+// terrain MSL). Positive values put the terrain below the aircraft. The first
+// and last colors also cover all samples beyond these bounds.
+const minClearance = -1500;
+const maxClearance = 2500;
+function clearanceColor(ft: number) {
+  if (ft <= -1000) return '#ed2929';
+  if (ft < 100) return '#fff03b';
+  if (ft < 500) return '#e3b70c';
+  if (ft < 1000) return '#2bbb54';
+  if (ft < 2000) return '#076043';
+  return '#010509';
+}
 // Native terrain and weather are behind both alternating Coherent canvases.
 export function rrLayers(canvas, device: number) {
   let root,
@@ -186,24 +199,14 @@ export function rrLayers(canvas, device: number) {
       // Display bands only. Terrain samples and aircraft reference come from MSFS.
       // Keep this separate from the geographic chart's sea-level palette.
       relative = [B.hexaToRGBColor('#031828')];
-      for (let ft = -2500; ft <= 1500; ft += 100) {
-        const color =
-          ft < -2000
-            ? '#010509'
-            : ft < -1000
-              ? '#076043'
-              : ft < -500
-                ? '#2bbb54'
-                : ft < -100
-                  ? '#e3b70c'
-                  : ft < 1000
-                    ? '#fff03b'
-                    : '#ed2929';
-        relative.push(B.hexaToRGBColor(color));
+      for (let ft = minClearance; ft <= maxClearance; ft += 100) {
+        relative.push(B.hexaToRGBColor(clearanceColor(ft)));
       }
       reference = sdk.Subject.create(EBingReference.SEA);
       elevation = sdk.Vec2Subject.create(sdk.Vec2Math.create(0, 20000));
-      colors = sdk.ArraySubject.create(state.terrain);
+      // ArraySubject mutates its initial array on set(). Keep the MSL palette
+      // intact for CHART and the transparent WX layer after leaving TAWS.
+      colors = sdk.ArraySubject.create(state.terrain.slice());
       weather = sdk.Subject.create({ mode: EWeatherRadar.OFF, arcRadians: Math.PI / 2 });
       wxColors = sdk.ArraySubject.create(Array.from(B.DEFAULT_WEATHER_COLORS));
       const node = F.buildComponent(B, {
@@ -339,8 +342,8 @@ export function rrLayers(canvas, device: number) {
         component.wake();
         state.frameAt = 0;
         reference.set(taws ? EBingReference.PLANE : EBingReference.SEA);
-        elevation.set(taws ? -2500 : 0, taws ? 1500 : 20000);
         colors.set(radar ? state.terrain!.map(() => 0) : taws ? relative : state.terrain);
+        elevation.set(taws ? minClearance : 0, taws ? maxClearance : 20000);
         weather.set({
           mode: radar ? EWeatherRadar.HORIZONTAL : EWeatherRadar.OFF,
           arcRadians: Math.PI / 2,

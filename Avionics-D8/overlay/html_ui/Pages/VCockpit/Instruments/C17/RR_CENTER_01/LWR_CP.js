@@ -1,6 +1,118 @@
 (function () {
     'use strict';
 
+    const alignPrefix = 'L:RR17_ALIGN_';
+    const stamp = (now) => Math.floor(now / 1000) % 1000000;
+    const units = [1, 2, 3, 4];
+    const labels = ['READY', 'PREALIGN', 'ALIGNING', 'DEGRADED', 'NAV', 'OFF'];
+    function inputs(read) {
+        const lat = read('GPS POSITION LAT', 'degrees'), lon = read('GPS POSITION LON', 'degrees'), speed = read('GROUND VELOCITY', 'knots'), time = read('E:SIMULATION TIME', 'seconds'), ground = !!read('SIM ON GROUND', 'Bool'), switches = units.map((n) => (read('L:C17_IRU' + n, 'number') === 1 ? String(n) : '-')).join('');
+        let reason = '';
+        if (!ground)
+            reason = 'AIRBORNE';
+        else if (switches === '----')
+            reason = 'IRU OFF';
+        else if (!Number.isFinite(lat) || !Number.isFinite(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180)
+            reason = 'CHECK GPS';
+        else if (Math.abs(lat) > 78)
+            reason = 'NOT BUILT';
+        else if (!Number.isFinite(time) || !Number.isFinite(speed))
+            reason = 'NO DATA';
+        else if (Math.abs(speed) >= 0.5)
+            reason = 'STOP ACFT';
+        return { lat, lon, time, ground, switches, reason };
+    }
+    // Any CDU can request acceptance. Only the hidden gauge samples and times the accepted position.
+    function alignmentView(read) {
+        const pos = inputs(read), live = read(alignPrefix + 'LIVE', 'number'), state = read(alignPrefix + 'STATE', 'number'), remaining = read(alignPrefix + 'REMAIN', 'number');
+        const fresh = live > 0 && (stamp(Date.now()) - live + 1000000) % 1000000 <= 3;
+        const label = (fresh && labels[state]) || 'NO DATA';
+        const accept = label === 'PREALIGN' && !pos.reason;
+        const noTaxi = pos.ground && (label === 'PREALIGN' || label === 'ALIGNING');
+        let action = '', legend = '';
+        if (label === 'PREALIGN') {
+            action = pos.reason || 'ACCEPT>';
+            legend = 'GPS POS';
+        }
+        else if (label === 'OFF') {
+            action = 'TURN ON IRU';
+        }
+        else if (label === 'ALIGNING' || label === 'DEGRADED') {
+            action = Number.isFinite(remaining) ? remaining + ' SEC' : 'NO DATA';
+            legend = label === 'ALIGNING' ? 'TO DEGRADED' : 'TO NAV';
+        }
+        return { label, switches: pos.switches, accept, noTaxi, action, legend };
+    }
+    function createAlignment() {
+        let state = 0, lastRequest, due = 0, writing = false;
+        let origin;
+        let sentAt = -1, sentState = -1, sentRemaining = -1;
+        return async (now) => {
+            if (writing || now < due)
+                return;
+            due = now + 250;
+            const read = (k, u) => SimVar.GetSimVarValue(k, u);
+            const pos = inputs(read);
+            const request = read(alignPrefix + 'ACCEPT', 'number');
+            const accepted = Number.isFinite(lastRequest) && Number.isFinite(request) && request !== lastRequest;
+            lastRequest = request;
+            // Only a cold all-off sample arms this sequence. Existing powered selectors,
+            // running engines and airborne starts cannot initiate alignment.
+            const cold = () => pos.ground && !units.some((n) => read('GENERAL ENG COMBUSTION:' + n, 'Bool'));
+            if (pos.switches === '----') {
+                state = cold() ? 5 : 0;
+                origin = undefined;
+            }
+            else if (state === 5) {
+                state = cold() ? 1 : 0;
+            }
+            else if (!pos.ground && state < 3) {
+                state = 0;
+                origin = undefined;
+            }
+            else if (state === 1 && accepted && !pos.reason) {
+                origin = pos;
+                state = 2;
+            }
+            let remaining = 0;
+            if (origin && state < 4) {
+                const elapsed = pos.time - origin.time;
+                const dlon = ((pos.lon - origin.lon + 540) % 360) - 180;
+                const drift = Math.hypot(pos.lat - origin.lat, dlon * Math.cos(origin.lat * Math.PI / 180));
+                const low = Math.abs(origin.lat) < 45;
+                const degraded = low ? 90 : 240, full = low ? 240 : 480;
+                // Taxi, slew (> 5 m) or time reset before degraded nav requires a fresh acceptance.
+                if (state === 2 && (pos.reason || drift * 111120 > 5 || elapsed < 0)) {
+                    state = 1;
+                    origin = undefined;
+                }
+                else if (!Number.isFinite(elapsed) || (state === 3 && elapsed < degraded)) {
+                    state = 0;
+                    origin = undefined;
+                }
+                else {
+                    state = elapsed >= full ? 4 : elapsed >= degraded ? 3 : 2;
+                    remaining = Math.max(0, Math.ceil((state === 2 ? degraded : full) - elapsed));
+                }
+            }
+            const beat = stamp(now);
+            if (beat === sentAt && state === sentState && remaining === sentRemaining)
+                return;
+            const put = (key, value) => SimVar.SetSimVarValue(alignPrefix + key, 'number', value);
+            writing = true;
+            try {
+                await Promise.all([put('STATE', state), put('REMAIN', remaining)]);
+                await put('LIVE', beat);
+                sentAt = beat;
+                sentState = state;
+                sentRemaining = remaining;
+            }
+            finally {
+                writing = false;
+            }
+        };
+    }
+
     function rr17Include(host, path) {
         const d = host.document;
         if (!d || !d.createElement)
@@ -37,7 +149,7 @@
     function decodeEvent(e) {
         if (typeof e !== 'string')
             return null;
-        let m = /^RR17_([1-4])_(L[1-6]|R[1-6]|PREVPAGE|NEXTPAGE|IDX|COMM|INDEX|SKE)$/.exec(e);
+        let m = /^RR17_([1-4])_(L[1-6]|R[1-6]|PREVPAGE|NEXTPAGE|IDX|COMM|INDEX|SKE|MSG)$/.exec(e);
         if (m)
             return { head: +m[1], key: m[2] };
         m = /^RR17_MCP_([12])_(CDI|CRS1|CRS2|FPL|PFP|DATA|NVAD|ARPT|DCLT)$/.exec(e);
@@ -666,7 +778,8 @@
             !knob &&
             drives === 0 &&
             ['NAV1 LOCK', 'APPROACH HOLD', 'GLIDESLOPE ARM', 'GLIDESLOPE ACTIVE'].some((k) => read('AUTOPILOT ' + k, 'Bool') === 1);
-        const pos = auto ? rx : knob || 0;
+        const pair = !manual && !knob && drives === 0 && read('L:RR17_CAT_II', 'Bool') === 1;
+        const pos = pair ? (side === 'CP' ? 2 : 1) : auto ? rx : knob || 0;
         const finite = (n) => (typeof n === 'number' && Number.isFinite(n) ? n : null);
         const miles = (d) => (d >= 0 ? finite(d) : null);
         const empty = {
@@ -1608,9 +1721,15 @@
         '?': 'M0 1.5Q.4 0 2.5 0Q5 0 5 1.8Q5 3 2.5 4V4.8M2.5 6.7V7',
         '*': 'M2.5 1V6M0 2L5 5M0 5L5 2',
     };
+    const phosphors = {
+        amber: { glass: '#241005', text: '#fff125', highlight: '#ffed20', ink: '#482008', weight: 0.93 },
+        green: { glass: '#010605', text: '#63ff4c', highlight: '#58f941', ink: '#063609', weight: 0.8 },
+    };
     function drawPanel(view) {
-        const green = '#aaff54', inv = '#96f53b', out = [
-            '<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="1004" viewBox="0 0 1080 1004"><rect width="1080" height="1004" fill="#010601"/>',
+        const palette = view.amber ? phosphors.amber : phosphors.green;
+        const out = [
+            '<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="1004" viewBox="0 0 1080 1004">' +
+                '<rect width="1080" height="1004" fill="' + palette.glass + '"/>',
         ];
         function text(t, x, y, w, h, align, rev) {
             if (!t)
@@ -1628,12 +1747,12 @@
                     '" height="' +
                     h * 1.4 +
                     '" fill="' +
-                    inv +
+                    palette.highlight +
                     '"/>');
             out.push('<g fill="none" stroke-linejoin="round" stroke-linecap="round" stroke-width="' +
-                (rev ? 0.44 : 0.8) +
+                (rev ? 0.48 : palette.weight) +
                 '" stroke="' +
-                (rev ? '#0f470f' : green) +
+                (rev ? palette.ink : palette.text) +
                 '">');
             for (let i = 0; i < t.length; i++) {
                 const d = glyph[t[i]];
@@ -1652,7 +1771,13 @@
             }
             out.push('</g>');
         }
-        text(view.title, 540, 53, 41, 44, 'center');
+        const maxWidth = view.msgLit || view.focus ? 820 : 1020;
+        text(view.title, 540, 53, Math.min(41, maxWidth / view.title.length), 44, 'center');
+        if (view.msgLit) {
+            out.push('<g aria-label="MSG">');
+            text('MSG', 32, 53, 27, 30, 'left', true);
+            out.push('</g>');
+        }
         if (view.focus)
             text('MCK', 1048, 53, 27, 30, 'right', true);
         for (let i = 0; i < 6; i++) {
@@ -2351,6 +2476,10 @@
         class RRDisplay extends BaseInstrument {
             constructor() {
                 super(...arguments);
+                // Local to this display for the instrument session, independent of the
+                // selected page, material brightness, and the shared route.
+                this.amber = head > 2;
+                this.lamp = 'L:RR17_DU_' + tag + '_MSG';
                 this.root = null;
                 this.pickDirect = false;
             }
@@ -2382,6 +2511,7 @@
                 }
                 else if (Date.now() - (this.last || 0) > 340)
                     this.paint();
+                this.updateLamp();
             }
             Init() {
                 super.Init();
@@ -2391,6 +2521,8 @@
                 if (this.recover != null)
                     clearInterval(this.recover);
                 this.recover = null;
+                if (this.io)
+                    this.updateLamp(false);
                 if (this.nav)
                     this.nav.destroy();
                 this.session = (this.session || 0) + 1;
@@ -2431,6 +2563,19 @@
                 if (!this.root || Date.now() - (this.last || 0) < 180)
                     return;
                 this.paint();
+                this.updateLamp();
+            }
+            // The MSG lamp follows settled messages, never keystrokes or short-lived busy prompts.
+            updateLamp(lit = this.power && !this.busy && !!this.msg) {
+                const desired = lit ? 1 : 0;
+                if (this.io.read(this.lamp) === desired)
+                    return;
+                try {
+                    this.io.put(this.lamp, 'number', desired).catch(() => { });
+                }
+                catch (_) {
+                    // A missing annunciator must never disable the screen.
+                }
             }
             target() {
                 return this.io.powered(paired) ? (this.io.yes(focusName) ? side + 2 : side) : head;
@@ -2801,6 +2946,10 @@
                 const prev = this.msg;
                 this.msg = '';
                 const x = this.scratch, p = this.page, plan = this.activePlan(), io = this.io;
+                if (k === 'MSG') {
+                    this.updateLamp(false);
+                    return this.paint();
+                }
                 if (k === 'SKE' || (p === 'SKE' && k === 'L6')) {
                     // Visit the status page without forfeiting a draft, its review position or scratchpad.
                     if (p === 'SKE' && this.skeReturn) {
@@ -3311,6 +3460,8 @@
                         this.goto('EFB');
                     else if (k === 'R6' && !['RADIO', 'IDX', 'REVIEW', 'FPL', 'SEC'].includes(p))
                         this.goto('IDX');
+                    else if (p === 'CFG' && k === 'R5')
+                        this.amber = !this.amber;
                     else if (p === 'COMM') {
                         if (k === 'L1' || k === 'R1')
                             this.goto('RADIO');
@@ -3638,6 +3789,15 @@
                     }
                     else if (p === 'MFD' && k === 'L1')
                         this.goto('ENGINE');
+                    else if (p === 'POS' && k === 'R5') {
+                        const a = alignmentView(io.read);
+                        if (!a.accept)
+                            this.fail(a.label === 'PREALIGN' ? a.action : a.label);
+                        else {
+                            const request = alignPrefix + 'ACCEPT';
+                            await this.run('ACCEPTING', () => io.put(request, 'number', ((io.read(request) || 0) + 1) % 1000000), () => { });
+                        }
+                    }
                     else if (p === 'NAV' && k === 'L1')
                         this.goto('POS');
                     else if (p === 'NAV' && k === 'L2')
@@ -4241,7 +4401,8 @@
                     ];
                 }
                 else if (p === 'POS') {
-                    title = 'POSITION';
+                    const a = alignmentView(r);
+                    title = 'NAV SENSOR';
                     rows = [
                         [simPos('LAT', 'degrees', 5), simPos('LON', 'degrees', 5), 'LAT', 'LONG'],
                         [
@@ -4250,16 +4411,16 @@
                             'GPS ALT FT',
                             'HDG MAG',
                         ],
+                        [a.switches, a.label, 'IRU ON', 'ALIGNMENT'],
                         [],
-                        [],
-                        [],
+                        [a.noTaxi ? 'NO TAXI' : '', a.action, '', a.legend, false, a.accept],
                         end,
                     ];
                 }
                 else if (p === 'NAV') {
                     title = 'NAV DATA';
                     rows = [
-                        ['<POSITION', flight || '-----', '', 'NEXT'],
+                        ['<NAV SENSOR', flight || '-----', '', 'NEXT'],
                         [window.rr17Sim2020 ? '<SIM PLAN' : '<EFB ROUTE', '', '', '', !this.nav.routesAvailable()],
                         [number('NAV OBS:1', 'degrees'), number('NAV OBS:2', 'degrees'), '1 CRS', '2 CRS'],
                         [
@@ -4409,7 +4570,7 @@
                         [
                             number('FLAPS HANDLE INDEX', 'number'),
                             number('GEAR TOTAL PCT EXTENDED', 'percent'),
-                            'FLAP INDEX',
+                            'FLAP HANDLE',
                             'GEAR PCT',
                         ],
                         [
@@ -4424,7 +4585,9 @@
                             'AIL PCT',
                             'SPLR PCT',
                         ],
-                        [flag('BRAKE PARKING POSITION'), p === 'CFG' ? '' : 'NO CALC', 'PARK BRK'],
+                        p === 'CFG'
+                            ? [flag('BRAKE PARKING POSITION'), this.amber ? 'AMBER>' : 'GREEN>', 'PARK BRK', 'DU COLOR', false, true]
+                            : [flag('BRAKE PARKING POSITION'), 'NO CALC', 'PARK BRK'],
                         end,
                     ];
                 }
@@ -4481,7 +4644,7 @@
                 }
                 // Delta controls the material brightness separately on each DU. Do not dim it twice.
                 try {
-                    const v = Object.assign(Object.assign({}, this.model()), { focus: false });
+                    const v = Object.assign(Object.assign({}, this.model()), { focus: false, amber: this.amber, msgLit: !this.busy && !!this.msg });
                     v.focus = this.io.yes(focusName) && this.target() === head;
                     const key = JSON.stringify(v);
                     if (key !== this.signature) {

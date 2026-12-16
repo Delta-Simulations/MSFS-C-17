@@ -8,7 +8,8 @@ const base = {
   'GPS IS ACTIVE WAY POINT': 1,
   'GPS WP NEXT ID': 'TEST',
   'AUTOPILOT MASTER': 1,
-  'AUTOPILOT FLIGHT DIRECTOR ACTIVE': 1,
+  'AUTOPILOT FLIGHT DIRECTOR ACTIVE:1': 1,
+  'AUTOPILOT FLIGHT DIRECTOR ACTIVE:2': 1,
   'AUTOPILOT VERTICAL HOLD': 1,
   'AUTOPILOT VERTICAL HOLD VAR': -600,
   'AUTOPILOT ALTITUDE LOCK VAR': 3000,
@@ -86,9 +87,71 @@ function draw(side, overrides = {}) {
   return { labels, needles, scales };
 }
 for (const side of ['P', 'CP']) {
+  const modes = (data) => draw(side, data).labels.map((v) => v.text);
+  assert(!modes({ ['AUTOPILOT FLIGHT DIRECTOR ACTIVE:' + (side === 'P' ? 1 : 2)]: 0 }).includes('FD'));
+  assert(modes({ ['AUTOPILOT FLIGHT DIRECTOR ACTIVE:' + (side === 'P' ? 2 : 1)]: 0 }).includes('FD'));
+  const live = Math.floor(Date.now() / 1000) % 1000000;
+  const stale = (live + 1000000 - 5) % 1000000;
+  const align = { 'SIM ON GROUND': 1, 'L:RR17_ALIGN_LIVE': live, 'L:RR17_ALIGN_STATE': 1 };
+  const pair = {
+    'L:RR17_HDG_PAIR_VALID': 1, 'L:RR17_HDG_PAIR_LIVE': live,
+    'L:RR17_P_HDG_MAG': 359, 'L:RR17_CP_HDG_MAG': 0.5,
+  };
+  const taxi = ['NO TAXI', '#ff4039', 60, 210];
+  const heading = ['HEADING', '#ffe52d', 49, 624];
+  const alerts = (data) => draw(side, data).labels
+    .filter((v) => v.text === 'NO TAXI' || v.text === 'HEADING')
+    .map((v) => [v.text, v.color, v.sz, v.y]);
+  for (const state of [1, 2]) {
+    const startup = { ...align, 'L:RR17_ALIGN_STATE': state };
+    assert.deepEqual(alerts(startup), [taxi]);
+    assert.deepEqual(alerts({ ...startup, ...pair }), [taxi, heading]);
+  }
+  for (const state of [3, 4]) {
+    assert.deepEqual(alerts({ ...align, ...pair, 'L:RR17_ALIGN_STATE': state }), [heading]);
+  }
+  assert.deepEqual(alerts({ ...align, ...pair, 'L:RR17_ALIGN_STATE': 5 }), []);
+  assert.deepEqual(alerts({ ...align, ...pair, 'SIM ON GROUND': 0 }), [heading]);
+  assert.deepEqual(alerts({ ...align, ...pair, 'L:RR17_ALIGN_LIVE': stale }), [heading]);
+  assert.deepEqual(alerts({ ...align, ...pair, 'L:RR17_HDG_PAIR_LIVE': stale }), [taxi]);
+  assert.deepEqual(alerts({ ...pair, 'L:RR17_HDG_PAIR_VALID': 0 }), []);
+  assert.deepEqual(alerts({ ...pair, 'L:RR17_P_HDG_MAG': null }), []);
+  assert.deepEqual(alerts({ ...pair, 'L:RR17_CP_HDG_MAG': 0.25 }), []);
+  const truePair = { ...pair, 'L:RR17_HDG_PAIR_TRUE': 1, 'L:RR17_P_HDG_TRUE': 359, 'L:RR17_CP_HDG_TRUE': 0 };
+  assert.deepEqual(alerts(truePair), []);
+  assert.deepEqual(alerts({ ...truePair, 'L:RR17_CP_HDG_TRUE': 0.01 }), [heading]);
+
+  // The primary tape selector is per seat and independent of the minima reference.
+  for (const pilotRadar of [0, 1]) {
+    const radar = side === 'P' ? pilotRadar : 1 - pilotRadar;
+    const data = {
+      'L:C17_HUD_RaBa': pilotRadar, 'L:RR17_CP_RABA': 1 - pilotRadar,
+      'INDICATED ALTITUDE': 1470, 'RADIO HEIGHT': 260,
+      ['L:C17_Alt_Ref_' + side]: 2, ['L:C17_Alt_Set_' + side]: 200, ['L:C17_Alt_RaBARO_' + side]: 1,
+    };
+    const { labels } = draw(side, data);
+    const at = (x, y) => labels.find((v) => v.x === x && v.y === y)?.text;
+    assert.equal(at(782, 325), radar ? '260' : '1470');
+    assert.equal(radar ? at(786, 111) : at(786, 599), radar ? '1470' : '260');
+    assert.equal(at(619, 635), 'DH');
+    assert.equal(at(786, 635), '200 R');
+    assert.equal(labels.some((v) => v.text === 'D' && v.x === 628), !!radar);
+  }
+  const owned = { 'L:RR17_D1_5_GUIDE': 1, 'L:RR17_D1_5_TRACK': 1 };
+  assert(modes(owned).includes('LNAV'));
+  assert(!modes({ ...owned, 'L:RR17_D1_5_TRACK': 0 }).includes('LNAV'));
+  assert(!modes({ ...owned, 'AUTOPILOT HEADING LOCK': 1 }).includes('LNAV'));
+  const armed = { 'L:RR17_D1_5_VSTATE': 1, [prefix + 'STATE']: 0 };
+  assert(draw(side, armed).labels.some((v) => v.text === 'VNAV ARM' && v.color === '#ffffff'));
+  assert(!modes(armed).includes('VNAV -600'));
+  assert(draw(side, { ...armed, 'L:RR17_D1_5_VSTATE': 2 }).labels.some(
+    (v) => v.text === 'VNAV -600' && v.color === '#00ff11'));
+  const refused = { 'E:SIMULATION TIME': 35, 'L:RR17_VNAV_TIME': 32, 'L:RR17_D1_5_VNOTICE': 7 };
+  assert(modes(refused).includes('SET ALT'));
+  assert(!modes({ ...refused, 'E:SIMULATION TIME': 37 }).includes('SET ALT'));
   for (const [state, text, color] of [
     [0, '', ''],
-    [1, 'GP ARM', '#00ffff'],
+    [1, 'GP ARM', '#ffffff'],
     [2, 'GP', '#00ff11'],
     [3, 'CHECK GP', '#ffdc38'],
     [4, 'HANDOFF', '#ffdc38'],
@@ -146,6 +209,13 @@ for (const side of ['P', 'CP']) {
     'NAV GSI:2': 59.5,
     'AUTOPILOT GLIDESLOPE ACTIVE': 1,
   };
+  const tuning = { ...ils, 'GPS DRIVES NAV1': 0, 'AUTOPILOT NAV SELECTED': 2,
+    'AUTOPILOT GLIDESLOPE ACTIVE': 0, 'AUTOPILOT GLIDESLOPE ARM': 1 };
+  const approachModes = (data) => modes(data).filter((v) => ['LOC ARM', 'LOC', 'GS ARM', 'G/S'].includes(v)).sort();
+  assert.deepEqual(approachModes(tuning), ['GS ARM', 'LOC ARM']);
+  const captured = { ...tuning, 'AUTOPILOT APPROACH CAPTURED': 1, 'AUTOPILOT GLIDESLOPE ACTIVE': 1 };
+  assert.deepEqual(approachModes(captured), ['G/S', 'LOC']);
+  assert(!modes({ ...captured, 'NAV HAS LOCALIZER:2': 0 }).includes('LOC'));
   for (const mode of [0, 1]) {
     const r = draw(side, { ...ils, 'GPS DRIVES NAV1': mode });
     assert.deepEqual(r.needles, [[617, 374]], 'localizer display uses its own glide slope');
@@ -154,5 +224,5 @@ for (const side of ['P', 'CP']) {
   }
 }
 console.log(
-  'OFFLINE ONLY: GPS glidepath mode colors, top-row spacing, vertical sign, limits, invalid inputs, both seats and ILS priority.'
+  'OFFLINE ONLY: PFD alert independence, per-seat altitude sources, GPS glidepath mode colors, top-row spacing, vertical sign, limits, invalid inputs, both seats and ILS priority.'
 );

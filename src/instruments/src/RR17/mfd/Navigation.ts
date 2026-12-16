@@ -138,7 +138,7 @@ export function rrNav(
     g.stroke();
   }
   function box(str, a, b, width) {
-    g.strokeStyle = grey;
+    g.strokeStyle = map ? white : grey;
     g.lineWidth = 3;
     g.strokeRect(a - width / 2, b - 21, width, 42);
     tx(str, a, b, green, 35);
@@ -172,6 +172,59 @@ export function rrNav(
     g.rotate(deg * R);
     fn();
     g.restore();
+  }
+  // Reserve actual text extents before the lower-priority station and airway
+  // layer. Never force an overlapping fallback when all positions are taken.
+  const occupied: number[][] = [];
+  const reserve = (u: number, v: number, w: number, h: number) => {
+    occupied.push([u - w, v - h, u + w, v + h]);
+  };
+  const free = (u: number, v: number, w: number, h: number) =>
+    occupied.every(([l, t, r, b]) => u + w < l || u - w > r || v + h < t || v - h > b);
+  function place(id: string, u: number, v: number, size: number, station = false) {
+    g.font = 'bold ' + size + 'px Consolas, monospace';
+    const w = (g.measureText?.(id)?.width || id.length * size * 0.64) / 2 + 4;
+    const h = size / 2 + 3,
+      gap = station ? 10 : 16;
+    for (const offset of station ? [-10, 11] : [-15, 15, -45, 45, -75, 75]) {
+      const b = v + offset;
+      if (mode === 7 ? b < 66 || b > 687 : !centered && (b < 153 || b > 603)) continue;
+      for (const sign of [1, -1]) {
+        const a = u + sign * (gap + w);
+        if (a - w < 18 || a + w > 782) continue;
+        if (centered && Math.hypot(Math.abs(a - x) + w, Math.abs(b - y) + h) > r - 48) continue;
+        if (!free(a, b, w, h)) continue;
+        reserve(a, b, w, h);
+        return [a, b];
+      }
+    }
+    return null;
+  }
+  function waypoints(project: (p: Coordinates) => number[], size: number) {
+    const fixes = route.points
+      .filter((p) => !p.hidden)
+      .map((p) => {
+        const [a, b] = project(p);
+        return { p, a, b, label: null as number[] | null };
+      })
+      .filter(({ a, b }) => {
+        if (!Number.isFinite(a) || !Number.isFinite(b)) return false;
+        if (mode === 7) return a >= 0 && a <= 800 && b >= 0 && b <= 760;
+        if (Math.hypot(a - x, b - y) > r + 1e-6) return false;
+        return centered || (a >= 15 && a <= 785 && b <= 631);
+      });
+    for (const { a, b } of fixes) reserve(a, b, 14, 14);
+    const next = route.source === 5 && route.state === 2 ? fmsNext : '';
+    if (next) fixes.sort((a, b) => Number(b.p.id === next) - Number(a.p.id === next));
+    const placed = new Map<string, number[]>();
+    for (const f of fixes) {
+      if (placed.size >= 64) break;
+      const previous = placed.get(f.p.id);
+      if (previous && Math.hypot(f.a - previous[0], f.b - previous[1]) < 24) continue;
+      f.label = place(f.p.id, f.a, f.b, size);
+      if (f.label) placed.set(f.p.id, [f.a, f.b]);
+    }
+    return fixes;
   }
   if (mode === 7) {
     // This is a north-up map. Match the native image's center and radius.
@@ -218,6 +271,7 @@ export function rrNav(
             lon = Math.round(pos.lon / dx) * dx + k * dx;
           if (Math.abs(lat) > 90) continue;
           const [u, v] = xy({ lat, lon });
+          if (v < 85 || v > 655 || u < 50 || u > 750) continue;
           line(grey, 1.4, [u - 8, v, u + 8, v]);
           line(grey, 1.4, [u, v - 8, u, v + 8]);
           if (k === -1) label((lat < 0 ? 'S' : 'N') + Math.abs(lat).toFixed(2), u, v - 20, grey, 21);
@@ -257,24 +311,11 @@ export function rrNav(
       trace(route.samples, route.state === 2 ? [] : [13, 5, 3, 5]);
       const modified = rrMod(read, route);
       if (modified) trace(modified, [18, 6, 3, 6]);
-      // Place edge labels inward and move crowded identifiers clear of the aircraft.
-      const taken = [[cx - 25, cy - 36, cx + 25, cy + 27]];
-      for (const p of route.points) {
-        if (p.hidden) continue;
-        const [u, v] = xy(p);
-        if (!(u >= 0 && u <= 800 && v >= 0 && v <= 760)) continue;
-        arc(u, v, 6, ink, 6);
-        arc(u, v, 6, mag, 3);
-        const w = 15 * p.id.length + 6,
-          left = Math.max(12, Math.min(788 - w, u + (u + 14 + w > 788 ? -14 - w : 14))),
-          edge = (z: number) => Math.max(68, Math.min(686, z));
-        const options = [-17, 17, -46, 46].map((dy) => edge(v + dy));
-        const yLabel =
-          options.find((z) =>
-            taken.every(([l, t, r, b]) => left + w < l || left > r || z + 14 < t || z - 14 > b)
-          ) ?? options[0];
-        taken.push([left, yLabel - 14, left + w, yLabel + 14]);
-        label(p.id, left, yLabel, white, 24, 'left');
+      reserve(cx, cy, 28, 35);
+      for (const { p, a, b, label: spot } of waypoints(xy, 24)) {
+        arc(a, b, 6, ink, 6);
+        arc(a, b, 6, mag, 3);
+        if (spot) label(p.id, spot[0], spot[1], white, 24);
       }
       if (modified) label('MOD', 775, 728, mag, 25, 'right');
     }
@@ -339,6 +380,7 @@ export function rrNav(
         const w = label.length * 13 + 7;
         g.fillStyle = '#010308';
         g.fillRect(a - w / 2, b - 10, w, 20);
+        reserve(a, b, w / 2, 12);
         tx(label, a, b, green, 19);
       }
     }
@@ -347,7 +389,7 @@ export function rrNav(
     tx('RNG ' + range, 48, 43, white, 25, 'left');
     if (flag('FPL')) tx('FPL', 48, 77, mag, 23, 'left');
     if (near && near.status) tx(near.status, 750, 76, warn, 19, 'right');
-    if (flag('DCLT')) tx('DCLT', 748, 43, cyan, 23, 'right');
+    if (flag('DCLT')) tx('DCLT', 125, 77, cyan, 23, 'left');
     // Range geometry does not depend on radar returns, position or heading.
     // Outline each stroke to keep the rings readable against bright imagery.
     g.save();
@@ -358,11 +400,14 @@ export function rrNav(
       const end = outer ? (span - 90) * R : 0;
       g.setLineDash(outer ? [] : [24, 13]);
       arc(x, y, radius, '#010308', outer ? 6 : 5, start, end);
-      arc(x, y, radius, '#cedae7', outer ? 3 : 2.5, start, end);
+      arc(x, y, radius, white, outer ? 3 : 2.5, start, end);
       if (!outer) {
         g.fillStyle = '#010308';
-        g.fillRect(x - radius - 31, y + 6, 62, 28);
-        tx((range * j) / 4, x - radius, y + 20, white, 21);
+        const a = x - radius * Math.sin(39 * R),
+          b = y - radius * Math.cos(39 * R);
+        reserve(a, b, 31, 14);
+        g.fillRect(a - 31, b - 14, 62, 28);
+        tx(String((range * j) / 4), a, b, white, 21);
       }
     }
     g.restore();
@@ -379,7 +424,7 @@ export function rrNav(
     line(white, 3, [400, 75, 400, y - r]);
   } else {
     box(fmt(hdg), 400, 40, 98);
-    tx('M', 468, 42, white, 22);
+    tx('M', 468, 42, map ? green : white, 22);
     line(white, 3, [400, 62, 400, y - r + 13]);
   }
   if (source) {
@@ -404,6 +449,7 @@ export function rrNav(
       }
       continue;
     }
+    if (map && i % 30 === 0) reserve(x + Math.sin(a * R) * (r - 42), y - Math.cos(a * R) * (r - 42), 23, 23);
     rotate(a, () => {
       line(white, 2.7, [0, -r, 0, -r + (i % 10 ? 11 : 22)]);
       if (i % 30 === 0) tx(('0' + (i / 10 || 36)).slice(-2), 0, -r + 42, white, 26);
@@ -455,9 +501,11 @@ export function rrNav(
     if (centered) g.arc(x, y, r - 2, 0, Math.PI * 2);
     else g.rect(15, 90, 770, 541);
     g.clip();
+    reserve(x, y, 32, 34);
+    const shown = flag('FPL');
+    const fixes = shown ? waypoints(loc, 22) : [];
     if (near && range <= 40 && flag('DATA') && !flag('DCLT')) {
-      const names = new Set(),
-        labels: number[][] = [];
+      const names = new Set();
       for (const edge of near.airways || []) {
         const a = loc(edge.a),
           b = loc(edge.b);
@@ -473,15 +521,14 @@ export function rrNav(
           v < 126 ||
           v > 580 ||
           Math.hypot(a[0] - b[0], a[1] - b[1]) < 55 ||
-          labels.some((p) => Math.abs(u - p[0]) < 70 && Math.abs(v - p[1]) < 22)
+          !free(u, v, 35, 11)
         )
           continue;
-        labels.push([u, v]);
+        reserve(u, v, 35, 11);
         names.add(edge.name);
         tx(edge.name, u, v, '#98bed2', 16);
       }
     }
-    const stationLabels: number[][] = [];
     if (near && !flag('DCLT'))
       for (const p of near) {
         if (
@@ -496,6 +543,7 @@ export function rrNav(
             : v[0] < 20 || v[0] > 780 || v[1] < 115 || v[1] > 605
         )
           continue;
+        if (!free(v[0], v[1], 8, 8)) continue;
         const c = p.kind === 'Airport' ? cyan : p.kind === 'Intersection' ? '#bcc7d9' : green;
         if (p.kind === 'Intersection' || p.kind === 'Vor') {
           const n = p.kind === 'Vor' ? 6 : 3;
@@ -515,26 +563,12 @@ export function rrNav(
           arc(v[0], v[1], 7, c, 2);
           if (p.kind === 'Ndb') arc(v[0], v[1], 3, c, 1);
         }
-        if (centered) {
-          if (p.kind === 'Airport') line(c, 2, [v[0] - 5, v[1] + 5, v[0] + 5, v[1] - 5]);
-          // Keep remote airport labels inside the compass and clear of the aircraft.
-          for (const dx of [38, -38]) {
-            const sx = v[0] + dx,
-              sy = v[1] - 11;
-            if (
-              Math.hypot(sx - x, sy - y) > r - 50 ||
-              Math.hypot(sx - x, sy - y) < 43 ||
-              stationLabels.some(([u, w]) => Math.abs(sx - u) < 65 && Math.abs(sy - w) < 18)
-            )
-              continue;
-            stationLabels.push([sx, sy]);
-            tx(p.id, sx, sy, c, 17);
-            break;
-          }
-        } else tx(p.id, v[0] + 11, v[1], c, 18, 'left');
+        if (centered && p.kind === 'Airport') line(c, 2, [v[0] - 5, v[1] + 5, v[0] + 5, v[1] - 5]);
+        reserve(v[0], v[1], 8, 8);
+        const placeName = place(p.id, v[0], v[1], 18, true);
+        if (placeName) tx(p.id, placeName[0], placeName[1], c, 18);
       }
-    const active = route.source === 5 && route.state === 2 ? 0 : rrActive(read, route),
-      shown = flag('FPL');
+    const active = route.source === 5 && route.state === 2 ? 0 : rrActive(read, route);
     if (shown && route.points.length) {
       if (!route.samples) route.samples = rrSamples(route.points);
       g.strokeStyle = mag;
@@ -555,13 +589,7 @@ export function rrNav(
       g.stroke();
       g.setLineDash([]);
       drawMod(loc);
-      const labels: number[][] = [];
-      route.points.forEach((p, i) => {
-        if (p.hidden) return;
-        const v = loc(p),
-          a = v[0],
-          b = v[1];
-        if (centered ? Math.hypot(a - x, b - y) > r + 10 : a < 0 || a > 800 || b < 80 || b > 640) return;
+      for (const { p, a, b } of fixes) {
         g.save();
         g.translate(a, b);
         g.fillStyle = '#000';
@@ -572,34 +600,18 @@ export function rrNav(
         else if (p.type === 3) line(mag, 3, [-12, 0, -6, -10, 6, -10, 12, 0, 6, 10, -6, 10, -12, 0]);
         else line(mag, 3, [0, -13, 4, -4, 13, 0, 4, 4, 0, 13, -4, 4, -13, 0, -4, -4, 0, -13]);
         g.restore();
-        if (route.source === 5) {
-          for (const offset of [-14, 12, -40, 38, -66, 64]) {
-            const yLabel = b + offset;
-            if (!centered && (yLabel < 110 || yLabel > 610)) continue;
-            for (const sign of [1, -1]) {
-              const center = a + sign * 61;
-              if (
-                (centered && Math.hypot(center - x, yLabel - y) > r - 44) ||
-                center < 50 ||
-                center > 750 ||
-                labels.some((l) => Math.abs(l[0] - center) < 98 && Math.abs(l[1] - yLabel) < 24)
-              )
-                continue;
-              tx(p.id, a + sign * 17, yLabel, mag, 21, sign === 1 ? 'left' : 'right');
-              labels.push([center, yLabel]);
-              return;
-            }
-          }
-          return;
-        }
-        const bx = a > 660 ? a - 16 : a + 16;
-        let by = b - 18;
-        while (labels.some((l) => Math.abs(l[0] - bx) < 90 && Math.abs(l[1] - by) < 24)) by += 25;
-        if (centered ? Math.hypot(bx - x, by - y) < r - 20 : by < 616) {
-          tx(p.id, bx, by, mag, 24, a > 660 ? 'right' : 'left');
-          labels.push([bx, by]);
-        }
-      });
+      }
+      // A dark halo keeps the white identifiers legible over weather and terrain.
+      for (const { p, label } of fixes) {
+        if (!label) continue;
+        g.textAlign = 'center';
+        g.textBaseline = 'middle';
+        g.font = 'bold 22px Consolas, monospace';
+        g.lineWidth = 4;
+        g.strokeStyle = '#010308';
+        g.strokeText(p.id, label[0], label[1]);
+        tx(p.id, label[0], label[1], white, 22);
+      }
     }
     if (motion) {
       const path = rrPredictionPath(motion, trueH, range, r, x, y);
@@ -656,16 +668,6 @@ export function rrNav(
                 : 'PREVIEW'
               : 'PROVISIONAL');
       if (note) tx(note, 400, 652, route.status || route.state === 2 ? warn : mag, 23);
-      else if (route.source === 5 && fmsNext) {
-        const dist = read('L:RR17_D1_5_NEXTDIST', 'number');
-        tx(
-          'NEXT ' + fmsNext + (Number.isFinite(dist) ? '  ' + dist.toFixed(1) + ' NM' : ''),
-          400,
-          652,
-          mag,
-          21
-        );
-      }
       if (route.points.length)
         tx(route.points[0].id + ' / ' + route.points[route.points.length - 1].id, 400, 698, mag, 21);
     } else tx('FLT PLN OFF', 400, 693, grey, 20);
@@ -687,15 +689,9 @@ export function rrNav(
   line(white, 4, [x, y - 26, x, y + 25]);
   line(white, 4, [x - 24, y - 4, x + 24, y - 4]);
   line(white, 4, [x - 10, y + 19, x + 10, y + 19]);
-  tx('GS ' + (Number.isFinite(gs) ? Math.round(gs) : '---'), 38, 702, green, 26, 'left');
-  tx(
-    'DA ' + (gs > 2 && Number.isFinite(track) ? Math.round(diff(track - hdg)) : '---'),
-    38,
-    666,
-    white,
-    23,
-    'left'
-  );
+  const moving = gs > 2 && Number.isFinite(track);
+  tx('GS ' + (Number.isFinite(gs) && gs >= 0 ? Math.round(gs) : '---'), 38, 702, green, 26, 'left');
+  tx('DA ' + (moving ? Math.round(diff(track - hdg)) : '---'), 38, 666, map ? green : white, 23, 'left');
   if (source) {
     tx(source.name, 757, 658, source.supported ? (gps ? mag : green) : warn, 23, 'right');
     if (!source.supported) tx('NOT BUILT', 757, 691, warn, 22, 'right');
@@ -705,27 +701,41 @@ export function rrNav(
     }
     return;
   }
+  // Do not couple the MAP to the compass selector, or pair a fresh FMS
+  // waypoint with a stale native GPS distance. rrNext validates the heartbeat.
+  const radio = !gps && good;
+  const mission = !radio && route.source === 5 && route.state === 2 ? fmsNext : '';
+  const fmsGps = route.source === 5 && read('L:RR17_D1_5_GUIDE', 'number') === 1;
+  const gpsId = gps && good && !fmsGps ? String(read('GPS WP NEXT ID', 'string') || '').trim() : '';
+  const coupled = gps && (fmsGps || gpsId === mission);
+  const sourceName = mission
+    ? coupled
+      ? 'GPS MSN'
+      : 'MSN'
+    : gps
+      ? 'GPS'
+      : radio
+        ? (read('NAV HAS LOCALIZER:' + rx, 'Bool') === 1 ? 'LOC ' : 'VOR ') + rx
+        : '---';
+  const id = mission || gpsId || (radio ? read('NAV IDENT:' + rx, 'string') : '');
+  const miles = mission
+    ? read('L:RR17_D1_5_NEXTDIST', 'number')
+    : gpsId
+      ? read('GPS WP DISTANCE', 'nautical miles')
+      : radio && read('NAV HAS DME:' + rx, 'Bool') === 1
+        ? read('NAV DME:' + rx, 'nautical miles')
+        : null;
+  tx(sourceName, 760, 642, green, 23, 'right');
+  tx(id || '---', 760, 674, green, 25, 'right');
+  tx('T ' + (moving ? fmt(track) : '---'), 760, 705, green, 23, 'right');
   tx(
-    gps ? 'GPS' : (read('NAV HAS LOCALIZER:' + rx, 'Bool') === 1 ? 'LOC ' : 'VOR ') + rx,
-    757,
-    658,
-    gps ? mag : green,
+    'D ' + (Number.isFinite(miles) && miles >= 0 ? miles.toFixed(1) + ' NM' : '---'),
+    760,
+    735,
+    green,
     23,
     'right'
   );
-  tx(
-    good
-      ? (gps
-          ? read('GPS WP NEXT ID', 'string') || (read('L:RR17_D1_5_GUIDE', 'number') === 1 ? fmsNext : '')
-          : read('NAV IDENT:' + rx, 'string')) || '---'
-      : '---',
-    757,
-    691,
-    green,
-    25,
-    'right'
-  );
-  tx('C ' + (good ? fmt(obs) : '---'), 757, 724, white, 22, 'right');
 }
 // Independent MFD instruments. All data reads are through the sim, never the EFB DOM.
 type Station = { kind: string; id: string; lat: number; lon: number; type: number };

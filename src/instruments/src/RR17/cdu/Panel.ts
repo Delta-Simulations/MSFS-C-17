@@ -47,12 +47,17 @@ const glyph = {
   '?': 'M0 1.5Q.4 0 2.5 0Q5 0 5 1.8Q5 3 2.5 4V4.8M2.5 6.7V7',
   '*': 'M2.5 1V6M0 2L5 5M0 5L5 2',
 };
+const phosphors = {
+  amber: { glass: '#241005', text: '#fff125', highlight: '#ffed20', ink: '#482008', weight: 0.93 },
+  green: { glass: '#010605', text: '#63ff4c', highlight: '#58f941', ink: '#063609', weight: 0.8 },
+};
+
 export function drawPanel(view) {
-  const green = '#aaff54',
-    inv = '#96f53b',
-    out = [
-      '<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="1004" viewBox="0 0 1080 1004"><rect width="1080" height="1004" fill="#010601"/>',
-    ];
+  const palette = view.amber ? phosphors.amber : phosphors.green;
+  const out = [
+    '<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="1004" viewBox="0 0 1080 1004">' +
+      '<rect width="1080" height="1004" fill="' + palette.glass + '"/>',
+  ];
   function text(t, x, y, w, h, align, rev?) {
     if (!t) return;
     t = String(t).toUpperCase();
@@ -69,14 +74,14 @@ export function drawPanel(view) {
           '" height="' +
           h * 1.4 +
           '" fill="' +
-          inv +
+          palette.highlight +
           '"/>'
       );
     out.push(
       '<g fill="none" stroke-linejoin="round" stroke-linecap="round" stroke-width="' +
-        (rev ? 0.44 : 0.8) +
+        (rev ? 0.48 : palette.weight) +
         '" stroke="' +
-        (rev ? '#0f470f' : green) +
+        (rev ? palette.ink : palette.text) +
         '">'
     );
     for (let i = 0; i < t.length; i++) {
@@ -98,7 +103,13 @@ export function drawPanel(view) {
     }
     out.push('</g>');
   }
-  text(view.title, 540, 53, 41, 44, 'center');
+  const maxWidth = view.msgLit || view.focus ? 820 : 1020;
+  text(view.title, 540, 53, Math.min(41, maxWidth / view.title.length), 44, 'center');
+  if (view.msgLit) {
+    out.push('<g aria-label="MSG">');
+    text('MSG', 32, 53, 27, 30, 'left', true);
+    out.push('</g>');
+  }
   if (view.focus) text('MCK', 1048, 53, 27, 30, 'right', true);
   for (let i = 0; i < 6; i++) {
     const row = view.rows[i] || [],

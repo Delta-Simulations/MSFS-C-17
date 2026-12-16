@@ -106,6 +106,7 @@ async function test(){
   const after=h.planner.getFlightPlan(0).activeLateralLeg;
   console.log('SEQ',before,after,'WP',vars['GPS WP NEXT ID'],'TRACK',vars['GPS WP DESIRED TRACK'],vars['GPS WP CROSS TRK']);
   assert(after>before);assert.equal(vars['GPS WP NEXT ID'],'LIIVV');Object.assign(vars,{'PLANE LATITUDE':26.4,'PLANE LONGITUDE':-80.45,'VELOCITY WORLD Z':180,'INDICATED ALTITUDE':7500,'GPS DRIVES NAV1':1,'AUTOPILOT NAV1 LOCK':1,'AUTOPILOT MASTER':1,'SIM ON GROUND':0,'AUTOPILOT ALTITUDE LOCK VAR':5000});
+  h.d6.step(Date.now());await require('./vnav-panel.cjs')(h,vars);
   h.d6.step(Date.now());await h.d6.action(12);assert.equal(vars['K:AP_PANEL_VS_ON'],1);
   vars['AUTOPILOT VERTICAL HOLD']=1;h.d6.step(Date.now());assert(vars['K:AP_VS_VAR_SET_ENGLISH']<0);
   console.log('GPS NAV to AUTO VS',vars['K:AP_VS_VAR_SET_ENGLISH']);await h.d6.action(13);assert(!h.d6.vertical.active());

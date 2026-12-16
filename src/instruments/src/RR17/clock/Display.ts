@@ -31,7 +31,7 @@ export class PanelClock {
     const prefix = 'L:RR17_CLOCK_' + this.side + '_';
     const mode = read(prefix + 'SEL', 'number');
     const press = read(prefix + 'CTRL', 'number');
-    const now = read('ABSOLUTE TIME', 'seconds');
+    const now = read('E:SIMULATION TIME', 'seconds');
     if (Number.isFinite(now) && Number.isFinite(press)) {
       // A simulation time reset cannot leave an elapsed timer running backwards.
       if (this.started !== null && now < this.started) this.started = this.stopped = null;
@@ -48,10 +48,10 @@ export class PanelClock {
     const running = this.started !== null && this.stopped === null;
     const elapsed = this.started === null ? 0 : (this.stopped === null ? now : this.stopped) - this.started;
     const timer = elapsedText(elapsed);
-    const utc = clockTime(read('ZULU TIME', 'seconds'));
+    const utc = clockTime(read('E:ZULU TIME', 'seconds'));
     return {
       mode: mode === 2 ? 'ET' : mode === 1 ? 'LOCAL' : 'UTC',
-      time: mode === 2 ? timer : mode === 1 ? clockTime(read('LOCAL TIME', 'seconds')) : utc,
+      time: mode === 2 ? timer : mode === 1 ? clockTime(read('E:LOCAL TIME', 'seconds')) : utc,
       bottom: mode === 2 ? 'UTC ' + utc : 'ET ' + timer,
       running,
       held: this.stopped !== null,

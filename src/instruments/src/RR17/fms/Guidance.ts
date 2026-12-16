@@ -1,3 +1,5 @@
+import { createIls } from './Ils';
+import { vnavRefusal } from '../shared/VnavPanel';
 import { createGlidepath } from './Glidepath';
 import { arrivalRate } from './Arrival';
 import { rrBus } from '../shared/SimulatorBus';
@@ -39,6 +41,7 @@ export function d6Start(h, s, repo) {
     revision = -1,
     lastTracked = -Infinity;
   const vertical = d6Vertical(read, write, (k, v) => SimVar.SetSimVarValue('K:' + k, 'number', v));
+  const ils = createIls(s, read, write, (k, v) => SimVar.SetSimVarValue('K:' + k, 'number', v));
   const gp = createGlidepath(
     s,
     read,
@@ -53,11 +56,15 @@ export function d6Start(h, s, repo) {
   const press = () => read('L:RR17_LNAV_PRESS');
   const wanted = () => read('L:RR17_LNAV_WANT') === 1;
   const clearRequest = () => SimVar.SetSimVarValue('L:RR17_LNAV_WANT', 'number', 0);
+  const verticalPress = () => read('L:RR17_VNAV_PRESS');
+  let seenVertical = verticalPress();
   let seen = press(),
     noticeUntil = 0;
   clearRequest();
   write('LNAV', 0);
+  write('VNOTICE', 0);
   function release() {
+    ils.reset();
     gp.reset();
     vertical.stop(0);
     if (owns) SimVar.SetSimVarValue('GPS OVERRIDDEN', 'Bool', false);
@@ -192,6 +199,7 @@ export function d6Start(h, s, repo) {
       changing: !!(h.editingPlan || h.loading || repo.planInMod.get()),
     };
     gp.update(sample);
+    ils.update({ ...sample, changing: sample.changing || !!h.editing || vertical.active() || gp.active() });
     if (path && path.buffered && gp.active() && !gp.tracking() && vertical.active()) {
       // Remove the advisory +120 ft buffer at the FAF during an armed
       // intercept, while respecting its published minimum altitude.
@@ -487,6 +495,38 @@ export function d6Start(h, s, repo) {
   }
   const key = (i, k) => 'L:RR17_D6_' + i + '_' + k;
   async function poll() {
+    // Use CDU AUTO VS with the same constraint, altitude and capture checks.
+    // A stale press or two taps within one poll must never engage guidance.
+    const verticalId = verticalPress();
+    if (Number.isInteger(verticalId) && verticalId !== seenVertical) {
+      const count = (verticalId - seenVertical + 65536) % 65536;
+      seenVertical = verticalId;
+      const age = read('E:SIMULATION TIME', 'seconds') - read('L:RR17_VNAV_TIME');
+      const serial = read('L:RR17_VNAV_SERIALHI') * 1e6 + read('L:RR17_VNAV_SERIAL');
+      if (count !== 1 || !(age >= -0.1 && age < 1.5)) return;
+      if (!h.alive || !h.published || h.rrWriting || h.loading || serial !== h.lastSerial) {
+        write('VNOTICE', 15);
+        return;
+      }
+      if (vertical.active()) {
+        // A separate approach arm belongs to APR. Leave it intact.
+        vertical.stop(0);
+        write('VNOTICE', 14);
+        return;
+      }
+      if (lock || h.editing || ln.isAwaitingCalculate || !h.d6Good) {
+        write('VNOTICE', 2);
+        return;
+      }
+      try {
+        await action(12);
+        write('VNOTICE', 0);
+      } catch (error) {
+        h.lastError = String(error.message || error);
+        write('VNOTICE', vnavRefusal(h.lastError));
+      }
+      return;
+    }
     // Only an explicit click starts FOLLOW. Do not infer intent from NAV or AP
     // state. Ignore stale requests, and never queue one behind a route change.
     const id = press();
@@ -578,6 +618,7 @@ export function d6Start(h, s, repo) {
     ln,
     close() {
       if (owns) release();
+      else ils.reset();
       subs.forEach((x) => x.destroy());
     },
   };

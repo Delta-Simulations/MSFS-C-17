@@ -586,17 +586,49 @@
 
    
   <UseTemplate Name="Korry_Emmis_DELTASIM">
-    <NODE_ID>KORRY_DU_UPR_P_MSG</NODE_ID>
-    <TRUECODE>
-      (L:GTN750_HAVE_MESSAGE:1, bool)
-    </TRUECODE>
+    <NODE_ID>KORRY_DU_LWR_P_MSG</NODE_ID>
+    <ELEC_INDEX>70</ELEC_INDEX>
+    <TRUECODE>(L:RR17_DU_LWR_P_MSG,number)</TRUECODE>
   </UseTemplate>
+  <Component ID="RR17_MSG_LWR_P" Node="KORRY_DU_LWR_P_MSG">
+    <UseTemplate Name="ASOBO_GT_Interaction_LeftSingle_Code">
+      <TOOLTIPID>Acknowledge CDU message</TOOLTIPID>
+      <LEFT_SINGLE_CODE>(&gt;H:RR17_1_MSG)</LEFT_SINGLE_CODE>
+    </UseTemplate>
+  </Component>
+  <UseTemplate Name="Korry_Emmis_DELTASIM">
+    <NODE_ID>KORRY_DU_LWR_CP_MSG</NODE_ID>
+    <ELEC_INDEX>71</ELEC_INDEX>
+    <TRUECODE>(L:RR17_DU_LWR_CP_MSG,number)</TRUECODE>
+  </UseTemplate>
+  <Component ID="RR17_MSG_LWR_CP" Node="KORRY_DU_LWR_CP_MSG">
+    <UseTemplate Name="ASOBO_GT_Interaction_LeftSingle_Code">
+      <TOOLTIPID>Acknowledge CDU message</TOOLTIPID>
+      <LEFT_SINGLE_CODE>(&gt;H:RR17_2_MSG)</LEFT_SINGLE_CODE>
+    </UseTemplate>
+  </Component>
+  <UseTemplate Name="Korry_Emmis_DELTASIM">
+    <NODE_ID>KORRY_DU_UPR_P_MSG</NODE_ID>
+    <ELEC_INDEX>72</ELEC_INDEX>
+    <TRUECODE>(L:RR17_DU_UPR_P_MSG,number)</TRUECODE>
+  </UseTemplate>
+  <Component ID="RR17_MSG_UPR_P" Node="KORRY_DU_UPR_P_MSG">
+    <UseTemplate Name="ASOBO_GT_Interaction_LeftSingle_Code">
+      <TOOLTIPID>Acknowledge CDU message</TOOLTIPID>
+      <LEFT_SINGLE_CODE>(&gt;H:RR17_3_MSG)</LEFT_SINGLE_CODE>
+    </UseTemplate>
+  </Component>
   <UseTemplate Name="Korry_Emmis_DELTASIM">
     <NODE_ID>KORRY_DU_UPR_CP_MSG</NODE_ID>
-    <TRUECODE>
-      (L:GTN750_HAVE_MESSAGE:2, bool)
-    </TRUECODE>
+    <ELEC_INDEX>73</ELEC_INDEX>
+    <TRUECODE>(L:RR17_DU_UPR_CP_MSG,number)</TRUECODE>
   </UseTemplate>
+  <Component ID="RR17_MSG_UPR_CP" Node="KORRY_DU_UPR_CP_MSG">
+    <UseTemplate Name="ASOBO_GT_Interaction_LeftSingle_Code">
+      <TOOLTIPID>Acknowledge CDU message</TOOLTIPID>
+      <LEFT_SINGLE_CODE>(&gt;H:RR17_4_MSG)</LEFT_SINGLE_CODE>
+    </UseTemplate>
+  </Component>
 
   <UseTemplate Name="DELTASIM_PushButton_Template">
     <NODE_ID>PushButton_Master_Caution</NODE_ID>
@@ -1209,7 +1241,7 @@
 </Component>
 <Component ID="WAP_Disp" Node="WAP_Disp">
   <UseTemplate Name="ASOBO_GT_Material_Emissive_Code">
-<EMISSIVE_CODE>(L:C17_WACAP_BRT, bool) (A:CIRCUIT ON:65,bool) 3 * * 0.5 +</EMISSIVE_CODE>
+<EMISSIVE_CODE>(L:C17_WACAP_BRT,bool) 3 * 0.5 + (A:CIRCUIT ON:65,bool) *</EMISSIVE_CODE>
 </UseTemplate>
 </Component>
 <Component ID="STBY_ENG_DISP" Node="STBY_ENG_DISP">
@@ -1599,133 +1631,168 @@
       <CCW_ANIMTIP>MAN EPR</CCW_ANIMTIP>
     </UseTemplate>
 
-  <UseTemplate Name="DELTASIM_PushButton_Template">
-    <NODE_ID>PushButton_Radio_Com</NODE_ID>
-    <TOOLTIPID>COM</TOOLTIPID>
-    <LEFT_SINGLE_CODE>
-      (L:C17_Nav_System_Active,enum) ++ (&gt;L:C17_Nav_System_Active,enum)
-      (L:C17_Nav_System_Active,enum) 2 &gt; if{ 1 (&gt;L:C17_Nav_System_Active,enum) }
-      (L:C17_Nav_System_Active,enum) 2 == if{ 1 (&gt;K:COM2_RECEIVE_SELECT) 0 (&gt;K:COM1_RECEIVE_SELECT) } els{ 1 (&gt;K:COM1_RECEIVE_SELECT) 0 (&gt;K:COM2_RECEIVE_SELECT)}
-    </LEFT_SINGLE_CODE>
-  </UseTemplate>
-  <UseTemplate Name="DELTASIM_PushButton_Template">
-    <NODE_ID>PushButton_Radio_Nav</NODE_ID>
-    <TOOLTIPID>NAV</TOOLTIPID>
-    <LEFT_SINGLE_CODE>
-      (L:C17_Nav_System_Active,enum) ++ (&gt;L:C17_Nav_System_Active,enum)
-      (L:C17_Nav_System_Active,enum) 8 &gt; 
-      (L:C17_Nav_System_Active,enum) 7 &lt; ||
-      if{ 7 (&gt;L:C17_Nav_System_Active,enum) }
-    </LEFT_SINGLE_CODE>
-  </UseTemplate>
-  <UseTemplate Name="DELTASIM_PushButton_Template">
-    <NODE_ID>PushButton_Radio_UHF</NODE_ID>
-    <TOOLTIPID>UHF</TOOLTIPID>
-    <LEFT_SINGLE_CODE>
-      3 (&gt;L:C17_Nav_System_Active,enum)
-    </LEFT_SINGLE_CODE>
-  </UseTemplate>
-  <UseTemplate Name="DELTASIM_PushButton_Template">
-    <NODE_ID>PushButton_Radio_VHF</NODE_ID>
-    <TOOLTIPID>VHF</TOOLTIPID>
-    <LEFT_SINGLE_CODE>
-      4 (&gt;L:C17_Nav_System_Active,enum)
-    </LEFT_SINGLE_CODE>
-  </UseTemplate>
-  <UseTemplate Name="DELTASIM_PushButton_Template">
-    <NODE_ID>PushButton_Radio_IFF</NODE_ID>
-    <TOOLTIPID>IFF</TOOLTIPID>
-    <LEFT_SINGLE_CODE>
-      11 (&gt;L:C17_Nav_System_Active,enum)
-    </LEFT_SINGLE_CODE>
-  </UseTemplate>
-  <UseTemplate Name="DELTASIM_PushButton_Template">
-    <NODE_ID>PushButton_Radio_HF</NODE_ID>
-    <TOOLTIPID>HF</TOOLTIPID>
-    <LEFT_SINGLE_CODE>
-      (L:C17_Nav_System_Active,enum) ++ (&gt;L:C17_Nav_System_Active,enum)
-      (L:C17_Nav_System_Active,enum) 6 &gt; 
-      (L:C17_Nav_System_Active,enum) 5 &lt; ||
-      if{ 5 (&gt;L:C17_Nav_System_Active,enum) }
-    </LEFT_SINGLE_CODE>
-  </UseTemplate>
-  <UseTemplate Name="DELTASIM_PushButton_Template">
-    <NODE_ID>PushButton_Radio_TAC</NODE_ID>
-    <TOOLTIPID>TAC</TOOLTIPID>
-    <LEFT_SINGLE_CODE>
-      9 (&gt;L:C17_Nav_System_Active,enum)
-    </LEFT_SINGLE_CODE>
-  </UseTemplate>
-  <UseTemplate Name="DELTASIM_PushButton_Template">
-    <NODE_ID>PushButton_Radio_ADF</NODE_ID>
-    <TOOLTIPID>ADF</TOOLTIPID>
-    <LEFT_SINGLE_CODE>
-      10 (&gt;L:C17_Nav_System_Active,enum)
-    </LEFT_SINGLE_CODE>
-  </UseTemplate>
-
-  <UseTemplate Name="DELTASIM_PushButton_Template">
-    <NODE_ID>PushButton_Radio_MSK_1</NODE_ID>
-    <TOOLTIPID>MSK 1</TOOLTIPID>
-    <LEFT_SINGLE_CODE>
-      
-      (L:C17_Nav_System_Active, enum) 7 == if{ 1 (&gt;K:TOGGLE_GPS_DRIVES_NAV1) } 
-      (L:C17_Nav_System_Active, enum) 8 == if{ 1 (&gt;K:TOGGLE_GPS_DRIVES_NAV1) } 
-    </LEFT_SINGLE_CODE>
-  </UseTemplate>
-  <UseTemplate Name="DELTASIM_PushButton_Template">
-    <NODE_ID>PushButton_Radio_MSK_2</NODE_ID>
-    <TOOLTIPID>MSK 2</TOOLTIPID>
-    <LEFT_SINGLE_CODE>
-    </LEFT_SINGLE_CODE>
-  </UseTemplate>
-  <UseTemplate Name="DELTASIM_PushButton_Template">
-    <NODE_ID>PushButton_Radio_MSK_3</NODE_ID>
-    <TOOLTIPID>MSK 3</TOOLTIPID>
-    <LEFT_SINGLE_CODE>
-      (L:C17_Nav_System_Active,enum) 1 ==
-      (L:C17_Nav_System_Active,enum) 2 == 
-      or if{ (L:C17_KHz_Tune, bool) ! (&gt;L:C17_KHz_Tune, bool) }
-    </LEFT_SINGLE_CODE>
-  </UseTemplate>
-  <UseTemplate Name="DELTASIM_PushButton_Template">
-    <NODE_ID>PushButton_Radio_MSK_4</NODE_ID>
-    <TOOLTIPID>MSK 4</TOOLTIPID>
-    <LEFT_SINGLE_CODE>
-    </LEFT_SINGLE_CODE>
-  </UseTemplate>
-  <UseTemplate Name="DELTASIM_PushButton_Template">
-    <NODE_ID>PushButton_Radio_MSK_5</NODE_ID>
-    <TOOLTIPID>MSK 5</TOOLTIPID>
-    <LEFT_SINGLE_CODE>
-    </LEFT_SINGLE_CODE>
-  </UseTemplate>
-  <UseTemplate Name="DELTASIM_PushButton_Template">
-    <NODE_ID>PushButton_Radio_MSK_6</NODE_ID>
-    <TOOLTIPID>MSK 6</TOOLTIPID>
-    <LEFT_SINGLE_CODE>
-    </LEFT_SINGLE_CODE>
-  </UseTemplate>
-
-  <UseTemplate Name="DELTASIM_PushButton_Template">
-      <NODE_ID>PushButton_Radio_Xfer</NODE_ID>
-      <TOOLTIPID>SWAP</TOOLTIPID>
-      <LEFT_SINGLE_CODE>
-          (L:C17_Nav_System_Active,enum) 1 == if{ 1 (&gt;K:COM1_RADIO_SWAP) }
-          (L:C17_Nav_System_Active,enum) 2 == if{ 1 (&gt;K:COM2_RADIO_SWAP) }
-          (L:C17_Nav_System_Active,enum) 7 == if{ 1 (&gt;K:NAV1_RADIO_SWAP) }
-          (L:C17_Nav_System_Active,enum) 8 == if{ 1 (&gt;K:NAV2_RADIO_SWAP) }
-          (L:C17_Nav_System_Active,enum) 9 == if{ 1 (&gt;K:TACAN1_SWAP) }
-    </LEFT_SINGLE_CODE>
-  </UseTemplate>
-
-  <UseTemplate Name="DELTASIM_PushButton_Template">
-    <NODE_ID>PushButton_Radio_Ident</NODE_ID>
-    <TOOLTIPID>IDENT</TOOLTIPID>
-    <LEFT_SINGLE_CODE>
-      1 (&gt;K:XPNDR_IDENT_ON)
-    </LEFT_SINGLE_CODE>
+  <!-- RR17 CNCP buttons -->
+<UseTemplate Name="DELTASIM_PushButton_Template">
+  <NODE_ID>PushButton_Radio_COM</NODE_ID>
+  <TOOLTIPID>COM</TOOLTIPID>
+  <LEFT_SINGLE_CODE>(L:C17_Nav_System_Active,enum) 1 == if{ 2 (&gt;L:C17_Nav_System_Active,enum) 1 (&gt;K:COM2_RECEIVE_SELECT) 0 (&gt;K:COM1_RECEIVE_SELECT) } els{ 1 (&gt;L:C17_Nav_System_Active,enum) 1 (&gt;K:COM1_RECEIVE_SELECT) 0 (&gt;K:COM2_RECEIVE_SELECT) }</LEFT_SINGLE_CODE>
 </UseTemplate>
+<UseTemplate Name="DELTASIM_PushButton_Template">
+  <NODE_ID>PushButton_Radio_COM.001</NODE_ID>
+  <TOOLTIPID>COM</TOOLTIPID>
+  <LEFT_SINGLE_CODE>(L:C17_Nav_System_Active,enum) 1 == if{ 2 (&gt;L:C17_Nav_System_Active,enum) 1 (&gt;K:COM2_RECEIVE_SELECT) 0 (&gt;K:COM1_RECEIVE_SELECT) } els{ 1 (&gt;L:C17_Nav_System_Active,enum) 1 (&gt;K:COM1_RECEIVE_SELECT) 0 (&gt;K:COM2_RECEIVE_SELECT) }</LEFT_SINGLE_CODE>
+</UseTemplate>
+<UseTemplate Name="DELTASIM_PushButton_Template">
+  <NODE_ID>PushButton_Radio_Nav</NODE_ID>
+  <TOOLTIPID>NAV</TOOLTIPID>
+  <LEFT_SINGLE_CODE>(L:C17_Nav_System_Active,enum) 7 == if{ 8 (&gt;L:C17_Nav_System_Active,enum) } els{ 7 (&gt;L:C17_Nav_System_Active,enum) }</LEFT_SINGLE_CODE>
+</UseTemplate>
+<UseTemplate Name="DELTASIM_PushButton_Template">
+  <NODE_ID>PushButton_Radio_Nav.001</NODE_ID>
+  <TOOLTIPID>NAV</TOOLTIPID>
+  <LEFT_SINGLE_CODE>(L:C17_Nav_System_Active,enum) 7 == if{ 8 (&gt;L:C17_Nav_System_Active,enum) } els{ 7 (&gt;L:C17_Nav_System_Active,enum) }</LEFT_SINGLE_CODE>
+</UseTemplate>
+<UseTemplate Name="DELTASIM_PushButton_Template">
+  <NODE_ID>PushButton_Radio_UHF</NODE_ID>
+  <TOOLTIPID>UHF</TOOLTIPID>
+  <LEFT_SINGLE_CODE>3 (&gt;L:C17_Nav_System_Active,enum)</LEFT_SINGLE_CODE>
+</UseTemplate>
+<UseTemplate Name="DELTASIM_PushButton_Template">
+  <NODE_ID>PushButton_Radio_UHF.001</NODE_ID>
+  <TOOLTIPID>UHF</TOOLTIPID>
+  <LEFT_SINGLE_CODE>3 (&gt;L:C17_Nav_System_Active,enum)</LEFT_SINGLE_CODE>
+</UseTemplate>
+<UseTemplate Name="DELTASIM_PushButton_Template">
+  <NODE_ID>PushButton_Radio_VHF</NODE_ID>
+  <TOOLTIPID>VHF</TOOLTIPID>
+  <LEFT_SINGLE_CODE>4 (&gt;L:C17_Nav_System_Active,enum)</LEFT_SINGLE_CODE>
+</UseTemplate>
+<UseTemplate Name="DELTASIM_PushButton_Template">
+  <NODE_ID>PushButton_Radio_VHF.001</NODE_ID>
+  <TOOLTIPID>VHF</TOOLTIPID>
+  <LEFT_SINGLE_CODE>4 (&gt;L:C17_Nav_System_Active,enum)</LEFT_SINGLE_CODE>
+</UseTemplate>
+<UseTemplate Name="DELTASIM_PushButton_Template">
+  <NODE_ID>PushButton_Radio_IFF</NODE_ID>
+  <TOOLTIPID>IFF</TOOLTIPID>
+  <LEFT_SINGLE_CODE>11 (&gt;L:C17_Nav_System_Active,enum)</LEFT_SINGLE_CODE>
+</UseTemplate>
+<UseTemplate Name="DELTASIM_PushButton_Template">
+  <NODE_ID>PushButton_Radio_IFF.001</NODE_ID>
+  <TOOLTIPID>IFF</TOOLTIPID>
+  <LEFT_SINGLE_CODE>11 (&gt;L:C17_Nav_System_Active,enum)</LEFT_SINGLE_CODE>
+</UseTemplate>
+<UseTemplate Name="DELTASIM_PushButton_Template">
+  <NODE_ID>PushButton_Radio_HF</NODE_ID>
+  <TOOLTIPID>HF</TOOLTIPID>
+  <LEFT_SINGLE_CODE>(L:C17_Nav_System_Active,enum) 5 == if{ 6 (&gt;L:C17_Nav_System_Active,enum) } els{ 5 (&gt;L:C17_Nav_System_Active,enum) }</LEFT_SINGLE_CODE>
+</UseTemplate>
+<UseTemplate Name="DELTASIM_PushButton_Template">
+  <NODE_ID>PushButton_Radio_HF.001</NODE_ID>
+  <TOOLTIPID>HF</TOOLTIPID>
+  <LEFT_SINGLE_CODE>(L:C17_Nav_System_Active,enum) 5 == if{ 6 (&gt;L:C17_Nav_System_Active,enum) } els{ 5 (&gt;L:C17_Nav_System_Active,enum) }</LEFT_SINGLE_CODE>
+</UseTemplate>
+<UseTemplate Name="DELTASIM_PushButton_Template">
+  <NODE_ID>PushButton_Radio_Tac</NODE_ID>
+  <TOOLTIPID>TAC</TOOLTIPID>
+  <LEFT_SINGLE_CODE>9 (&gt;L:C17_Nav_System_Active,enum)</LEFT_SINGLE_CODE>
+</UseTemplate>
+<UseTemplate Name="DELTASIM_PushButton_Template">
+  <NODE_ID>PushButton_Radio_Tac.001</NODE_ID>
+  <TOOLTIPID>TAC</TOOLTIPID>
+  <LEFT_SINGLE_CODE>9 (&gt;L:C17_Nav_System_Active,enum)</LEFT_SINGLE_CODE>
+</UseTemplate>
+<UseTemplate Name="DELTASIM_PushButton_Template">
+  <NODE_ID>PushButton_Radio_ADF</NODE_ID>
+  <TOOLTIPID>ADF</TOOLTIPID>
+  <LEFT_SINGLE_CODE>10 (&gt;L:C17_Nav_System_Active,enum)</LEFT_SINGLE_CODE>
+</UseTemplate>
+<UseTemplate Name="DELTASIM_PushButton_Template">
+  <NODE_ID>PushButton_Radio_ADF.001</NODE_ID>
+  <TOOLTIPID>ADF</TOOLTIPID>
+  <LEFT_SINGLE_CODE>10 (&gt;L:C17_Nav_System_Active,enum)</LEFT_SINGLE_CODE>
+</UseTemplate>
+<UseTemplate Name="DELTASIM_PushButton_Template">
+  <NODE_ID>PushButton_Radio_MSK_1</NODE_ID>
+  <TOOLTIPID>MSK 1 NOT BUILT</TOOLTIPID>
+  <LEFT_SINGLE_CODE></LEFT_SINGLE_CODE>
+</UseTemplate>
+<UseTemplate Name="DELTASIM_PushButton_Template">
+  <NODE_ID>PushButton_Radio_MSK_1.001</NODE_ID>
+  <TOOLTIPID>MSK 1 NOT BUILT</TOOLTIPID>
+  <LEFT_SINGLE_CODE></LEFT_SINGLE_CODE>
+</UseTemplate>
+<UseTemplate Name="DELTASIM_PushButton_Template">
+  <NODE_ID>PushButton_Radio_MSK_2</NODE_ID>
+  <TOOLTIPID>MSK 2 NOT BUILT</TOOLTIPID>
+  <LEFT_SINGLE_CODE></LEFT_SINGLE_CODE>
+</UseTemplate>
+<UseTemplate Name="DELTASIM_PushButton_Template">
+  <NODE_ID>PushButton_Radio_MSK_2.001</NODE_ID>
+  <TOOLTIPID>MSK 2 NOT BUILT</TOOLTIPID>
+  <LEFT_SINGLE_CODE></LEFT_SINGLE_CODE>
+</UseTemplate>
+<UseTemplate Name="DELTASIM_PushButton_Template">
+  <NODE_ID>PushButton_Radio_MSK_3</NODE_ID>
+  <TOOLTIPID>COM SPACING</TOOLTIPID>
+  <LEFT_SINGLE_CODE>(L:C17_Nav_System_Active,enum) 1 == (L:C17_Nav_System_Active,enum) 0 == or if{ 1 (&gt;K:COM_1_SPACING_MODE_SWITCH) } (L:C17_Nav_System_Active,enum) 2 == if{ 1 (&gt;K:COM_2_SPACING_MODE_SWITCH) }</LEFT_SINGLE_CODE>
+</UseTemplate>
+<UseTemplate Name="DELTASIM_PushButton_Template">
+  <NODE_ID>PushButton_Radio_MSK_3.001</NODE_ID>
+  <TOOLTIPID>COM SPACING</TOOLTIPID>
+  <LEFT_SINGLE_CODE>(L:C17_Nav_System_Active,enum) 1 == (L:C17_Nav_System_Active,enum) 0 == or if{ 1 (&gt;K:COM_1_SPACING_MODE_SWITCH) } (L:C17_Nav_System_Active,enum) 2 == if{ 1 (&gt;K:COM_2_SPACING_MODE_SWITCH) }</LEFT_SINGLE_CODE>
+</UseTemplate>
+<UseTemplate Name="DELTASIM_PushButton_Template">
+  <NODE_ID>PushButton_Radio_MSK_4</NODE_ID>
+  <TOOLTIPID>MSK 4 NOT BUILT</TOOLTIPID>
+  <LEFT_SINGLE_CODE></LEFT_SINGLE_CODE>
+</UseTemplate>
+<UseTemplate Name="DELTASIM_PushButton_Template">
+  <NODE_ID>PushButton_Radio_MSK_4.001</NODE_ID>
+  <TOOLTIPID>MSK 4 NOT BUILT</TOOLTIPID>
+  <LEFT_SINGLE_CODE></LEFT_SINGLE_CODE>
+</UseTemplate>
+<UseTemplate Name="DELTASIM_PushButton_Template">
+  <NODE_ID>PushButton_Radio_MSK_5</NODE_ID>
+  <TOOLTIPID>MSK 5 NOT BUILT</TOOLTIPID>
+  <LEFT_SINGLE_CODE></LEFT_SINGLE_CODE>
+</UseTemplate>
+<UseTemplate Name="DELTASIM_PushButton_Template">
+  <NODE_ID>PushButton_Radio_MSK_5.001</NODE_ID>
+  <TOOLTIPID>MSK 5 NOT BUILT</TOOLTIPID>
+  <LEFT_SINGLE_CODE></LEFT_SINGLE_CODE>
+</UseTemplate>
+<UseTemplate Name="DELTASIM_PushButton_Template">
+  <NODE_ID>PushButton_Radio_MSK_6</NODE_ID>
+  <TOOLTIPID>MSK 6 NOT BUILT</TOOLTIPID>
+  <LEFT_SINGLE_CODE></LEFT_SINGLE_CODE>
+</UseTemplate>
+<UseTemplate Name="DELTASIM_PushButton_Template">
+  <NODE_ID>PushButton_Radio_MSK_6.001</NODE_ID>
+  <TOOLTIPID>MSK 6 NOT BUILT</TOOLTIPID>
+  <LEFT_SINGLE_CODE></LEFT_SINGLE_CODE>
+</UseTemplate>
+<UseTemplate Name="DELTASIM_PushButton_Template">
+  <NODE_ID>PushButton_Radio_Xfer</NODE_ID>
+  <TOOLTIPID>SWAP</TOOLTIPID>
+  <LEFT_SINGLE_CODE>(L:C17_Nav_System_Active,enum) 1 == (L:C17_Nav_System_Active,enum) 0 == or if{ 1 (&gt;K:COM1_RADIO_SWAP) } (L:C17_Nav_System_Active,enum) 2 == if{ 1 (&gt;K:COM2_RADIO_SWAP) } (L:C17_Nav_System_Active,enum) 7 == if{ 1 (&gt;K:NAV1_RADIO_SWAP) } (L:C17_Nav_System_Active,enum) 8 == if{ 1 (&gt;K:NAV2_RADIO_SWAP) } (L:C17_Nav_System_Active,enum) 9 == if{ 1 (&gt;K:TACAN1_SWAP) } (L:C17_Nav_System_Active,enum) 10 == if{ 1 (&gt;K:ADF1_RADIO_SWAP) }</LEFT_SINGLE_CODE>
+</UseTemplate>
+<UseTemplate Name="DELTASIM_PushButton_Template">
+  <NODE_ID>PushButton_Radio_Xfer.001</NODE_ID>
+  <TOOLTIPID>SWAP</TOOLTIPID>
+  <LEFT_SINGLE_CODE>(L:C17_Nav_System_Active,enum) 1 == (L:C17_Nav_System_Active,enum) 0 == or if{ 1 (&gt;K:COM1_RADIO_SWAP) } (L:C17_Nav_System_Active,enum) 2 == if{ 1 (&gt;K:COM2_RADIO_SWAP) } (L:C17_Nav_System_Active,enum) 7 == if{ 1 (&gt;K:NAV1_RADIO_SWAP) } (L:C17_Nav_System_Active,enum) 8 == if{ 1 (&gt;K:NAV2_RADIO_SWAP) } (L:C17_Nav_System_Active,enum) 9 == if{ 1 (&gt;K:TACAN1_SWAP) } (L:C17_Nav_System_Active,enum) 10 == if{ 1 (&gt;K:ADF1_RADIO_SWAP) }</LEFT_SINGLE_CODE>
+</UseTemplate>
+<UseTemplate Name="DELTASIM_PushButton_Template">
+  <NODE_ID>PushButton_Radio_Ident</NODE_ID>
+  <TOOLTIPID>IDENT</TOOLTIPID>
+  <LEFT_SINGLE_CODE>1 (&gt;K:XPNDR_IDENT_ON)</LEFT_SINGLE_CODE>
+</UseTemplate>
+<UseTemplate Name="DELTASIM_PushButton_Template">
+  <NODE_ID>PushButton_Radio_Ident.001</NODE_ID>
+  <TOOLTIPID>IDENT</TOOLTIPID>
+  <LEFT_SINGLE_CODE>1 (&gt;K:XPNDR_IDENT_ON)</LEFT_SINGLE_CODE>
+</UseTemplate>
+<!-- /RR17 CNCP buttons -->
 
   <UseTemplate Name="DELTASIM_PushButton_Template">
     <NODE_ID>EFB_PWR</NODE_ID>
@@ -1796,91 +1863,88 @@
 
 
 
-    <Component ID="Knob_Freq_Outer" Node="Knob_Freq_Outer">
-      <UseTemplate Name="ASOBO_GT_Knob_Infinite">
-        <ANIM_NAME>Knob_Freq_Outer</ANIM_NAME>					   
-        <CLOCKWISE_CODE>  
-          (L:C17_Nav_System_Active, enum) 1 == if{ (&gt;K:COM_RADIO_WHOLE_INC) } 
-          (L:C17_Nav_System_Active, enum) 2 == if{ (&gt;K:COM2_RADIO_WHOLE_INC) }
-          (L:C17_Nav_System_Active, enum) 7 == if{ (&gt;K:NAV1_RADIO_WHOLE_INC) } 
-          (L:C17_Nav_System_Active, enum) 8 == if{ (&gt;K:NAV2_RADIO_WHOLE_INC) }
-          (L:C17_Nav_System_Active, enum) 11 == if{  100 + (&gt;K:XPNDR_SET) }
-        </CLOCKWISE_CODE>
-        <ANTICLOCKWISE_CODE>
-          (L:C17_Nav_System_Active, enum) 1 == if{ (&gt;K:COM_RADIO_WHOLE_DEC) } 
-          (L:C17_Nav_System_Active, enum) 2 == if{ (&gt;K:COM2_RADIO_WHOLE_DEC) }
-          (L:C17_Nav_System_Active, enum) 7 == if{ (&gt;K:NAV1_RADIO_WHOLE_DEC) } 
-          (L:C17_Nav_System_Active, enum) 8 == if{ (&gt;K:NAV2_RADIO_WHOLE_DEC) }
-          (L:C17_Nav_System_Active, enum) 11 == if{  100 - (&gt;K:XPNDR_SET) } 
-        </ANTICLOCKWISE_CODE>
-        <ANIMTIP_0>NAV MHZ</ANIMTIP_0>
-        <ANIMTIP_1>NAV MHZ</ANIMTIP_1>
-      </UseTemplate>
-    </Component>
-    <Component ID="Knob_Freq_Inner" Node="Knob_Freq_Inner">
-      <UseTemplate Name="ASOBO_GT_Knob_Infinite">
-        <ANIM_NAME>Knob_Freq_Inner</ANIM_NAME>					   
-        <CLOCKWISE_CODE>  
-            (L:C17_Nav_System_Active, enum) 1 == (L:C17_KHz_Tune, bool) 1 == and if{ (A:COM STANDBY FREQUENCY:1, Hz) 8330 + (&gt;K:COM_STBY_RADIO_SET_HZ) } 
-            (L:C17_Nav_System_Active, enum) 1 == (L:C17_KHz_Tune, bool) 0 == and if{ (&gt;K:COM_RADIO_FRACT_INC_CARRY) } 
-            (L:C17_Nav_System_Active, enum) 2 == (L:C17_KHz_Tune, bool) 1 == and if{ (A:COM STANDBY FREQUENCY:2, Hz) 8330 + (&gt;K:COM2_STBY_RADIO_SET_HZ) } 
-            (L:C17_Nav_System_Active, enum) 2 == (L:C17_KHz_Tune, bool) 0 == and if{ (&gt;K:COM2_RADIO_FRACT_INC_CARRY) }
-            (L:C17_Nav_System_Active, enum) 7 == if{ (&gt;K:NAV1_RADIO_FRACT_INC_CARRY) } 
-            (L:C17_Nav_System_Active, enum) 8 == if{ (&gt;K:NAV2_RADIO_FRACT_INC_CARRY) }
-            (L:C17_Nav_System_Active, enum) 10 == if{ (&gt;K:ADF_1_INC) }
-            (L:C17_Nav_System_Active, enum) 11 == if{ (&gt;K:XPNDR_INC_CARRY) } 
-        </CLOCKWISE_CODE>
-        <ANTICLOCKWISE_CODE>
-          (L:C17_Nav_System_Active, enum) 1 == (L:C17_KHz_Tune, bool) 1 == and if{ (A:COM STANDBY FREQUENCY:1, Hz) 8330 - (&gt;K:COM_STBY_RADIO_SET_HZ) } 
-          (L:C17_Nav_System_Active, enum) 1 == (L:C17_KHz_Tune, bool) 0 == and if{ (&gt;K:COM_RADIO_FRACT_DEC_CARRY) } 
-          (L:C17_Nav_System_Active, enum) 2 == (L:C17_KHz_Tune, bool) 1 == and if{ (A:COM STANDBY FREQUENCY:2, Hz) 8330 - (&gt;K:COM2_STBY_RADIO_SET_HZ) } 
-          (L:C17_Nav_System_Active, enum) 2 == (L:C17_KHz_Tune, bool) 0 == and if{ (&gt;K:COM2_RADIO_FRACT_DEC_CARRY) } 
-          (L:C17_Nav_System_Active, enum) 7 == if{ (&gt;K:NAV1_RADIO_FRACT_DEC_CARRY) } 
-          (L:C17_Nav_System_Active, enum) 8 == if{ (&gt;K:NAV2_RADIO_FRACT_DEC_CARRY) }
-          (L:C17_Nav_System_Active, enum) 10 == if{ (&gt;K:ADF_1_DEC) }
-          (L:C17_Nav_System_Active, enum) 11 == if{ (&gt;K:XPNDR_DEC_CARRY) } 
-        </ANTICLOCKWISE_CODE>
-        <ANIMTIP_0>NAV KHZ</ANIMTIP_0>
-        <ANIMTIP_1>NAV KHZ</ANIMTIP_1>
-      </UseTemplate>
-    </Component>
-    <Component ID="Knob_CRS_Outer" Node="Knob_CRS_Outer">
-      <UseTemplate Name="ASOBO_GT_Knob_Infinite">
-        <ANIM_NAME>Knob_CRS_Outer</ANIM_NAME>
-        <CLOCKWISE_CODE>
-          (L:C17_Nav_System_Active, enum) 7 == if{ (&gt;K:VOR1_OBI_FAST_INC) }
-          (L:C17_Nav_System_Active, enum) 8 == if{ (&gt;K:VOR2_OBI_FAST_INC) }
-          (L:C17_Nav_System_Active, enum) 9 == if{ (A:TACAN STANDBY CHANNEL:1,number) ++ (&gt;K:TACAN1_STANDBY_CHANNEL_SET) }
-          (L:C17_Nav_System_Active, enum) 10 == if{ (&gt;K:ADF_1_INC) }
-        </CLOCKWISE_CODE>
-        <ANTICLOCKWISE_CODE>
-          (L:C17_Nav_System_Active, enum) 7 == if{ (&gt;K:VOR1_OBI_FAST_DEC) } 
-          (L:C17_Nav_System_Active, enum) 8 == if{ (&gt;K:VOR2_OBI_FAST_DEC) }
-          (L:C17_Nav_System_Active, enum) 9 == if{ (A:TACAN STANDBY CHANNEL:1,number) -- (&gt;K:TACAN1_STANDBY_CHANNEL_SET) }
-          (L:C17_Nav_System_Active, enum) 10 == if{ (&gt;K:ADF_1_DEC) }
-        </ANTICLOCKWISE_CODE>
-        <ANIMTIP_0>ADJ LARGE</ANIMTIP_0>
-        <ANIMTIP_1>ADJ LARGE</ANIMTIP_1>
-      </UseTemplate>
-    </Component>
-    <Component ID="Knob_CRS_Inner" Node="Knob_CRS_Inner">
-      <UseTemplate Name="ASOBO_GT_Knob_Infinite">
-        <NODE_ID>Knob_CRS_Inner</NODE_ID>
-        <ANIM_NAME>Knob_CRS_Inner</ANIM_NAME>
-        <CLOCKWISE_CODE>
-          (L:C17_Nav_System_Active, enum) 7 == if{ (&gt;K:VOR1_OBI_INC) } 
-          (L:C17_Nav_System_Active, enum) 8 == if{ (&gt;K:VOR2_OBI_INC) }
-          (L:C17_Nav_System_Active, enum) 9 == if{ 1 (&gt;K:TACAN1_STANDBY_MODE_SET) }
-        </CLOCKWISE_CODE>
-        <ANTICLOCKWISE_CODE>
-          (L:C17_Nav_System_Active, enum) 7 == if{ (&gt;K:VOR1_OBI_DEC) } 
-          (L:C17_Nav_System_Active, enum) 8 == if{ (&gt;K:VOR2_OBI_DEC) }
-          (L:C17_Nav_System_Active, enum) 9 == if{ 0 (&gt;K:TACAN1_STANDBY_MODE_SET) }
-        </ANTICLOCKWISE_CODE>
-        <ANIMTIP_0>ADJ SMALL</ANIMTIP_0>
-        <ANIMTIP_1>ADJ SMALL</ANIMTIP_1>
-      </UseTemplate>
-    </Component>  
+    <!-- RR17 CNCP knobs -->
+<Component ID="Knob_Freq_Outer" Node="Knob_Freq_Outer">
+  <UseTemplate Name="ASOBO_GT_Knob_Infinite">
+    <NODE_ID>Knob_Freq_Outer</NODE_ID>
+    <ANIM_NAME>Knob_Freq_Outer</ANIM_NAME>
+    <CLOCKWISE_CODE>(L:C17_Nav_System_Active,enum) 1 == (L:C17_Nav_System_Active,enum) 0 == or if{ 1 (&gt;K:COM_RADIO_WHOLE_INC) } (L:C17_Nav_System_Active,enum) 2 == if{ 1 (&gt;K:COM2_RADIO_WHOLE_INC) } (L:C17_Nav_System_Active,enum) 7 == if{ 1 (&gt;K:NAV1_RADIO_WHOLE_INC) } (L:C17_Nav_System_Active,enum) 8 == if{ 1 (&gt;K:NAV2_RADIO_WHOLE_INC) } (L:C17_Nav_System_Active,enum) 10 == if{ 1 (&gt;K:ADF_10_INC) } (L:C17_Nav_System_Active,enum) 11 == if{ 1 (&gt;K:XPNDR_100_INC) }</CLOCKWISE_CODE>
+    <ANTICLOCKWISE_CODE>(L:C17_Nav_System_Active,enum) 1 == (L:C17_Nav_System_Active,enum) 0 == or if{ 1 (&gt;K:COM_RADIO_WHOLE_DEC) } (L:C17_Nav_System_Active,enum) 2 == if{ 1 (&gt;K:COM2_RADIO_WHOLE_DEC) } (L:C17_Nav_System_Active,enum) 7 == if{ 1 (&gt;K:NAV1_RADIO_WHOLE_DEC) } (L:C17_Nav_System_Active,enum) 8 == if{ 1 (&gt;K:NAV2_RADIO_WHOLE_DEC) } (L:C17_Nav_System_Active,enum) 10 == if{ 1 (&gt;K:ADF_10_DEC) } (L:C17_Nav_System_Active,enum) 11 == if{ 1 (&gt;K:XPNDR_100_DEC) }</ANTICLOCKWISE_CODE>
+    <ANIMTIP_0>FREQUENCY LARGE</ANIMTIP_0>
+    <ANIMTIP_1>FREQUENCY LARGE</ANIMTIP_1>
+  </UseTemplate>
+</Component>
+<Component ID="Cylinder.160" Node="Cylinder.160">
+  <UseTemplate Name="ASOBO_GT_Knob_Infinite">
+    <NODE_ID>Cylinder.160</NODE_ID>
+    <ANIM_NAME>Cylinder.160</ANIM_NAME>
+    <CLOCKWISE_CODE>(L:C17_Nav_System_Active,enum) 1 == (L:C17_Nav_System_Active,enum) 0 == or if{ 1 (&gt;K:COM_RADIO_WHOLE_INC) } (L:C17_Nav_System_Active,enum) 2 == if{ 1 (&gt;K:COM2_RADIO_WHOLE_INC) } (L:C17_Nav_System_Active,enum) 7 == if{ 1 (&gt;K:NAV1_RADIO_WHOLE_INC) } (L:C17_Nav_System_Active,enum) 8 == if{ 1 (&gt;K:NAV2_RADIO_WHOLE_INC) } (L:C17_Nav_System_Active,enum) 10 == if{ 1 (&gt;K:ADF_10_INC) } (L:C17_Nav_System_Active,enum) 11 == if{ 1 (&gt;K:XPNDR_100_INC) }</CLOCKWISE_CODE>
+    <ANTICLOCKWISE_CODE>(L:C17_Nav_System_Active,enum) 1 == (L:C17_Nav_System_Active,enum) 0 == or if{ 1 (&gt;K:COM_RADIO_WHOLE_DEC) } (L:C17_Nav_System_Active,enum) 2 == if{ 1 (&gt;K:COM2_RADIO_WHOLE_DEC) } (L:C17_Nav_System_Active,enum) 7 == if{ 1 (&gt;K:NAV1_RADIO_WHOLE_DEC) } (L:C17_Nav_System_Active,enum) 8 == if{ 1 (&gt;K:NAV2_RADIO_WHOLE_DEC) } (L:C17_Nav_System_Active,enum) 10 == if{ 1 (&gt;K:ADF_10_DEC) } (L:C17_Nav_System_Active,enum) 11 == if{ 1 (&gt;K:XPNDR_100_DEC) }</ANTICLOCKWISE_CODE>
+    <ANIMTIP_0>FREQUENCY LARGE</ANIMTIP_0>
+    <ANIMTIP_1>FREQUENCY LARGE</ANIMTIP_1>
+  </UseTemplate>
+</Component>
+<Component ID="Knob_Freq_Inner" Node="Knob_Freq_Inner">
+  <UseTemplate Name="ASOBO_GT_Knob_Infinite">
+    <NODE_ID>Knob_Freq_Inner</NODE_ID>
+    <ANIM_NAME>Knob_Freq_Inner</ANIM_NAME>
+    <CLOCKWISE_CODE>(L:C17_Nav_System_Active,enum) 1 == (L:C17_Nav_System_Active,enum) 0 == or if{ (A:COM SPACING MODE:1,enum) 1 == if{ (A:COM STANDBY FREQUENCY:1,Hz) 1000 / near 118000 &gt;= (A:COM STANDBY FREQUENCY:1,Hz) 1000 / near 136990 &lt;= and if{ (A:COM STANDBY FREQUENCY:1,Hz) 1000 / near d 25 % 15 == if{ 10 } els{ 5 } + 118000 - 19000 + 19000 % 118000 + 1000 * (&gt;K:COM_STBY_RADIO_SET_HZ) } } els{ 1 (&gt;K:COM_RADIO_FRACT_INC_CARRY) } } (L:C17_Nav_System_Active,enum) 2 == if{ (A:COM SPACING MODE:2,enum) 1 == if{ (A:COM STANDBY FREQUENCY:2,Hz) 1000 / near 118000 &gt;= (A:COM STANDBY FREQUENCY:2,Hz) 1000 / near 136990 &lt;= and if{ (A:COM STANDBY FREQUENCY:2,Hz) 1000 / near d 25 % 15 == if{ 10 } els{ 5 } + 118000 - 19000 + 19000 % 118000 + 1000 * (&gt;K:COM2_STBY_RADIO_SET_HZ) } } els{ 1 (&gt;K:COM2_RADIO_FRACT_INC_CARRY) } } (L:C17_Nav_System_Active,enum) 7 == if{ 1 (&gt;K:NAV1_RADIO_FRACT_INC_CARRY) } (L:C17_Nav_System_Active,enum) 8 == if{ 1 (&gt;K:NAV2_RADIO_FRACT_INC_CARRY) } (L:C17_Nav_System_Active,enum) 10 == if{ 1 (&gt;K:ADF1_WHOLE_INC) } (L:C17_Nav_System_Active,enum) 11 == if{ 1 (&gt;K:XPNDR_INC_CARRY) }</CLOCKWISE_CODE>
+    <ANTICLOCKWISE_CODE>(L:C17_Nav_System_Active,enum) 1 == (L:C17_Nav_System_Active,enum) 0 == or if{ (A:COM SPACING MODE:1,enum) 1 == if{ (A:COM STANDBY FREQUENCY:1,Hz) 1000 / near 118000 &gt;= (A:COM STANDBY FREQUENCY:1,Hz) 1000 / near 136990 &lt;= and if{ (A:COM STANDBY FREQUENCY:1,Hz) 1000 / near d 25 % 0 == if{ 10 } els{ 5 } - 118000 - 19000 + 19000 % 118000 + 1000 * (&gt;K:COM_STBY_RADIO_SET_HZ) } } els{ 1 (&gt;K:COM_RADIO_FRACT_DEC_CARRY) } } (L:C17_Nav_System_Active,enum) 2 == if{ (A:COM SPACING MODE:2,enum) 1 == if{ (A:COM STANDBY FREQUENCY:2,Hz) 1000 / near 118000 &gt;= (A:COM STANDBY FREQUENCY:2,Hz) 1000 / near 136990 &lt;= and if{ (A:COM STANDBY FREQUENCY:2,Hz) 1000 / near d 25 % 0 == if{ 10 } els{ 5 } - 118000 - 19000 + 19000 % 118000 + 1000 * (&gt;K:COM2_STBY_RADIO_SET_HZ) } } els{ 1 (&gt;K:COM2_RADIO_FRACT_DEC_CARRY) } } (L:C17_Nav_System_Active,enum) 7 == if{ 1 (&gt;K:NAV1_RADIO_FRACT_DEC_CARRY) } (L:C17_Nav_System_Active,enum) 8 == if{ 1 (&gt;K:NAV2_RADIO_FRACT_DEC_CARRY) } (L:C17_Nav_System_Active,enum) 10 == if{ 1 (&gt;K:ADF1_WHOLE_DEC) } (L:C17_Nav_System_Active,enum) 11 == if{ 1 (&gt;K:XPNDR_DEC_CARRY) }</ANTICLOCKWISE_CODE>
+    <ANIMTIP_0>FREQUENCY SMALL</ANIMTIP_0>
+    <ANIMTIP_1>FREQUENCY SMALL</ANIMTIP_1>
+  </UseTemplate>
+</Component>
+<Component ID="Cylinder.161" Node="Cylinder.161">
+  <UseTemplate Name="ASOBO_GT_Knob_Infinite">
+    <NODE_ID>Cylinder.161</NODE_ID>
+    <ANIM_NAME>Cylinder.161</ANIM_NAME>
+    <CLOCKWISE_CODE>(L:C17_Nav_System_Active,enum) 1 == (L:C17_Nav_System_Active,enum) 0 == or if{ (A:COM SPACING MODE:1,enum) 1 == if{ (A:COM STANDBY FREQUENCY:1,Hz) 1000 / near 118000 &gt;= (A:COM STANDBY FREQUENCY:1,Hz) 1000 / near 136990 &lt;= and if{ (A:COM STANDBY FREQUENCY:1,Hz) 1000 / near d 25 % 15 == if{ 10 } els{ 5 } + 118000 - 19000 + 19000 % 118000 + 1000 * (&gt;K:COM_STBY_RADIO_SET_HZ) } } els{ 1 (&gt;K:COM_RADIO_FRACT_INC_CARRY) } } (L:C17_Nav_System_Active,enum) 2 == if{ (A:COM SPACING MODE:2,enum) 1 == if{ (A:COM STANDBY FREQUENCY:2,Hz) 1000 / near 118000 &gt;= (A:COM STANDBY FREQUENCY:2,Hz) 1000 / near 136990 &lt;= and if{ (A:COM STANDBY FREQUENCY:2,Hz) 1000 / near d 25 % 15 == if{ 10 } els{ 5 } + 118000 - 19000 + 19000 % 118000 + 1000 * (&gt;K:COM2_STBY_RADIO_SET_HZ) } } els{ 1 (&gt;K:COM2_RADIO_FRACT_INC_CARRY) } } (L:C17_Nav_System_Active,enum) 7 == if{ 1 (&gt;K:NAV1_RADIO_FRACT_INC_CARRY) } (L:C17_Nav_System_Active,enum) 8 == if{ 1 (&gt;K:NAV2_RADIO_FRACT_INC_CARRY) } (L:C17_Nav_System_Active,enum) 10 == if{ 1 (&gt;K:ADF1_WHOLE_INC) } (L:C17_Nav_System_Active,enum) 11 == if{ 1 (&gt;K:XPNDR_INC_CARRY) }</CLOCKWISE_CODE>
+    <ANTICLOCKWISE_CODE>(L:C17_Nav_System_Active,enum) 1 == (L:C17_Nav_System_Active,enum) 0 == or if{ (A:COM SPACING MODE:1,enum) 1 == if{ (A:COM STANDBY FREQUENCY:1,Hz) 1000 / near 118000 &gt;= (A:COM STANDBY FREQUENCY:1,Hz) 1000 / near 136990 &lt;= and if{ (A:COM STANDBY FREQUENCY:1,Hz) 1000 / near d 25 % 0 == if{ 10 } els{ 5 } - 118000 - 19000 + 19000 % 118000 + 1000 * (&gt;K:COM_STBY_RADIO_SET_HZ) } } els{ 1 (&gt;K:COM_RADIO_FRACT_DEC_CARRY) } } (L:C17_Nav_System_Active,enum) 2 == if{ (A:COM SPACING MODE:2,enum) 1 == if{ (A:COM STANDBY FREQUENCY:2,Hz) 1000 / near 118000 &gt;= (A:COM STANDBY FREQUENCY:2,Hz) 1000 / near 136990 &lt;= and if{ (A:COM STANDBY FREQUENCY:2,Hz) 1000 / near d 25 % 0 == if{ 10 } els{ 5 } - 118000 - 19000 + 19000 % 118000 + 1000 * (&gt;K:COM2_STBY_RADIO_SET_HZ) } } els{ 1 (&gt;K:COM2_RADIO_FRACT_DEC_CARRY) } } (L:C17_Nav_System_Active,enum) 7 == if{ 1 (&gt;K:NAV1_RADIO_FRACT_DEC_CARRY) } (L:C17_Nav_System_Active,enum) 8 == if{ 1 (&gt;K:NAV2_RADIO_FRACT_DEC_CARRY) } (L:C17_Nav_System_Active,enum) 10 == if{ 1 (&gt;K:ADF1_WHOLE_DEC) } (L:C17_Nav_System_Active,enum) 11 == if{ 1 (&gt;K:XPNDR_DEC_CARRY) }</ANTICLOCKWISE_CODE>
+    <ANIMTIP_0>FREQUENCY SMALL</ANIMTIP_0>
+    <ANIMTIP_1>FREQUENCY SMALL</ANIMTIP_1>
+  </UseTemplate>
+</Component>
+<Component ID="Knob_CRS_Outer" Node="Knob_CRS_Outer">
+  <UseTemplate Name="ASOBO_GT_Knob_Infinite">
+    <NODE_ID>Knob_CRS_Outer</NODE_ID>
+    <ANIM_NAME>Knob_CRS_Outer</ANIM_NAME>
+    <CLOCKWISE_CODE>(L:C17_Nav_System_Active,enum) 7 == if{ 1 (&gt;K:VOR1_OBI_FAST_INC) } (L:C17_Nav_System_Active,enum) 8 == if{ 1 (&gt;K:VOR2_OBI_FAST_INC) } (L:C17_Nav_System_Active,enum) 9 == if{ (A:TACAN STANDBY CHANNEL:1,number) 127 + 127 % 1 + (&gt;K:TACAN1_STANDBY_CHANNEL_SET) } (L:C17_Nav_System_Active,enum) 10 == if{ 1 (&gt;K:ADF_1_INC) }</CLOCKWISE_CODE>
+    <ANTICLOCKWISE_CODE>(L:C17_Nav_System_Active,enum) 7 == if{ 1 (&gt;K:VOR1_OBI_FAST_DEC) } (L:C17_Nav_System_Active,enum) 8 == if{ 1 (&gt;K:VOR2_OBI_FAST_DEC) } (L:C17_Nav_System_Active,enum) 9 == if{ (A:TACAN STANDBY CHANNEL:1,number) 125 + 127 % 1 + (&gt;K:TACAN1_STANDBY_CHANNEL_SET) } (L:C17_Nav_System_Active,enum) 10 == if{ 1 (&gt;K:ADF_1_DEC) }</ANTICLOCKWISE_CODE>
+    <ANIMTIP_0>COURSE LARGE</ANIMTIP_0>
+    <ANIMTIP_1>COURSE LARGE</ANIMTIP_1>
+  </UseTemplate>
+</Component>
+<Component ID="Cylinder.154" Node="Cylinder.154">
+  <UseTemplate Name="ASOBO_GT_Knob_Infinite">
+    <NODE_ID>Cylinder.154</NODE_ID>
+    <ANIM_NAME>Cylinder.154</ANIM_NAME>
+    <CLOCKWISE_CODE>(L:C17_Nav_System_Active,enum) 7 == if{ 1 (&gt;K:VOR1_OBI_FAST_INC) } (L:C17_Nav_System_Active,enum) 8 == if{ 1 (&gt;K:VOR2_OBI_FAST_INC) } (L:C17_Nav_System_Active,enum) 9 == if{ (A:TACAN STANDBY CHANNEL:1,number) 127 + 127 % 1 + (&gt;K:TACAN1_STANDBY_CHANNEL_SET) } (L:C17_Nav_System_Active,enum) 10 == if{ 1 (&gt;K:ADF_1_INC) }</CLOCKWISE_CODE>
+    <ANTICLOCKWISE_CODE>(L:C17_Nav_System_Active,enum) 7 == if{ 1 (&gt;K:VOR1_OBI_FAST_DEC) } (L:C17_Nav_System_Active,enum) 8 == if{ 1 (&gt;K:VOR2_OBI_FAST_DEC) } (L:C17_Nav_System_Active,enum) 9 == if{ (A:TACAN STANDBY CHANNEL:1,number) 125 + 127 % 1 + (&gt;K:TACAN1_STANDBY_CHANNEL_SET) } (L:C17_Nav_System_Active,enum) 10 == if{ 1 (&gt;K:ADF_1_DEC) }</ANTICLOCKWISE_CODE>
+    <ANIMTIP_0>COURSE LARGE</ANIMTIP_0>
+    <ANIMTIP_1>COURSE LARGE</ANIMTIP_1>
+  </UseTemplate>
+</Component>
+<Component ID="Knob_CRS_Inner" Node="Knob_CRS_Inner">
+  <UseTemplate Name="ASOBO_GT_Knob_Infinite">
+    <NODE_ID>Knob_CRS_Inner</NODE_ID>
+    <ANIM_NAME>Knob_CRS_Inner</ANIM_NAME>
+    <CLOCKWISE_CODE>(L:C17_Nav_System_Active,enum) 7 == if{ 1 (&gt;K:VOR1_OBI_INC) } (L:C17_Nav_System_Active,enum) 8 == if{ 1 (&gt;K:VOR2_OBI_INC) } (L:C17_Nav_System_Active,enum) 9 == if{ 1 (&gt;K:TACAN1_STANDBY_MODE_SET) }</CLOCKWISE_CODE>
+    <ANTICLOCKWISE_CODE>(L:C17_Nav_System_Active,enum) 7 == if{ 1 (&gt;K:VOR1_OBI_DEC) } (L:C17_Nav_System_Active,enum) 8 == if{ 1 (&gt;K:VOR2_OBI_DEC) } (L:C17_Nav_System_Active,enum) 9 == if{ 0 (&gt;K:TACAN1_STANDBY_MODE_SET) }</ANTICLOCKWISE_CODE>
+    <ANIMTIP_0>COURSE SMALL</ANIMTIP_0>
+    <ANIMTIP_1>COURSE SMALL</ANIMTIP_1>
+  </UseTemplate>
+</Component>
+<Component ID="Cylinder.159" Node="Cylinder.159">
+  <UseTemplate Name="ASOBO_GT_Knob_Infinite">
+    <NODE_ID>Cylinder.159</NODE_ID>
+    <ANIM_NAME>Cylinder.159</ANIM_NAME>
+    <CLOCKWISE_CODE>(L:C17_Nav_System_Active,enum) 7 == if{ 1 (&gt;K:VOR1_OBI_INC) } (L:C17_Nav_System_Active,enum) 8 == if{ 1 (&gt;K:VOR2_OBI_INC) } (L:C17_Nav_System_Active,enum) 9 == if{ 1 (&gt;K:TACAN1_STANDBY_MODE_SET) }</CLOCKWISE_CODE>
+    <ANTICLOCKWISE_CODE>(L:C17_Nav_System_Active,enum) 7 == if{ 1 (&gt;K:VOR1_OBI_DEC) } (L:C17_Nav_System_Active,enum) 8 == if{ 1 (&gt;K:VOR2_OBI_DEC) } (L:C17_Nav_System_Active,enum) 9 == if{ 0 (&gt;K:TACAN1_STANDBY_MODE_SET) }</ANTICLOCKWISE_CODE>
+    <ANIMTIP_0>COURSE SMALL</ANIMTIP_0>
+    <ANIMTIP_1>COURSE SMALL</ANIMTIP_1>
+  </UseTemplate>
+</Component>
+<!-- /RR17 CNCP knobs -->
 
 </Component>
 
@@ -2240,6 +2304,23 @@
   <NODE_ID>Switch_CPIT_CMPAS_LGT</NODE_ID>
   <TOOLTIPID>Standby Compass Light</TOOLTIPID>
 </UseTemplate>
+<Component ID="RR17_COMPASS_INK" Node="Cylinder.318">
+  <UseTemplate Name="ASOBO_GT_Material_Emissive_Code">
+    <EMISSIVE_CODE>
+      (L:C17_LIGHTS_CMPAS,bool) (L:C17_STBY_CMPAS_VIS,bool) and (A:CIRCUIT ON:94,bool) and
+      (A:LIGHT POTENTIOMETER:21,percent) 0 max 100 min 100 / * 0.08 *
+    </EMISSIVE_CODE>
+    <DONT_OVERRIDE_BASE_EMISSIVE>True</DONT_OVERRIDE_BASE_EMISSIVE>
+  </UseTemplate>
+</Component>
+<Component ID="RR17_STBY_COMPASS" Node="Cylinder.318">
+  <UseTemplate Name="ASOBO_GT_Anim_Code">
+    <ANIM_NAME>RR17_STBY_COMPASS</ANIM_NAME>
+    <ANIM_LENGTH>360</ANIM_LENGTH>
+    <ANIM_WRAP>True</ANIM_WRAP>
+    <ANIM_CODE>(A:MAGNETIC COMPASS,degrees) dnor</ANIM_CODE>
+  </UseTemplate>
+</Component>
 <UseTemplate Name="LVAR_Switch_Template">
   <SIMVAR>C17_STBY_CMPAS_VIS</SIMVAR>
   <NODE_ID>Stby_Compass_Drop</NODE_ID>
@@ -2779,9 +2860,7 @@
   
   <UseTemplate Name="Korry_Emmis_DELTASIM">
     <NODE_ID>KORRY_ELEC_BATT_BUS_OFF</NODE_ID>
-    <TRUECODE>
-      (A:ELECTRICAL MASTER BATTERY, BOOL) 0 ==
-    </TRUECODE>
+    <TRUECODE>(A:ELECTRICAL BATTERY BUS VOLTAGE,volts) 0 &lt;=</TRUECODE>
   </UseTemplate>
 
 
@@ -3031,15 +3110,15 @@
   </UseTemplate>
   <UseTemplate Name="Korry_Emmis_DELTASIM">
     <NODE_ID>KORRY_APU_IN_USE</NODE_ID>
-    <TRUECODE>(A:APU GENERATOR ACTIVE, bool) 1 ==</TRUECODE>
+    <TRUECODE>(A:APU GENERATOR ACTIVE:1,bool)</TRUECODE>
   </UseTemplate>
   <UseTemplate Name="Korry_Emmis_DELTASIM">
     <NODE_ID>KORRY_EXTPWR_AVAIL</NODE_ID>
-    <TRUECODE>(A:EXTERNAL POWER AVAILABLE, bool) 1 ==</TRUECODE>
+    <TRUECODE>(A:EXTERNAL POWER AVAILABLE:1,bool)</TRUECODE>
   </UseTemplate>
   <UseTemplate Name="Korry_Emmis_DELTASIM">
     <NODE_ID>KORRY_EXTPWR_IN_USE</NODE_ID>
-    <TRUECODE>(A:EXTERNAL POWER ON, bool) 1 ==</TRUECODE>
+    <TRUECODE>(A:EXTERNAL POWER ON:1,bool) (A:EXTERNAL POWER AVAILABLE:1,bool) and</TRUECODE>
   </UseTemplate>
   <UseTemplate Name="Korry_Emmis_DELTASIM">
     <NODE_ID>KORRY_GEN1_OFF</NODE_ID>
@@ -3321,20 +3400,17 @@
   <POSITION>XFEED</POSITION>
   <INDEX>12</INDEX>
 </UseTemplate>
-<UseTemplate Name="Korry_Emmis_FuelPump_Low_DELTASIM">
-  <ENG>1</ENG>
-  <POSITION>FWD</POSITION>
-  <INDEX>1</INDEX>
+<UseTemplate Name="Korry_Emmis_DELTASIM">
+  <NODE_ID>KORRY_FWD_PUMP_LOW_ENG1</NODE_ID>
+  <TRUECODE>(A:FUELSYSTEM PUMP SWITCH:1,bool) (A:FUELSYSTEM PUMP ACTIVE:1,bool) ! (A:FUELSYSTEM LINE FUEL PRESSURE:3,psi) 0 &lt;= or and</TRUECODE>
 </UseTemplate>
-<UseTemplate Name="Korry_Emmis_FuelPump_Low_DELTASIM">
-  <ENG>1</ENG>
-  <POSITION>AFT</POSITION>
-  <INDEX>2</INDEX>
+<UseTemplate Name="Korry_Emmis_DELTASIM">
+  <NODE_ID>KORRY_AFT_PUMP_LOW_ENG1</NODE_ID>
+  <TRUECODE>(A:FUELSYSTEM PUMP SWITCH:2,bool) (A:FUELSYSTEM PUMP ACTIVE:2,bool) ! (A:FUELSYSTEM LINE FUEL PRESSURE:4,psi) 0 &lt;= or and</TRUECODE>
 </UseTemplate>
-<UseTemplate Name="Korry_Emmis_FuelPump_Low_DELTASIM">
-  <ENG>1</ENG>
-  <POSITION>XFEED</POSITION>
-  <INDEX>9</INDEX>
+<UseTemplate Name="Korry_Emmis_DELTASIM">
+  <NODE_ID>KORRY_XFEED_PUMP_LOW_ENG1</NODE_ID>
+  <TRUECODE>(A:FUELSYSTEM PUMP SWITCH:9,bool) (A:FUELSYSTEM PUMP ACTIVE:9,bool) ! and</TRUECODE>
 </UseTemplate>
 <UseTemplate Name="Korry_Emmis_FuelValve_Disag_DELTASIM">
   <ENG>1</ENG>
@@ -3422,20 +3498,17 @@
   <POSITION>XFEED</POSITION>
   <INDEX>13</INDEX>
 </UseTemplate>
-<UseTemplate Name="Korry_Emmis_FuelPump_Low_DELTASIM">
-  <ENG>2</ENG>
-  <POSITION>FWD</POSITION>
-  <INDEX>3</INDEX>
+<UseTemplate Name="Korry_Emmis_DELTASIM">
+  <NODE_ID>KORRY_FWD_PUMP_LOW_ENG2</NODE_ID>
+  <TRUECODE>(A:FUELSYSTEM PUMP SWITCH:3,bool) (A:FUELSYSTEM PUMP ACTIVE:3,bool) ! (A:FUELSYSTEM LINE FUEL PRESSURE:7,psi) 0 &lt;= or and</TRUECODE>
 </UseTemplate>
-<UseTemplate Name="Korry_Emmis_FuelPump_Low_DELTASIM">
-  <ENG>2</ENG>
-  <POSITION>AFT</POSITION>
-  <INDEX>4</INDEX>
+<UseTemplate Name="Korry_Emmis_DELTASIM">
+  <NODE_ID>KORRY_AFT_PUMP_LOW_ENG2</NODE_ID>
+  <TRUECODE>(A:FUELSYSTEM PUMP SWITCH:4,bool) (A:FUELSYSTEM PUMP ACTIVE:4,bool) ! (A:FUELSYSTEM LINE FUEL PRESSURE:8,psi) 0 &lt;= or and</TRUECODE>
 </UseTemplate>
-<UseTemplate Name="Korry_Emmis_FuelPump_Low_DELTASIM">
-  <ENG>2</ENG>
-  <POSITION>XFEED</POSITION>
-  <INDEX>10</INDEX>
+<UseTemplate Name="Korry_Emmis_DELTASIM">
+  <NODE_ID>KORRY_XFEED_PUMP_LOW_ENG2</NODE_ID>
+  <TRUECODE>(A:FUELSYSTEM PUMP SWITCH:10,bool) (A:FUELSYSTEM PUMP ACTIVE:10,bool) ! and</TRUECODE>
 </UseTemplate>
 <UseTemplate Name="Korry_Emmis_FuelValve_Disag_DELTASIM">
   <ENG>2</ENG>
@@ -3522,20 +3595,17 @@
   <POSITION>XFEED</POSITION>
   <INDEX>14</INDEX>
 </UseTemplate>
-<UseTemplate Name="Korry_Emmis_FuelPump_Low_DELTASIM">
-  <ENG>3</ENG>
-  <POSITION>FWD</POSITION>
-  <INDEX>5</INDEX>
+<UseTemplate Name="Korry_Emmis_DELTASIM">
+  <NODE_ID>KORRY_FWD_PUMP_LOW_ENG3</NODE_ID>
+  <TRUECODE>(A:FUELSYSTEM PUMP SWITCH:5,bool) (A:FUELSYSTEM PUMP ACTIVE:5,bool) ! (A:FUELSYSTEM LINE FUEL PRESSURE:11,psi) 0 &lt;= or and</TRUECODE>
 </UseTemplate>
-<UseTemplate Name="Korry_Emmis_FuelPump_Low_DELTASIM">
-  <ENG>3</ENG>
-  <POSITION>AFT</POSITION>
-  <INDEX>6</INDEX>
+<UseTemplate Name="Korry_Emmis_DELTASIM">
+  <NODE_ID>KORRY_AFT_PUMP_LOW_ENG3</NODE_ID>
+  <TRUECODE>(A:FUELSYSTEM PUMP SWITCH:6,bool) (A:FUELSYSTEM PUMP ACTIVE:6,bool) ! (A:FUELSYSTEM LINE FUEL PRESSURE:12,psi) 0 &lt;= or and</TRUECODE>
 </UseTemplate>
-<UseTemplate Name="Korry_Emmis_FuelPump_Low_DELTASIM">
-  <ENG>3</ENG>
-  <POSITION>XFEED</POSITION>
-  <INDEX>11</INDEX>
+<UseTemplate Name="Korry_Emmis_DELTASIM">
+  <NODE_ID>KORRY_XFEED_PUMP_LOW_ENG3</NODE_ID>
+  <TRUECODE>(A:FUELSYSTEM PUMP SWITCH:11,bool) (A:FUELSYSTEM PUMP ACTIVE:11,bool) ! and</TRUECODE>
 </UseTemplate>
 <UseTemplate Name="Korry_Emmis_FuelValve_Disag_DELTASIM">
   <ENG>3</ENG>
@@ -3622,20 +3692,17 @@
   <POSITION>XFEED</POSITION>
   <INDEX>15</INDEX>
 </UseTemplate>
-<UseTemplate Name="Korry_Emmis_FuelPump_Low_DELTASIM">
-  <ENG>4</ENG>
-  <POSITION>FWD</POSITION>
-  <INDEX>7</INDEX>
+<UseTemplate Name="Korry_Emmis_DELTASIM">
+  <NODE_ID>KORRY_FWD_PUMP_LOW_ENG4</NODE_ID>
+  <TRUECODE>(A:FUELSYSTEM PUMP SWITCH:7,bool) (A:FUELSYSTEM PUMP ACTIVE:7,bool) ! (A:FUELSYSTEM LINE FUEL PRESSURE:15,psi) 0 &lt;= or and</TRUECODE>
 </UseTemplate>
-<UseTemplate Name="Korry_Emmis_FuelPump_Low_DELTASIM">
-  <ENG>4</ENG>
-  <POSITION>AFT</POSITION>
-  <INDEX>8</INDEX>
+<UseTemplate Name="Korry_Emmis_DELTASIM">
+  <NODE_ID>KORRY_AFT_PUMP_LOW_ENG4</NODE_ID>
+  <TRUECODE>(A:FUELSYSTEM PUMP SWITCH:8,bool) (A:FUELSYSTEM PUMP ACTIVE:8,bool) ! (A:FUELSYSTEM LINE FUEL PRESSURE:16,psi) 0 &lt;= or and</TRUECODE>
 </UseTemplate>
-<UseTemplate Name="Korry_Emmis_FuelPump_Low_DELTASIM">
-  <ENG>4</ENG>
-  <POSITION>XFEED</POSITION>
-  <INDEX>12</INDEX>
+<UseTemplate Name="Korry_Emmis_DELTASIM">
+  <NODE_ID>KORRY_XFEED_PUMP_LOW_ENG4</NODE_ID>
+  <TRUECODE>(A:FUELSYSTEM PUMP SWITCH:12,bool) (A:FUELSYSTEM PUMP ACTIVE:12,bool) ! and</TRUECODE>
 </UseTemplate>
 <UseTemplate Name="Korry_Emmis_FuelValve_Disag_DELTASIM">
   <ENG>4</ENG>
@@ -4151,17 +4218,14 @@
             (L:C17_MACHIAS, bool) 0 == if{ (&gt;K:AP_SPD_VAR_DEC) }
           </ANTICLOCKWISE_CODE_DEFAULT_IM>
           <CLOCKWISE_CODE_DRAG_IM>
-            (L:C17_MACHIAS, bool) 1 == if{ (A:AUTOPILOT MACH HOLD VAR, Number) 1 + dnor (&gt;K:AP_MACH_SET) } 
-            (L:C17_MACHIAS, bool) 0 == if{ (A:AUTOPILOT AIRSPEED HOLD VAR, knots) 1 + dnor (&gt;K:AP_SPD_VAR_SET) }
+            (L:C17_MACHIAS, bool) 1 == if{ (&gt;K:AP_MACH_VAR_INC) }
+            (L:C17_MACHIAS, bool) 0 == if{ (&gt;K:AP_SPD_VAR_INC) }
           </CLOCKWISE_CODE_DRAG_IM>
           <ANTICLOCKWISE_CODE_DRAG_IM>
-            (L:C17_MACHIAS, bool) 1 == if{ (A:AUTOPILOT MACH HOLD VAR, Number) 1 - dnor (&gt;K:AP_MACH_SET) } 
-            (L:C17_MACHIAS, bool) 0 == if{ (A:AUTOPILOT AIRSPEED HOLD VAR, knots) 1 - dnor (&gt;K:AP_SPD_VAR_SET) }
+            (L:C17_MACHIAS, bool) 1 == if{ (&gt;K:AP_MACH_VAR_DEC) }
+            (L:C17_MACHIAS, bool) 0 == if{ (&gt;K:AP_SPD_VAR_DEC) }
           </ANTICLOCKWISE_CODE_DRAG_IM>
-          <LEFT_SINGLE_CODE>
-            (L:C17_MACHIAS, bool) 1 == if{ (A:AIRSPEED MACH, mach) (&gt;K:AP_MACH_SET) } 
-            (L:C17_MACHIAS, bool) 0 == if{ (A:AIRSPEED INDICATED, knots) (&gt;K:AP_SPD_VAR_SET) }
-          </LEFT_SINGLE_CODE>
+          <LEFT_SINGLE_CODE>(L:C17_MACHIAS,bool) if{ (A:AIRSPEED MACH,mach) 100 * near (&gt;K:AP_MACH_VAR_SET) } els{ (A:AIRSPEED INDICATED,knots) near (&gt;K:AP_SPD_VAR_SET) }</LEFT_SINGLE_CODE>
           <ANIMTIP_0>DEC SPD</ANIMTIP_0>
           <ANIMTIP_0_ON_CURSOR>TurnLeft</ANIMTIP_0_ON_CURSOR>
           <ANIMTIP_1>INC SPD</ANIMTIP_1>
@@ -4226,7 +4290,15 @@
             <CCW_ANIMTIP>PNL PWR</CCW_ANIMTIP>
           </UseTemplate>
 
-          <UseTemplate Name="GENERIC_Toggle_Switch_Template">
+          <!-- RR17 approach category -->
+<UseTemplate Name="GENERIC_Toggle_Switch_Template">
+  <ANIM>(L:RR17_CAT_II, Bool) ! 100 *</ANIM>
+  <NODE_ID>Switch_CPIT_EPC_FLOOD.016</NODE_ID>
+  <TOOLTIPID>CAT I / CAT II</TOOLTIPID>
+  <INTERACT_CODE>(L:RR17_CAT_II, Bool) ! (&gt;L:RR17_CAT_II, Bool)</INTERACT_CODE>
+</UseTemplate>
+<!-- /RR17 approach category -->
+<UseTemplate Name="GENERIC_Toggle_Switch_Template">
             <ANIM>(L:C17_AP_PILOT_SEL, bool) 100 *</ANIM>
             <NODE_ID>Switch_Pilot_ID</NODE_ID>
             <TOOLTIPID>SEL PILOT SIDE</TOOLTIPID>
@@ -4347,18 +4419,13 @@
         <UseTemplate Name="DELTASIM_PushButton_Template">
           <NODE_ID>BUTTON_FD</NODE_ID>
           <TOOLTIPID>FLIGHT DIRECTOR</TOOLTIPID>
-          <LEFT_SINGLE_CODE>
-            (K:TOGGLE_FLIGHT_DIRECTOR) ! (&gt;K:TOGGLE_FLIGHT_DIRECTOR)
-            (K:TOGGLE_FLIGHT_DIRECTOR:1) ! (&gt;K:TOGGLE_FLIGHT_DIRECTOR:1)
-          </LEFT_SINGLE_CODE>
+          <LEFT_SINGLE_CODE>1 (&gt;K:TOGGLE_FLIGHT_DIRECTOR)</LEFT_SINGLE_CODE>
         </UseTemplate>
 
         <UseTemplate Name="DELTASIM_PushButton_Template">
           <NODE_ID>BUTTON_FD_2</NODE_ID>
           <TOOLTIPID>FLIGHT DIRECTOR</TOOLTIPID>
-          <LEFT_SINGLE_CODE>
-            (K:TOGGLE_FLIGHT_DIRECTOR) ! (&gt;K:TOGGLE_FLIGHT_DIRECTOR)
-          </LEFT_SINGLE_CODE>
+          <LEFT_SINGLE_CODE>2 (&gt;K:TOGGLE_FLIGHT_DIRECTOR)</LEFT_SINGLE_CODE>
         </UseTemplate>
         <UseTemplate Name="DELTASIM_PushButton_Template">
           <NODE_ID>BUTTON_HUD_CAGE</NODE_ID>
@@ -4383,9 +4450,9 @@
         </UseTemplate>
         <UseTemplate Name="DELTASIM_PushButton_Template">
           <NODE_ID>BUTTON_RABA_2</NODE_ID>
-          <TOOLTIPID>HUD Radio/Baro Alt</TOOLTIPID>
+          <TOOLTIPID>Copilot PFD Radio/Baro Alt</TOOLTIPID>
           <LEFT_SINGLE_CODE>
-            (L:C17_HUD_RaBa,bool) ! (&gt;L:C17_HUD_RaBa,bool)
+            (L:RR17_CP_RABA,bool) ! (&gt;L:RR17_CP_RABA,bool)
           </LEFT_SINGLE_CODE>
         </UseTemplate>
         <UseTemplate Name="DELTASIM_PushButton_Template">
@@ -4462,9 +4529,15 @@
           <NODE_ID>BUTTON_VNAV</NODE_ID>
           <TOOLTIPID>VNAV</TOOLTIPID>
           <LEFT_SINGLE_CODE>
-            (L:XMLVAR_VNAVButtonValue,bool) ! (&gt;L:XMLVAR_VNAVButtonValue,bool)
-            (L:AP_VNAV_ACTIVE) ! (&gt;L:AP_VNAV_ACTIVE)
-            (L:AP_VNAV_ARMED) ! (&gt;L:AP_VNAV_ARMED)
+            (E:SIMULATION TIME,seconds) (&gt;L:RR17_VNAV_TIME,number)
+            (L:RR17_D1_5_STATE,number) 2 == if{
+              (L:RR17_D1_5_SERIALHI,number) (&gt;L:RR17_VNAV_SERIALHI,number)
+              (L:RR17_D1_5_SERIAL,number) (&gt;L:RR17_VNAV_SERIAL,number)
+              0 (&gt;L:RR17_D1_5_VNOTICE,number)
+              (L:RR17_VNAV_PRESS,number) 1 + 65536 % (&gt;L:RR17_VNAV_PRESS,number)
+            } els{
+              1 (&gt;L:RR17_D1_5_VNOTICE,number)
+            }
           </LEFT_SINGLE_CODE>
         </UseTemplate>
         <UseTemplate Name="DELTASIM_PushButton_Template">
@@ -4481,7 +4554,22 @@
               (E:SIMULATION TIME,seconds) (&gt;L:RR17_GP_TIME,number)
               (L:RR17_GP_PRESS,number) 1 + 65536 % (&gt;L:RR17_GP_PRESS,number)
             } els{
-              (K:AP_APR_HOLD) ! (&gt;K:AP_APR_HOLD)
+              (L:RR17_D1_5_ILS_PLAN,number) 1 ==
+              (A:GPS DRIVES NAV1,bool)
+              (L:RR17_D1_5_ILS_STATUS,number) 1 == or and
+              (A:AUTOPILOT APPROACH HOLD,bool)
+              (A:AUTOPILOT APPROACH ARM,bool) or
+              (A:AUTOPILOT GLIDESLOPE ARM,bool) or
+              (A:AUTOPILOT GLIDESLOPE ACTIVE,bool) or ! and if{
+                (E:SIMULATION TIME,seconds) (&gt;L:RR17_ILS_TIME,number)
+                (L:RR17_D1_5_SERIALHI,number) (&gt;L:RR17_ILS_SERIALHI,number)
+                (L:RR17_D1_5_SERIAL,number) (&gt;L:RR17_ILS_SERIAL,number)
+                (L:RR17_CAT_II,bool) (&gt;L:RR17_ILS_CAT,number)
+                (L:RR17_D1_5_LEG,number) (&gt;L:RR17_ILS_LEG,number)
+                (L:RR17_ILS_PRESS,number) 1 + 65536 % (&gt;L:RR17_ILS_PRESS,number)
+              } els{
+                (K:AP_APR_HOLD) ! (&gt;K:AP_APR_HOLD)
+              }
             }
           </LEFT_SINGLE_CODE>
         </UseTemplate>

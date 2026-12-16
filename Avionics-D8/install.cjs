@@ -17,8 +17,11 @@ const model='SimObjects/Airplanes/C17/model/';
 const localBuffer=model+auxiliary.uri;
 const gltf=JSON.parse(fs.readFileSync(path.join(src,model+'C17int.gltf'),'utf8'));
 const panelBuffer=auxiliary.remap(gltf,fs.readFileSync(dest(model+'C17int.bin')));
-files.push(localBuffer);
-const payload=p=>p===localBuffer?panelBuffer:profileBytes(sim,p,fs.readFileSync(path.join(src,p)));
+const readout=require('./source/readout.cjs');
+const localReadout=readout.render(fs.readFileSync(dest(readout.original),'utf8'));
+assert(fs.readFileSync(path.join(src,'SimObjects/Airplanes/C17/Panel/panel.cfg'),'utf8').includes('C17/READOUT/RR17.html,'));
+files.push(localBuffer,readout.generated);
+const payload=p=>p===localBuffer?panelBuffer:p===readout.generated?localReadout:profileBytes(sim,p,fs.readFileSync(path.join(src,p)));
 if(mode==='--verify'){
  const mismatches=[];
  for(const p of files){
@@ -28,7 +31,7 @@ if(mode==='--verify'){
   if(!fs.existsSync(dest(p))||!fs.readFileSync(dest(p)).equals(expected))mismatches.push('File mismatch for '+p);
  }
  if(mismatches.length){console.error(mismatches.join('\n'));process.exitCode=1}
- else console.log('OFFLINE ONLY - all 47 installed files match the MSFS '+sim+' build and have unique layout entries with matching sizes.');
+ else console.log('OFFLINE ONLY - all 48 installed files match the MSFS '+sim+' build and have unique layout entries with matching sizes.');
  return;
 }
 const jobs=files.map(p=>{
@@ -42,7 +45,7 @@ const jobs=files.map(p=>{
  return [p,buf]
 });
 jobs.push(['layout.json',Buffer.from(JSON.stringify(layout))]);
-if(mode==='--check'){console.log('Compatible package. 46 overlay files and 1 locally generated cockpit buffer.');process.exit()}
+if(mode==='--check'){console.log('Compatible package. 46 overlay files and local cockpit buffer and radio readout.');process.exit()}
 closed();
 const backup=fs.mkdtempSync(path.join(require('node:os').homedir(),'C17-before-D8-'));
 const existed=new Set(),touched=[];
@@ -68,4 +71,4 @@ try{
  for(const p of touched.reverse())if(existed.has(p))fs.copyFileSync(path.join(backup,p),dest(p));else fs.rmSync(dest(p),{force:true});
  throw err;
 }
-console.log('Verified 47 files and layout.');
+console.log('Verified 48 files and layout.');

@@ -1,7 +1,186 @@
 (function () {
     'use strict';
 
-    function draw(g, read) {
+    const valid = Number.isFinite;
+    const warned = new WeakMap();
+    // Delta supplies a single gyro. Never compare a commanded course or magnetic track with it.
+    // A second instrument provider must explicitly mark a pair of independent samples valid.
+    function reference(read, side, now = Date.now()) {
+        const stamp = Math.floor(now / 1000) % 1000000;
+        function fresh(name) {
+            const live = read('L:RR17_' + name + '_LIVE', 'number');
+            return Number.isInteger(live) && live >= 0 && live < 1000000 && (stamp - live + 1000000) % 1000000 <= 3;
+        }
+        const state = read('SIM ON GROUND', 'Bool') === 1 && fresh('ALIGN') ? read('L:RR17_ALIGN_STATE', 'number') : 0;
+        const off = state === 5, noTaxi = state === 1 || state === 2;
+        const attitude = !off && !read('PARTIAL PANEL ATTITUDE', 'enum');
+        const heading = !off && !noTaxi && !read('PARTIAL PANEL HEADING', 'enum');
+        const pair = !off && read('L:RR17_HDG_PAIR_VALID', 'number') === 1 && fresh('HDG_PAIR');
+        const suffix = pair && read('L:RR17_HDG_PAIR_TRUE', 'number') === 1 ? '_TRUE' : '_MAG';
+        const p = pair ? read('L:RR17_P_HDG' + suffix, 'degrees') : null;
+        const cp = pair ? read('L:RR17_CP_HDG' + suffix, 'degrees') : null;
+        const independent = valid(p) && valid(cp) && p >= 0 && cp >= 0 && p <= 360 && cp <= 360;
+        const trueRef = read('L:RR17_HDG_PAIR_TRUE', 'number') === 1;
+        const disagree = independent && Math.abs(((p - cp + 540) % 360) - 180) > (trueRef ? 1 : 1.25);
+        const gyro = independent && !trueRef ? (side === 'P' ? p : cp) : read('PLANE HEADING DEGREES GYRO', 'degrees');
+        return {
+            off,
+            noTaxi,
+            prealign: state === 1,
+            attitude,
+            disagree,
+            heading: heading && valid(gyro) ? gyro : null,
+        };
+    }
+    function altitudeDisplay(read, side, surface) {
+        const radar = read(side === 'CP' ? 'L:RR17_CP_RABA' : 'L:C17_HUD_RaBa', 'Bool') === 1;
+        const raw = read('RADIO HEIGHT', 'feet');
+        const ra = valid(raw) && raw >= 0 ? raw : null;
+        const indicated = read('INDICATED ALTITUDE', 'feet');
+        const ba = valid(indicated) && !read('PARTIAL PANEL ALTIMETER', 'enum') ? indicated : null;
+        const primary = radar ? ra : ba;
+        const setting = read('L:C17_Alt_Set_' + side, 'feet');
+        const kind = read('L:C17_Alt_Ref_' + side, 'number');
+        const refRadio = read('L:C17_Alt_RaBARO_' + side, 'number') === 1;
+        const label = ['MDA', 'MKR', 'DH'][kind] || '';
+        const target = valid(setting) && setting > 0 && label ? Math.round(setting) : 0;
+        const compared = refRadio ? ra : ba;
+        const active = !!target && valid(compared);
+        const below = active && compared <= target;
+        const difference = active ? compared - target : null;
+        // Keep elapsed time on the simulation clock, independently on each drawing surface.
+        const key = [side, target, kind, Number(refRadio)].join('/');
+        const now = read('E:SIMULATION TIME', 'seconds');
+        let timer = warned.get(surface);
+        let callout = '';
+        if (!active || !valid(now) || read('SIM ON GROUND', 'Bool') !== 0) {
+            warned.delete(surface);
+        }
+        else {
+            if (!timer || timer.key !== key || timer.at > now)
+                timer = { key, at: now, above: !below, until: 0 };
+            if (below && timer.above)
+                timer.until = now + 10;
+            timer.above = !below;
+            timer.at = now;
+            warned.set(surface, timer);
+            if (below && (kind === 1 || now < timer.until))
+                callout = kind === 1 ? 'TOO LOW' : label;
+        }
+        const marker = radar === refRadio ? ['M', 'T', 'D'][kind] || '' : '';
+        const suffix = refRadio ? 'R' : 'B';
+        const edge = target ? target + 2250 : Infinity;
+        // The two scale resolutions join continuously, including while crossing the changeover.
+        function offset(a) {
+            return Math.min(a, edge) + Math.max(0, a - edge) / 5;
+        }
+        function ticks(span, draw) {
+            if (!valid(primary))
+                return;
+            const start = Math.max(radar ? 0 : -1000, Math.floor((primary - 5 * span) / 20) * 20);
+            for (let a = start; a <= Math.min(50000, primary + 5 * span); a += 20) {
+                const step = a <= edge ? 20 : 100;
+                if (a % step)
+                    continue;
+                const shift = offset(primary) - offset(a);
+                if (Math.abs(shift) <= span)
+                    draw(a, shift, a % (step * 5) === 0);
+            }
+        }
+        const shift = (amount) => offset(primary) - offset(primary - amount);
+        return {
+            ra,
+            ba,
+            primary,
+            radar,
+            below,
+            refRadio,
+            label,
+            marker,
+            target,
+            suffix,
+            callout,
+            difference,
+            shift,
+            ticks,
+        };
+    }
+    const altitudeValue = (n) => valid(n) ? (Math.abs(n) < 50 ? Math.round(n) : Math.round(n / 10) * 10) : '---';
+
+    // The AFCS lever is a request. Only valid, independent inputs can clear its caution.
+    function catIssue(read, now = Date.now()) {
+        const yes = (k) => Number(read(k, 'Bool')) === 1;
+        const nav = (n, field, unit) => read('NAV ' + field + ':' + n, unit);
+        const stamp = Math.floor(now / 1000) % 1000000;
+        function mode(n) {
+            const live = read('L:RR17_D3_LIVE_' + n, 'number');
+            if (!Number.isInteger(live) || live < 0 || live >= 1000000 || (stamp - live + 1000000) % 1000000 > 3)
+                return 0;
+            return read('L:RR17_D3_SHOWN_' + n, 'number');
+        }
+        const height = read('RADIO HEIGHT', 'feet');
+        if (!Number.isFinite(height) || height < 0 || yes('PARTIAL PANEL ATTITUDE') || yes('PARTIAL PANEL HEADING'))
+            return 'CHECK REF';
+        let hz = 0, ident = '';
+        for (const n of [1, 2]) {
+            if (!yes('AUTOPILOT FLIGHT DIRECTOR ACTIVE:' + n))
+                return 'CHECK FD' + n;
+            const key = 'L:RR17_' + (n === 1 ? 'P' : 'CP') + '_NAV_DISPLAY';
+            const pos = read(key, 'number');
+            if ((yes(key + '_SET') || pos) && pos !== n)
+                return 'CHECK SRC' + n;
+            const screens = [mode(n * 2 - 1), mode(n * 2)];
+            if (!screens.includes(1) || !screens.some((v) => v === 2 || v === 3 || v === 12))
+                return 'CHECK DISP';
+            const frequency = Math.round(nav(n, 'ACTIVE FREQUENCY', 'Hz'));
+            const station = String(nav(n, 'IDENT', 'string') || '')
+                .trim()
+                .toUpperCase();
+            if (!yes('NAV HAS NAV:' + n) ||
+                !yes('NAV HAS LOCALIZER:' + n) ||
+                !yes('NAV HAS GLIDE SLOPE:' + n) ||
+                frequency < 108100000 ||
+                frequency > 111950000 ||
+                frequency % 50000 !== 0 ||
+                Math.floor(frequency / 100000) % 2 !== 1 ||
+                (n === 2 && (hz !== frequency || (ident && station && ident !== station))))
+                return 'CHECK NAV' + n;
+            hz = frequency;
+            ident = station;
+        }
+        if (yes('AUTOPILOT GLIDESLOPE ACTIVE') && !yes('AUTOPILOT APPROACH CAPTURED'))
+            return 'CHECK LOC';
+        return '';
+    }
+    const status = [
+        '',
+        'TUNING',
+        'CHECK ILS',
+        'CHECK AP',
+        'CHECK NAV',
+        'CHECK CAT',
+        'CHECK APR',
+        'APR ON',
+        'CANCELED',
+        'INTERCEPT',
+    ];
+    function ilsDisplay(read) {
+        const yes = (k) => Number(read(k, 'Bool')) === 1;
+        const ap = (k) => yes('AUTOPILOT ' + k);
+        const dual = yes('L:RR17_CAT_II');
+        const rx = read('AUTOPILOT NAV SELECTED', 'number') === 2 ? 2 : 1;
+        const localizer = read('GPS DRIVES NAV1', 'Bool') === 0 && yes('NAV HAS NAV:' + rx) && yes('NAV HAS LOCALIZER:' + rx);
+        const captured = localizer && ap('APPROACH CAPTURED');
+        const armed = localizer && !captured && (ap('APPROACH HOLD') || ap('APPROACH ARM'));
+        const issue = dual ? catIssue(read) : '';
+        const category = dual ? (issue ? 'NO CAT II' : 'CAT II') : localizer ? 'CAT I' : '';
+        const code = read('L:RR17_D1_5_ILS_STATUS', 'number');
+        const press = read('L:RR17_ILS_TIME', 'number'), now = read('E:SIMULATION TIME', 'seconds');
+        const recent = Number.isFinite(press) && Number.isFinite(now) && now >= press && now - press < 10;
+        return { rx, localizer, captured, armed, category, issue, code, notice: (recent && status[code]) || '' };
+    }
+
+    function draw(g, read, surface) {
         const num = (k, u = 'number') => read(k, u), yes = (k) => !!num(k, 'bool'), deg = (k) => num(k, 'degrees'), feet = (k) => num(k, 'feet'), ap = (k) => yes('AUTOPILOT ' + k);
         const ok = Number.isFinite, lim = (v, a, b) => Math.max(a, Math.min(b, v)), D = Math.PI / 180, diff = (x) => (((x % 360) + 540) % 360) - 180;
         g.clearRect(0, 0, 1170, 1280);
@@ -24,7 +203,8 @@
             }
             function t(v, x, y, s = 9, a = 'center') {
                 g.textAlign = a;
-                g.font = s + 'px Consolas,monospace';
+                const alert = v === 'DO NOT TAXI' || v === 'HEADING';
+                g.font = (alert ? 'italic bold ' : '') + s + 'px Consolas,monospace';
                 g.fillText(String(v), x, y);
             }
             function c(x, y, r) {
@@ -50,11 +230,14 @@
                 t('HUD TEST', 180, 16, 12);
                 return;
             }
-            const pitch = deg('PLANE PITCH DEGREES'), bank = deg('PLANE BANK DEGREES'), hdg = deg('PLANE HEADING DEGREES MAGNETIC');
-            const ra = feet('RADIO HEIGHT'), radio = yes('L:C17_HUD_RaBa'), alt = radio ? ra : feet('INDICATED ALTITUDE'), ias = num('AIRSPEED INDICATED', 'knots');
+            const ref = reference(read, 'P');
+            const alt = altitudeDisplay(read, 'P', surface);
+            const ils = ilsDisplay(read);
+            const pitch = deg('PLANE PITCH DEGREES'), bank = deg('PLANE BANK DEGREES'), hdg = ref.heading, ias = num('AIRSPEED INDICATED', 'knots');
             const vs = num('VERTICAL SPEED', 'feet per minute'), gs = num('GROUND VELOCITY', 'knots'), clean = yes('L:C17_DCLT'), gps = yes('GPS DRIVES NAV1');
-            const take = ap('TAKEOFF POWER ACTIVE'), src = gps ? 'GPS' : yes('HSI HAS LOCALIZER') ? 'LOC1' : 'VOR1';
-            if (ok(pitch) && ok(bank) && !yes('PARTIAL PANEL ATTITUDE')) {
+            const take = ap('TAKEOFF POWER ACTIVE'), src = gps ? 'GPS' : (ils.localizer ? 'LOC' : 'VOR') + ils.rx;
+            const hasHeading = ok(hdg) && !ref.disagree;
+            if (ok(pitch) && ok(bank) && ref.attitude) {
                 g.save();
                 g.translate(180, 104);
                 g.beginPath();
@@ -62,19 +245,21 @@
                 g.clip();
                 g.rotate(bank * D);
                 g.translate(0, -pitch * 14.55);
-                l(-160, 0, 160, 0);
-                for (let a = -90; a <= 90; a += 2.5) {
-                    if (!a || Math.abs(pitch + a) > 14 || (a % 5 && Math.abs(a) > 10))
-                        continue;
-                    let y = -a * 14.55, out = a % 5 ? 63 : 70;
-                    for (let d of [-1, 1]) {
-                        if (a < 0)
-                            g.setLineDash([7, 4]);
-                        l(d * 24, y, d * out, y);
-                        g.setLineDash([]);
-                        l(d * out, y, d * out, y + Math.sign(a) * 5);
-                        if (!(a % 5))
-                            t(Math.abs(a), d * (out + 8), y, 8);
+                if (!ref.prealign) {
+                    l(-160, 0, 160, 0);
+                    for (let a = -90; a <= 90; a += 2.5) {
+                        if (!a || Math.abs(pitch + a) > 14 || (a % 5 && Math.abs(a) > 10))
+                            continue;
+                        let y = -a * 14.55, out = a % 5 ? 63 : 70;
+                        for (let d of [-1, 1]) {
+                            if (a < 0)
+                                g.setLineDash([7, 4]);
+                            l(d * 24, y, d * out, y);
+                            g.setLineDash([]);
+                            l(d * out, y, d * out, y + Math.sign(a) * 5);
+                            if (!(a % 5))
+                                t(Math.abs(a), d * (out + 8), y, 8);
+                        }
                     }
                 }
                 g.restore();
@@ -91,16 +276,15 @@
                 g.rotate(lim(bank, -30, 30) * D);
                 l(0, -67, -4, -56, 4, -56, 0, -67);
                 g.restore();
-                l(168, 104, 174, 104, 177, 111, 180, 105, 183, 111, 186, 104, 192, 104);
                 let drift = diff(deg('GPS GROUND TRUE TRACK') - deg('PLANE HEADING DEGREES TRUE'));
-                if (gs > 5 && ok(drift) && ok(vs)) {
+                if (hasHeading && gs > 5 && ok(drift) && ok(vs)) {
                     let x = 180 + (yes('L:C17_HUD_Cage') ? 0 : lim(drift * 14.55, -74, 74)), y = lim(104 - (pitch + Math.atan2(vs, gs * 101.2686) / D) * 14.55, 65, 246);
                     c(x, y, 6);
                     l(x - 15, y, x - 6, y);
                     l(x + 6, y, x + 15, y);
                     l(x, y - 6, x, y - 16);
                 }
-                if (ap('FLIGHT DIRECTOR ACTIVE')) {
+                if (ap('FLIGHT DIRECTOR ACTIVE:1')) {
                     let v = deg('AUTOPILOT FLIGHT DIRECTOR PITCH'), u = deg('AUTOPILOT FLIGHT DIRECTOR BANK');
                     if (ok(v) && ok(u)) {
                         let x = 180 + lim(diff(bank - u) * 2, -44, 44), y = 104 + lim((v - pitch) * 3, -42, 90);
@@ -109,8 +293,14 @@
                     }
                 }
             }
-            else
-                t('ATT', 180, 104, 14);
+            else if (!ref.noTaxi)
+                t('ATT', 180, 86, 12);
+            // The fixed aircraft reference remains visible without valid attitude.
+            l(168, 104, 174, 104, 177, 111, 180, 105, 183, 111, 186, 104, 192, 104);
+            if (ref.noTaxi)
+                t('DO NOT TAXI', 180, 88, 14);
+            if (ref.disagree)
+                t('HEADING', 180, 263, 14);
             if (ok(ias) && !yes('PARTIAL PANEL AIRSPEED')) {
                 t(Math.round(ias), 145, 116, 13);
                 if (!clean) {
@@ -130,32 +320,42 @@
             }
             else
                 t('IAS', 145, 116);
-            if (ok(alt) && (radio || !yes('PARTIAL PANEL ALTIMETER'))) {
-                t(Math.round(alt / 10) * 10, 232, 116, 13);
+            if (ok(alt.primary)) {
+                t(altitudeValue(alt.primary), 228, 116, 13);
                 if (!clean) {
-                    for (let i = Math.floor(alt / 100) * 100 - 1000; i <= alt + 1000; i += 100) {
-                        let y = 124 + (alt - i) * 0.052;
-                        if (y < 70 || y > 176)
-                            continue;
-                        l(299, y, i % 500 ? 303 : 307, y);
-                        if (!(i % 500))
-                            t(i, 310, y, 8, 'left');
-                    }
+                    const scale = 0.26;
+                    alt.ticks(200, (value, shift, major) => {
+                        const y = 124 + shift * scale;
+                        l(299, y, major ? 307 : 303, y);
+                        if (major)
+                            t(value, 310, y, 8, 'left');
+                    });
                     c(292, 124, 5);
-                    let v = feet('AUTOPILOT ALTITUDE LOCK VAR');
-                    if (!radio && ok(v))
-                        bug(292, lim(124 + (alt - v) * 0.052, 62, 183), 1);
+                    const selected = feet('AUTOPILOT ALTITUDE LOCK VAR');
+                    if (!alt.radar && ok(selected))
+                        bug(292, lim(124 + alt.shift(alt.primary - selected) * scale, 62, 183), 1);
+                    if (alt.target && alt.difference !== null && ok(alt.difference)) {
+                        const y = 124 + alt.shift(alt.difference) * scale;
+                        if (y >= 70 && y <= 178) {
+                            t(alt.marker, 275, y, 10);
+                            l(281, y, 287, y);
+                        }
+                    }
                 }
             }
             else
-                t('ALT', 232, 116);
+                t('ALT', 228, 116);
             if (ok(vs) && !yes('PARTIAL PANEL VERTICAL VELOCITY'))
                 t(Math.round(vs / 10) * 10, 232, 129, 10);
-            if (ok(ra) && ra <= 2500)
-                t('RA ' + Math.max(0, Math.round(ra)), 335, 205, 9, 'right');
-            if (radio)
-                t('RA', 232, 103);
-            if (ok(hdg) && !yes('PARTIAL PANEL HEADING')) {
+            if (!alt.radar && ok(alt.ra) && alt.ra <= 2500)
+                t('RA ' + altitudeValue(alt.ra), 335, 205, 9, 'right');
+            if (alt.radar)
+                t('RA', 228, 103);
+            if (alt.target)
+                t(alt.label + '   ' + alt.target + alt.suffix, 336, 254, 10, 'right');
+            if (alt.callout)
+                t(alt.callout, 180, 211, 12);
+            if (hasHeading) {
                 for (let i = Math.ceil((hdg - 24) / 5) * 5; i <= hdg + 24; i += 5) {
                     let x = 180 + (i - hdg) * 3.8;
                     l(x, i % 10 ? 303 : 298, x, 309);
@@ -168,10 +368,20 @@
                 if (ok(h))
                     b(175 + lim(diff(h - hdg), -24, 24) * 3.8, 296, 10, 6);
             }
+            if (ils.category)
+                t(ils.category, 303, 18, 10);
+            const notice = ils.issue || ils.notice;
+            if (notice)
+                t(notice, 180, 256, 10);
+            if (ref.noTaxi) {
+                for (let i = -2; i <= 2; i++)
+                    c(180 + 20 * i, 276, 2);
+            }
             if (clean)
                 return;
-            if (!gps && yes('HSI GSI NEEDLE VALID')) {
-                const deviation = num('HSI GSI NEEDLE');
+            const hasGs = ils.localizer && yes('NAV HAS GLIDE SLOPE:' + ils.rx);
+            if (hasGs) {
+                const deviation = num('NAV GSI:' + ils.rx);
                 if (ok(deviation)) {
                     for (const i of [-2, -1, 1, 2])
                         c(256, 124 + i * 16, 1.7);
@@ -180,25 +390,53 @@
                     l(252, y, 256, y - 4, 260, y, 256, y + 4, 252, y);
                 }
             }
-            if (gps ? yes('GPS IS ACTIVE WAY POINT') : yes('NAV HAS NAV:1')) {
+            if (!ref.noTaxi && (gps ? yes('GPS IS ACTIVE WAY POINT') : yes('NAV HAS NAV:' + ils.rx))) {
                 for (let i of [-2, -1, 1, 2])
                     c(180 + i * 20, 276, 2);
                 b(178, 273, 4, 6);
-                let x = 180 + lim(num('HSI CDI NEEDLE') / 127, -1.1, 1.1) * 40;
-                if (ok(x))
+                const value = gps ? num('HSI CDI NEEDLE') : num('NAV CDI:' + ils.rx);
+                const x = 180 + lim(value / 127, -1.1, 1.1) * 40;
+                if (ok(value))
                     l(x - 4, 276, x, 272, x + 4, 276, x, 280, x - 4, 276);
                 let d = gps
                     ? num('GPS WP DISTANCE', 'nautical miles')
-                    : yes('NAV HAS DME:1')
-                        ? num('NAV DME:1', 'nautical miles')
+                    : yes('NAV HAS DME:' + ils.rx)
+                        ? num('NAV DME:' + ils.rx, 'nautical miles')
                         : null;
-                if (ok(d))
+                if (ok(d) && d >= 0)
                     t('D' + d.toFixed(1), 106, 291);
             }
             t(src, 106, 280);
-            let lat = ap('HEADING LOCK') ? 'HDG' : ap('NAV1 LOCK') ? src : take ? 'TAKE OFF' : '';
-            if (ap('GLIDESLOPE ARM') && !ap('GLIDESLOPE ACTIVE'))
-                t('GS ARM', 303, 60);
+            const following = gps && num('L:RR17_D1_5_GUIDE') === 1 && num('L:RR17_D1_5_TRACK') === 1;
+            const selected = deg('AUTOPILOT HEADING LOCK DIR');
+            const headingMode = ap('HEADING LOCK') && hasHeading;
+            const lat = ils.captured
+                ? 'LOC'
+                : headingMode
+                    ? ok(selected)
+                        ? 'HDG ' + String(Math.round(selected) % 360 || 360).padStart(3, '0') + 'M'
+                        : 'HDG'
+                    : ap('NAV1 LOCK')
+                        ? following
+                            ? 'LNAV'
+                            : ils.localizer
+                                ? ''
+                                : src
+                        : take
+                            ? 'TAKE OFF'
+                            : '';
+            if (ils.armed)
+                t('LOC ARM', 53, 266);
+            const gsActive = hasGs && ap('GLIDESLOPE ACTIVE');
+            const gp = gps ? num('L:RR17_D1_5_GP_STATE') : 0;
+            if (!gsActive) {
+                if (hasGs && ap('GLIDESLOPE ARM'))
+                    t('GS ARM', 303, 60);
+                else if (gp === 1)
+                    t('GP ARM', 303, 60);
+                else if (num('L:RR17_D1_5_VSTATE') === 1)
+                    t('VNAV ARM', 303, 60);
+            }
             if (lat) {
                 t(lat, 53, 282);
                 l(28, 288, 78, 288);
@@ -206,14 +444,16 @@
             }
             let vert = take
                 ? 'TAKE OFF'
-                : ap('GLIDESLOPE ACTIVE')
+                : gsActive
                     ? 'G/S'
                     : ap('ALTITUDE LOCK')
                         ? 'ALT'
                         : ap('VERTICAL HOLD')
-                            ? num('L:RR17_D1_5_VSTATE') === 2
-                                ? 'VNAV'
-                                : 'VS'
+                            ? gp === 2
+                                ? 'GP'
+                                : num('L:RR17_D1_5_VSTATE') === 2
+                                    ? 'VNAV'
+                                    : 'VS'
                             : ap('PITCH HOLD')
                                 ? 'PITCH'
                                 : '';
@@ -284,7 +524,7 @@
                 catch (e) {
                     return null;
                 }
-            });
+            }, this);
             a[i].style.visibility = 'visible';
             a[1 - i].style.visibility = 'hidden';
             this.face = i;

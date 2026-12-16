@@ -8,7 +8,7 @@ Download the Avionics-D8 folder, including the overlay and source subfolders. Us
     node install.cjs "D:\Community\deltasimulations-c17" --check
     node install.cjs "D:\Community\deltasimulations-c17"
 
-To verify an existing installation without changing it, run the command below. It compares all 46 overlay files and the generated cockpit buffer byte for byte and checks each layout entry and file size. The --check option validates the original buffer and calculates the new display mapping in memory without writing to the aircraft. Installation creates a separate RR17Cockpit.bin from the local C17int.bin and leaves the original intact. Allow about 83 MB for this copy, plus backup space.
+To verify an existing installation without changing it, run the command below. It compares all 46 overlay files, the generated cockpit buffer and the locally assembled READOUT gauge byte for byte and checks each layout entry and file size. The --check option validates the original buffer and calculates the new display mapping in memory without writing to the aircraft. Installation creates a separate RR17Cockpit.bin from the local C17int.bin and leaves the original intact. Allow about 83 MB for this copy, plus backup space.
 
     node install.cjs "D:\Community\deltasimulations-c17" --verify
 
@@ -53,7 +53,19 @@ OFFLINE ONLY for the revised importer. The tablet loads H1Routes.js and shares t
 
 **OFFLINE ONLY** — WXR and MAP retain range rings and WX ON when weather is selected. A wait or fault indication means that a simulator image is still missing. WX ON alone does not confirm precipitation. The PFD and ND use the selected NAV receiver. ENG shows the Delta EPR target when set. Elapsed time covers the current display session. An asterisk marks Delta's oil quantity estimate.
 
-**NOT BUILT** — Delta 4.7.0 supplies no identified SKE formation feed or individual wheel temperatures. The CFG page labels pedal input separately. It is not a temperature reading.
+**OFFLINE ONLY** - ENG cycles between four EPR bars, expanded engine data and twelve oil gauges. Expanded ENG puts EPR above N1 and fuel flow below EGT. On CFG, move one control and return it to neutral. Its white travel limits should appear on the deflected side and clear at neutral. Green bars follow measured travel. The two brake readings use the MSFS 2024 left and right temperature channels in degrees Celsius.
+
+**NOT BUILT** - SKE formation data, individual wheel temperatures, MSFS 2020 brake temperatures and an independent flap index. Missing or invalid brake data cannot produce a temperature reading.
+
+## Cockpit checks
+
+**OFFLINE ONLY** for all of the following simulator checks.
+
+- From a cold start with all four IRUs off, turn on an IRU. While stationary, open NAV SENSOR from the CDU and select ACCEPT when available. Watch the PFD and HUD as the alignment status progresses. A running or airborne start bypasses this sequence.
+- The HEADING comparison requires a fresh pair of independent headings. Delta supplies one gyro by default. Test images can show a disagreement by supplying two separate simulated values. Alignment alone does not trigger the comparison.
+- Check the two flight director controls and altitude references on both sides. Verify CAT I and CAT II indications on an ILS and check the caution if one receiver loses guidance. Native MSFS capture still needs an in-sim check.
+- Check each CDU's own brightness, MSG indicator and DU COLOR setting under CONFIGURATION. Verify radio tuning and XFER with the active frequency in the box.
+- Check overhead scrolling, brightness and lamp test. Check the tank, hydraulic pressure, bleed source and APU speed indications against simulator data. Unsupported channels remain marked NOT BUILT.
 
 ## Route checks
 

@@ -1,6 +1,118 @@
 (function () {
     'use strict';
 
+    const alignPrefix = 'L:RR17_ALIGN_';
+    const stamp = (now) => Math.floor(now / 1000) % 1000000;
+    const units = [1, 2, 3, 4];
+    const labels = ['READY', 'PREALIGN', 'ALIGNING', 'DEGRADED', 'NAV', 'OFF'];
+    function inputs(read) {
+        const lat = read('GPS POSITION LAT', 'degrees'), lon = read('GPS POSITION LON', 'degrees'), speed = read('GROUND VELOCITY', 'knots'), time = read('E:SIMULATION TIME', 'seconds'), ground = !!read('SIM ON GROUND', 'Bool'), switches = units.map((n) => (read('L:C17_IRU' + n, 'number') === 1 ? String(n) : '-')).join('');
+        let reason = '';
+        if (!ground)
+            reason = 'AIRBORNE';
+        else if (switches === '----')
+            reason = 'IRU OFF';
+        else if (!Number.isFinite(lat) || !Number.isFinite(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180)
+            reason = 'CHECK GPS';
+        else if (Math.abs(lat) > 78)
+            reason = 'NOT BUILT';
+        else if (!Number.isFinite(time) || !Number.isFinite(speed))
+            reason = 'NO DATA';
+        else if (Math.abs(speed) >= 0.5)
+            reason = 'STOP ACFT';
+        return { lat, lon, time, ground, switches, reason };
+    }
+    // Any CDU can request acceptance. Only the hidden gauge samples and times the accepted position.
+    function alignmentView(read) {
+        const pos = inputs(read), live = read(alignPrefix + 'LIVE', 'number'), state = read(alignPrefix + 'STATE', 'number'), remaining = read(alignPrefix + 'REMAIN', 'number');
+        const fresh = live > 0 && (stamp(Date.now()) - live + 1000000) % 1000000 <= 3;
+        const label = (fresh && labels[state]) || 'NO DATA';
+        const accept = label === 'PREALIGN' && !pos.reason;
+        const noTaxi = pos.ground && (label === 'PREALIGN' || label === 'ALIGNING');
+        let action = '', legend = '';
+        if (label === 'PREALIGN') {
+            action = pos.reason || 'ACCEPT>';
+            legend = 'GPS POS';
+        }
+        else if (label === 'OFF') {
+            action = 'TURN ON IRU';
+        }
+        else if (label === 'ALIGNING' || label === 'DEGRADED') {
+            action = Number.isFinite(remaining) ? remaining + ' SEC' : 'NO DATA';
+            legend = label === 'ALIGNING' ? 'TO DEGRADED' : 'TO NAV';
+        }
+        return { label, switches: pos.switches, accept, noTaxi, action, legend };
+    }
+    function createAlignment() {
+        let state = 0, lastRequest, due = 0, writing = false;
+        let origin;
+        let sentAt = -1, sentState = -1, sentRemaining = -1;
+        return async (now) => {
+            if (writing || now < due)
+                return;
+            due = now + 250;
+            const read = (k, u) => SimVar.GetSimVarValue(k, u);
+            const pos = inputs(read);
+            const request = read(alignPrefix + 'ACCEPT', 'number');
+            const accepted = Number.isFinite(lastRequest) && Number.isFinite(request) && request !== lastRequest;
+            lastRequest = request;
+            // Only a cold all-off sample arms this sequence. Existing powered selectors,
+            // running engines and airborne starts cannot initiate alignment.
+            const cold = () => pos.ground && !units.some((n) => read('GENERAL ENG COMBUSTION:' + n, 'Bool'));
+            if (pos.switches === '----') {
+                state = cold() ? 5 : 0;
+                origin = undefined;
+            }
+            else if (state === 5) {
+                state = cold() ? 1 : 0;
+            }
+            else if (!pos.ground && state < 3) {
+                state = 0;
+                origin = undefined;
+            }
+            else if (state === 1 && accepted && !pos.reason) {
+                origin = pos;
+                state = 2;
+            }
+            let remaining = 0;
+            if (origin && state < 4) {
+                const elapsed = pos.time - origin.time;
+                const dlon = ((pos.lon - origin.lon + 540) % 360) - 180;
+                const drift = Math.hypot(pos.lat - origin.lat, dlon * Math.cos(origin.lat * Math.PI / 180));
+                const low = Math.abs(origin.lat) < 45;
+                const degraded = low ? 90 : 240, full = low ? 240 : 480;
+                // Taxi, slew (> 5 m) or time reset before degraded nav requires a fresh acceptance.
+                if (state === 2 && (pos.reason || drift * 111120 > 5 || elapsed < 0)) {
+                    state = 1;
+                    origin = undefined;
+                }
+                else if (!Number.isFinite(elapsed) || (state === 3 && elapsed < degraded)) {
+                    state = 0;
+                    origin = undefined;
+                }
+                else {
+                    state = elapsed >= full ? 4 : elapsed >= degraded ? 3 : 2;
+                    remaining = Math.max(0, Math.ceil((state === 2 ? degraded : full) - elapsed));
+                }
+            }
+            const beat = stamp(now);
+            if (beat === sentAt && state === sentState && remaining === sentRemaining)
+                return;
+            const put = (key, value) => SimVar.SetSimVarValue(alignPrefix + key, 'number', value);
+            writing = true;
+            try {
+                await Promise.all([put('STATE', state), put('REMAIN', remaining)]);
+                await put('LIVE', beat);
+                sentAt = beat;
+                sentState = state;
+                sentRemaining = remaining;
+            }
+            finally {
+                writing = false;
+            }
+        };
+    }
+
     // Earlier MSFS 2020 hosts only provide the SDK's FlowEvent transport.
     function rrBus(sdk, host) {
         host = host || (typeof window !== 'undefined' ? window : undefined);
@@ -908,6 +1020,399 @@
         owner.published = true;
     }
 
+    // The AFCS lever is a request. Only valid, independent inputs can clear its caution.
+    function catIssue(read, now = Date.now()) {
+        const yes = (k) => Number(read(k, 'Bool')) === 1;
+        const nav = (n, field, unit) => read('NAV ' + field + ':' + n, unit);
+        const stamp = Math.floor(now / 1000) % 1000000;
+        function mode(n) {
+            const live = read('L:RR17_D3_LIVE_' + n, 'number');
+            if (!Number.isInteger(live) || live < 0 || live >= 1000000 || (stamp - live + 1000000) % 1000000 > 3)
+                return 0;
+            return read('L:RR17_D3_SHOWN_' + n, 'number');
+        }
+        const height = read('RADIO HEIGHT', 'feet');
+        if (!Number.isFinite(height) || height < 0 || yes('PARTIAL PANEL ATTITUDE') || yes('PARTIAL PANEL HEADING'))
+            return 'CHECK REF';
+        let hz = 0, ident = '';
+        for (const n of [1, 2]) {
+            if (!yes('AUTOPILOT FLIGHT DIRECTOR ACTIVE:' + n))
+                return 'CHECK FD' + n;
+            const key = 'L:RR17_' + (n === 1 ? 'P' : 'CP') + '_NAV_DISPLAY';
+            const pos = read(key, 'number');
+            if ((yes(key + '_SET') || pos) && pos !== n)
+                return 'CHECK SRC' + n;
+            const screens = [mode(n * 2 - 1), mode(n * 2)];
+            if (!screens.includes(1) || !screens.some((v) => v === 2 || v === 3 || v === 12))
+                return 'CHECK DISP';
+            const frequency = Math.round(nav(n, 'ACTIVE FREQUENCY', 'Hz'));
+            const station = String(nav(n, 'IDENT', 'string') || '')
+                .trim()
+                .toUpperCase();
+            if (!yes('NAV HAS NAV:' + n) ||
+                !yes('NAV HAS LOCALIZER:' + n) ||
+                !yes('NAV HAS GLIDE SLOPE:' + n) ||
+                frequency < 108100000 ||
+                frequency > 111950000 ||
+                frequency % 50000 !== 0 ||
+                Math.floor(frequency / 100000) % 2 !== 1 ||
+                (n === 2 && (hz !== frequency || (ident && station && ident !== station))))
+                return 'CHECK NAV' + n;
+            hz = frequency;
+            ident = station;
+        }
+        if (yes('AUTOPILOT GLIDESLOPE ACTIVE') && !yes('AUTOPILOT APPROACH CAPTURED'))
+            return 'CHECK LOC';
+        return '';
+    }
+    const status = [
+        '',
+        'TUNING',
+        'CHECK ILS',
+        'CHECK AP',
+        'CHECK NAV',
+        'CHECK CAT',
+        'CHECK APR',
+        'APR ON',
+        'CANCELED',
+        'INTERCEPT',
+    ];
+    function ilsDisplay(read) {
+        const yes = (k) => Number(read(k, 'Bool')) === 1;
+        const ap = (k) => yes('AUTOPILOT ' + k);
+        const dual = yes('L:RR17_CAT_II');
+        const rx = read('AUTOPILOT NAV SELECTED', 'number') === 2 ? 2 : 1;
+        const localizer = read('GPS DRIVES NAV1', 'Bool') === 0 && yes('NAV HAS NAV:' + rx) && yes('NAV HAS LOCALIZER:' + rx);
+        const captured = localizer && ap('APPROACH CAPTURED');
+        const armed = localizer && !captured && (ap('APPROACH HOLD') || ap('APPROACH ARM'));
+        const issue = dual ? catIssue(read) : '';
+        const category = dual ? (issue ? 'NO CAT II' : 'CAT II') : localizer ? 'CAT I' : '';
+        const code = read('L:RR17_D1_5_ILS_STATUS', 'number');
+        const press = read('L:RR17_ILS_TIME', 'number'), now = read('E:SIMULATION TIME', 'seconds');
+        const recent = Number.isFinite(press) && Number.isFinite(now) && now >= press && now - press < 10;
+        return { rx, localizer, captured, armed, category, issue, code, notice: (recent && status[code]) || '' };
+    }
+
+    // MSFS only. APPR requests a native receiver handoff, never vertical guidance.
+    const difference = (a, b) => Math.abs(((a - b + 900) % 360) - 180);
+    function target(s, x, app) {
+        var _a, _b, _c, _d, _e, _f, _g, _h, _j;
+        const { plan: p, airport, index: i } = x;
+        if (!((_a = airport === null || airport === void 0 ? void 0 : airport.icaoStruct) === null || _a === void 0 ? void 0 : _a.ident) ||
+            !p.destinationAirportIcao ||
+            !s.ICAO.valueEquals(airport.icaoStruct, p.destinationAirportIcao) ||
+            i !== p.activeLateralLeg ||
+            i < 0 ||
+            i >= p.length)
+            return null;
+        const seg = p.getSegment(p.getSegmentIndex(i));
+        if ((seg === null || seg === void 0 ? void 0 : seg.segmentType) !== s.FlightPlanSegmentType.Approach || i < seg.offset)
+            return null;
+        // Don't use the SDK's fallback frequency lookup by substring.
+        const rw = s.RunwayUtils.matchOneWayRunway(airport, app.runwayNumber, app.runwayDesignator);
+        const mhz = (_b = rw === null || rw === void 0 ? void 0 : rw.ilsFrequency) === null || _b === void 0 ? void 0 : _b.freqMHz;
+        const hz = Math.round(mhz * 1e6);
+        if (!Number.isFinite(mhz) ||
+            !(hz >= 108100000 && hz <= 111950000 && hz % 50000 === 0 && Math.floor(hz / 100000) % 2 === 1) ||
+            ![rw.course, rw.latitude, rw.longitude].every(Number.isFinite))
+            return null;
+        const faf = (_d = (_c = app.finalLegs) === null || _c === void 0 ? void 0 : _c.find((l) => l.fixTypeFlags & s.FixTypeFlags.FAF)) === null || _d === void 0 ? void 0 : _d.fixIcaoStruct;
+        const end = (_f = (_e = app.finalLegs) === null || _e === void 0 ? void 0 : _e.find((l) => l.fixTypeFlags & s.FixTypeFlags.MAP)) === null || _f === void 0 ? void 0 : _f.fixIcaoStruct;
+        if (!(faf === null || faf === void 0 ? void 0 : faf.ident) ||
+            (end === null || end === void 0 ? void 0 : end.type) !== 'R' ||
+            end.airport !== airport.icaoStruct.ident ||
+            end.ident !== 'RW' + rw.designation)
+            return null;
+        // Only a continuous final to the actual selected runway. Require the
+        // pilot to retry if a leg sequences while an action is pending.
+        let found = false;
+        for (let j = i; j < seg.offset + seg.legs.length; j++) {
+            const def = p.getLeg(j), l = def.leg;
+            if (def.flags & s.LegDefinitionFlags.MissedApproach ||
+                ![s.LegType.TF, s.LegType.CF, s.LegType.DF, s.LegType.IF].includes(l.type) ||
+                !((_g = l.fixIcaoStruct) === null || _g === void 0 ? void 0 : _g.ident) ||
+                !Number.isFinite((_h = def.calculated) === null || _h === void 0 ? void 0 : _h.distanceWithTransitions))
+                return null;
+            if (s.ICAO.valueEquals(l.fixIcaoStruct, faf))
+                found = true;
+            if (l.fixIcaoStruct.type === 'R') {
+                if (!found || !s.ICAO.valueEquals(l.fixIcaoStruct, end))
+                    return null;
+                const pos = new s.GeoPoint(x.lat, x.lon);
+                return {
+                    hz,
+                    course: rw.course,
+                    bearing: pos.bearingTo(rw.latitude, rw.longitude),
+                    ident: (_j = rw.ilsFrequency.icaoStruct) === null || _j === void 0 ? void 0 : _j.ident,
+                };
+            }
+        }
+        return null;
+    }
+    function createIls(s, read, write, send) {
+        const key = (k) => finite('L:RR17_ILS_' + k, 'number');
+        const yes = (k) => Number(read(k, 'Bool')) === 1;
+        const finite = (k, u) => {
+            const v = read(k, u);
+            return Number.isFinite(v) ? v : NaN;
+        };
+        const gps = () => {
+            const v = read('GPS DRIVES NAV1', 'Bool');
+            return typeof v === 'boolean' ? +v : v;
+        };
+        const armed = () => yes('AUTOPILOT APPROACH ARM') ||
+            yes('AUTOPILOT APPROACH HOLD') ||
+            yes('AUTOPILOT GLIDESLOPE ARM') ||
+            yes('AUTOPILOT GLIDESLOPE ACTIVE');
+        const freq = (n) => Math.round(finite('NAV ACTIVE FREQUENCY:' + n, 'Hz'));
+        const obs = (n) => finite('NAV OBS:' + n, 'degrees');
+        let seen = key('PRESS'), shown = -1, plan = -1, until = 0;
+        let pending = null;
+        function show(status) {
+            if (shown !== status)
+                write('ILS_STATUS', (shown = status));
+        }
+        function route(value) {
+            if (plan !== value)
+                write('ILS_PLAN', (plan = value));
+        }
+        function reset() {
+            pending = null;
+            seen = key('PRESS');
+            route(0);
+            show(0);
+        }
+        // All commands are sent inline, once per stage. Delayed promises never
+        // issue a follow-up event, even after a cancellation or a new press.
+        function event(q, name, value) {
+            const result = send(name, value);
+            if (result === null || result === void 0 ? void 0 : result.catch)
+                result.catch(() => {
+                    q.failed = true;
+                });
+        }
+        function step(x) {
+            var _a, _b, _c;
+            const now = x.now;
+            const stop = (status) => {
+                pending = null;
+                until = now + 5000;
+                show(status);
+            };
+            const app = (_b = (_a = x.airport) === null || _a === void 0 ? void 0 : _a.approaches) === null || _b === void 0 ? void 0 : _b[(_c = x.plan.procedureDetails) === null || _c === void 0 ? void 0 : _c.approachIndex];
+            route(+((app === null || app === void 0 ? void 0 : app.approachType) === 4));
+            const press = key('PRESS'), delta = (press - seen + 65536) % 65536;
+            seen = press;
+            if (!plan) {
+                if (pending || shown !== 0)
+                    stop(0);
+                return;
+            }
+            if (!pending && delta === 0) {
+                if ((shown === 7 && (!armed() || gps())) || now >= until)
+                    show(0);
+                return;
+            }
+            const sim = finite('E:SIMULATION TIME', 'seconds');
+            const cat = yes('L:RR17_CAT_II');
+            if (!Number.isInteger(delta) || ![0, 1].includes(gps()))
+                return stop(8);
+            if (delta) {
+                const age = sim - key('TIME');
+                if (pending ||
+                    delta !== 1 ||
+                    !(age >= 0 && age < 1.5) ||
+                    !x.serial ||
+                    key('SERIALHI') * 1e6 + key('SERIAL') !== x.serial ||
+                    key('CAT') !== +cat ||
+                    key('LEG') !== x.index + 1)
+                    return stop(8);
+            }
+            if (pending &&
+                (pending.failed ||
+                    cat !== pending.cat ||
+                    x.serial !== pending.serial ||
+                    x.index !== pending.leg ||
+                    !(sim >= pending.time && sim - pending.time <= 10) ||
+                    !(now >= pending.last && now - pending.last <= 1200)))
+                return stop(8);
+            if (x.changing ||
+                !x.owns ||
+                !x.good ||
+                x.suspended ||
+                ![x.lat, x.lon, x.track, x.agl, x.gs, x.xtk, now].every(Number.isFinite))
+                return stop(2);
+            if (!yes('AUTOPILOT MASTER') ||
+                yes('AUTOPILOT HEADING LOCK') ||
+                yes('AUTOPILOT BACKCOURSE HOLD') ||
+                yes('SIM ON GROUND') ||
+                x.agl <= 0 ||
+                x.gs < 40 ||
+                read('AUTOPILOT NAV SELECTED', 'number') !== 1 ||
+                ((pending === null || pending === void 0 ? void 0 : pending.stage) !== 'apr' && armed()))
+                return stop(3);
+            if ((pending === null || pending === void 0 ? void 0 : pending.stage) === 'apr') {
+                if (gps())
+                    return stop(8);
+                if (armed())
+                    return stop(7);
+            }
+            else if ((pending === null || pending === void 0 ? void 0 : pending.stage) !== 'source' && !gps())
+                return stop(8);
+            if (!yes('AUTOPILOT NAV1 LOCK'))
+                return stop(3);
+            const path = target(s, x, app);
+            if (!path || !Number.isFinite(path.bearing) || (pending && path.hz !== pending.hz))
+                return stop(2);
+            const { hz, course, bearing } = path;
+            if (!(difference(x.track, course) <= 30 && difference(course, bearing) <= 20 && Math.abs(x.xtk) <= 1))
+                return stop(9);
+            if (!pending) {
+                const radios = (cat ? [1, 2] : [1]).map((n) => ({ n, freq: freq(n), obs: obs(n) }));
+                if (radios.some((r) => !(r.freq >= 108000000 && r.freq <= 117950000 && r.obs >= 0 && r.obs <= 360)))
+                    return stop(4);
+                pending = {
+                    stage: 'tune',
+                    serial: x.serial,
+                    leg: x.index,
+                    cat,
+                    hz,
+                    time: sim,
+                    last: now,
+                    issued: now,
+                    radios,
+                    failed: false,
+                };
+                show(1);
+                for (const r of radios)
+                    if (r.freq !== hz)
+                        event(pending, 'NAV' + r.n + '_RADIO_SET_HZ', hz);
+                return;
+            }
+            const q = pending;
+            q.last = now;
+            if (now - q.issued > 2500)
+                return stop(q.stage === 'source' || q.stage === 'apr' ? 6 : 4);
+            const advance = (stage) => {
+                q.stage = stage;
+                q.issued = now;
+            };
+            let waiting = false;
+            for (const r of q.radios) {
+                const f = freq(r.n), o = obs(r.n);
+                if (!Number.isFinite(f) || !Number.isFinite(o))
+                    return stop(4);
+                if (f !== hz) {
+                    if (q.stage !== 'tune' || f !== r.freq)
+                        return stop(8);
+                    waiting = true;
+                }
+                else
+                    r.freq = f;
+                if (q.course === undefined || difference(o, q.course) > 0.51) {
+                    if (o !== r.obs || (q.course !== undefined && q.stage !== 'obs'))
+                        return stop(8);
+                    if (q.course !== undefined)
+                        waiting = true;
+                }
+                else
+                    r.obs = o;
+            }
+            if (waiting)
+                return;
+            if (q.stage === 'tune')
+                advance('signal');
+            const mag = finite('MAGVAR', 'degrees');
+            let received;
+            for (const { n } of q.radios) {
+                // C2SDK's NavProcessor receives NAV LOCALIZER as a raw radian angle.
+                const raw = finite('NAV LOCALIZER:' + n, 'number');
+                const degrees = (raw * 180) / Math.PI;
+                if ((path.ident &&
+                    String(read('NAV IDENT:' + n, 'string') || '')
+                        .trim()
+                        .toUpperCase() !== path.ident) ||
+                    !yes('NAV HAS NAV:' + n) ||
+                    !yes('NAV HAS LOCALIZER:' + n) ||
+                    !yes('NAV HAS GLIDE SLOPE:' + n) ||
+                    !(finite('NAV SIGNAL:' + n, 'number') > 0 &&
+                        Math.abs(raw) <= 2 * Math.PI &&
+                        difference(degrees + mag, course) <= 5 &&
+                        Math.abs(finite('NAV CDI:' + n, 'number')) < 127)) {
+                    if (q.stage === 'signal')
+                        return;
+                    return stop(4);
+                }
+                const error = finite('NAV GLIDE SLOPE ERROR:' + n, 'degrees');
+                if (!(error >= -1.5 && error <= 0.05))
+                    return stop(9);
+                const obsTarget = Math.round(degrees + 360) % 360;
+                if ((received !== undefined && received !== obsTarget) ||
+                    (q.course !== undefined && q.course !== obsTarget))
+                    return stop(4);
+                received = obsTarget;
+            }
+            if (q.stage === 'signal') {
+                if (received === undefined)
+                    return stop(4);
+                q.course = received;
+                advance('obs');
+                for (const r of q.radios)
+                    if (difference(r.obs, received) > 0.51)
+                        event(q, 'VOR' + r.n + '_SET', received);
+                return;
+            }
+            if (cat && catIssue(read))
+                return stop(5);
+            if (q.stage === 'obs') {
+                advance('source');
+                event(q, 'TOGGLE_GPS_DRIVES_NAV1', 0);
+            }
+            else if (q.stage === 'source' && !gps()) {
+                advance('apr');
+                event(q, 'AP_APR_HOLD_ON', 0);
+            }
+        }
+        reset();
+        return {
+            reset,
+            update(x) {
+                try {
+                    step(x);
+                }
+                catch (_a) {
+                    pending = null;
+                    until = x.now + 5000;
+                    show(2);
+                }
+            },
+        };
+    }
+
+    // Indexed messages shared through RR17_D1_5_VNOTICE. Zero clears a refusal.
+    const vnavNotices = [
+        '', 'NO FPL', 'CHECK VNAV', 'CHECK NAV', 'CHECK AP', 'AP MODE',
+        'LOWER ALT', 'SET ALT', 'NO AT ALT', 'CHECK PATH', 'BELOW PATH',
+        'STEEP PATH', 'GP ACTIVE', 'CHECK MOD', 'VNAV OFF', 'PLAN CHG',
+    ];
+    function vnavRefusal(message) {
+        switch (message) {
+            case 'CHECK GPS NAV': return 3;
+            case 'CHECK AP AIRBORNE': return 4;
+            case 'CHECK AP MODE': return 5;
+            case 'SET LOWER ALT': return 6;
+            case 'SET ALT SEL': return 7;
+            case 'NO AT CONSTRAINT': return 8;
+            case 'CHECK PATH':
+            case 'CHECK GUIDANCE': return 9;
+            case 'BELOW PATH': return 10;
+            case 'PATH TOO STEEP': return 11;
+            case 'GP ACTIVE': return 12;
+            case 'CHECK MOD': return 13;
+            default: return 2;
+        }
+    }
+
     const angleDiff = (a, b) => Math.abs(((a - b + 540) % 360) - 180);
     // WTLine can replace the runway leg with a generated TF with verticalAngle=0.
     // Read the actual angle and threshold crossing altitude from that same runway
@@ -1622,6 +2127,7 @@
         const ln = new s.LNavComputer(0, bus, planner, undefined, {});
         let gps = null, owns = false, lock = false, last = 0, wp = '', revision = -1, lastTracked = -Infinity;
         const vertical = d6Vertical(read, write, (k, v) => SimVar.SetSimVarValue('K:' + k, 'number', v));
+        const ils = createIls(s, read, write, (k, v) => SimVar.SetSimVarValue('K:' + k, 'number', v));
         const gp = createGlidepath(s, read, write, pub, (k, v) => SimVar.SetSimVarValue('K:' + k, 'number', v), vertical);
         write('VSTATE', 0);
         write('GUIDE', 0);
@@ -1629,10 +2135,14 @@
         const press = () => read('L:RR17_LNAV_PRESS');
         const wanted = () => read('L:RR17_LNAV_WANT') === 1;
         const clearRequest = () => SimVar.SetSimVarValue('L:RR17_LNAV_WANT', 'number', 0);
+        const verticalPress = () => read('L:RR17_VNAV_PRESS');
+        let seenVertical = verticalPress();
         let seen = press(), noticeUntil = 0;
         clearRequest();
         write('LNAV', 0);
+        write('VNOTICE', 0);
         function release() {
+            ils.reset();
             gp.reset();
             vertical.stop(0);
             if (owns)
@@ -1759,6 +2269,7 @@
                 changing: !!(h.editingPlan || h.loading || repo.planInMod.get()),
             };
             gp.update(sample);
+            ils.update(Object.assign(Object.assign({}, sample), { changing: sample.changing || !!h.editing || vertical.active() || gp.active() }));
             if (path && path.buffered && gp.active() && !gp.tracking() && vertical.active()) {
                 // Remove the advisory +120 ft buffer at the FAF during an armed
                 // intercept, while respecting its published minimum altitude.
@@ -2063,6 +2574,40 @@
         }
         const key = (i, k) => 'L:RR17_D6_' + i + '_' + k;
         async function poll() {
+            // Use CDU AUTO VS with the same constraint, altitude and capture checks.
+            // A stale press or two taps within one poll must never engage guidance.
+            const verticalId = verticalPress();
+            if (Number.isInteger(verticalId) && verticalId !== seenVertical) {
+                const count = (verticalId - seenVertical + 65536) % 65536;
+                seenVertical = verticalId;
+                const age = read('E:SIMULATION TIME', 'seconds') - read('L:RR17_VNAV_TIME');
+                const serial = read('L:RR17_VNAV_SERIALHI') * 1e6 + read('L:RR17_VNAV_SERIAL');
+                if (count !== 1 || !(age >= -0.1 && age < 1.5))
+                    return;
+                if (!h.alive || !h.published || h.rrWriting || h.loading || serial !== h.lastSerial) {
+                    write('VNOTICE', 15);
+                    return;
+                }
+                if (vertical.active()) {
+                    // A separate approach arm belongs to APR. Leave it intact.
+                    vertical.stop(0);
+                    write('VNOTICE', 14);
+                    return;
+                }
+                if (lock || h.editing || ln.isAwaitingCalculate || !h.d6Good) {
+                    write('VNOTICE', 2);
+                    return;
+                }
+                try {
+                    await action(12);
+                    write('VNOTICE', 0);
+                }
+                catch (error) {
+                    h.lastError = String(error.message || error);
+                    write('VNOTICE', vnavRefusal(h.lastError));
+                }
+                return;
+            }
             // Only an explicit click starts FOLLOW. Do not infer intent from NAV or AP
             // state. Ignore stale requests, and never queue one behind a route change.
             const id = press();
@@ -2158,6 +2703,8 @@
             close() {
                 if (owns)
                     release();
+                else
+                    ils.reset();
                 subs.forEach((x) => x.destroy());
             },
         };
@@ -2341,6 +2888,7 @@
             if (this.alive)
                 return;
             this.alive = true;
+            this.align = createAlignment();
             this.published = false;
             this.next = 0;
             window.RR17D5 = this;
@@ -2350,6 +2898,9 @@
             super.Update();
             const now = Date.now();
             this.updateTraffic(now);
+            // Ground alignment remains available during SDK boot and without a route.
+            if (this.alive && this.align)
+                this.align(now).catch(() => { });
             if (this.alive && this.d6 && this.published && !this.loading) {
                 try {
                     this.d6.step(now);

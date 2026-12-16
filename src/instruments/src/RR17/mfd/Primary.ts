@@ -1,6 +1,15 @@
+import { altitudeDisplay, altitudeValue, reference } from '../shared/FlightDisplay';
+import { ilsDisplay } from '../shared/Ils';
+import { vnavNotices } from '../shared/VnavPanel';
 import type { Side, SimRead } from '../shared/Types';
 import { rrNavDisplay } from '../shared/NavDisplay';
-export function rrPfd(g: CanvasRenderingContext2D, read: SimRead, bg: number, side: Side) {
+export function rrPfd(
+  g: CanvasRenderingContext2D,
+  read: SimRead,
+  bg: number,
+  side: Side,
+  instrument: object = g
+) {
   const W = '#ffffff',
     H = '#ffffff',
     G = '#00ff11',
@@ -63,20 +72,22 @@ export function rrPfd(g: CanvasRenderingContext2D, read: SimRead, bg: number, si
     g.fillText(String(s), x, y);
   }
   const copilot = side === 'CP',
-    ref = ft('L:C17_Alt_Set_' + (copilot ? 'CP' : 'P'));
+    state = reference(read, side),
+    heights = altitudeDisplay(read, side, instrument),
+    approach = ilsDisplay(read);
   const roll = deg('ATTITUDE INDICATOR BANK DEGREES'),
     pit = deg('ATTITUDE INDICATOR PITCH DEGREES');
   const speed = on('PARTIAL PANEL AIRSPEED') ? null : get('AIRSPEED INDICATED', 'knots');
-  const alt = on('PARTIAL PANEL ALTIMETER') ? null : ft('INDICATED ALTITUDE');
+  const alt = heights.primary;
   const vs = on('PARTIAL PANEL VERTICAL VELOCITY') ? null : get('VERTICAL SPEED', 'feet per minute');
-  const ra = ft('RADIO HEIGHT'),
+  const ra = heights.ra,
     mach = get('AIRSPEED MACH', 'mach'),
-    hdg = deg('PLANE HEADING DEGREES GYRO');
-  const fd = ap('FLIGHT DIRECTOR ACTIVE'),
+    hdg = state.heading;
+  const fd = ap('FLIGHT DIRECTOR ACTIVE:' + (copilot ? 2 : 1)),
     master = ap('MASTER'),
     nav = ap('NAV1 LOCK'),
     gps = get('GPS DRIVES NAV1', 'Bool');
-  const loc = on('HSI HAS LOCALIZER'),
+  const loc = approach.localizer || on('HSI HAS LOCALIZER'),
     ils = ap('APPROACH HOLD');
   const speedSet = get('AUTOPILOT AIRSPEED HOLD VAR', 'knots'),
     altSet = ft('AUTOPILOT ALTITUDE LOCK VAR');
@@ -96,7 +107,7 @@ export function rrPfd(g: CanvasRenderingContext2D, read: SimRead, bg: number, si
     g.lineCap = 'butt';
     g.lineJoin = 'round';
     // The simulator reports nose-down as positive pitch; use Delta's same sign conventions.
-    if (ok(pit) && ok(roll) && !on('PARTIAL PANEL ATTITUDE')) {
+    if (state.attitude && ok(pit) && ok(roll)) {
       g.save();
       g.translate(cx, cy);
       g.beginPath();
@@ -108,27 +119,29 @@ export function rrPfd(g: CanvasRenderingContext2D, read: SimRead, bg: number, si
       g.save();
       g.rotate(roll * D);
       g.translate(0, -pit * ky);
-      g.save();
-      g.globalAlpha *= ok(bg) ? trim(bg, 0.1, 1) : 1;
-      g.fillStyle = '#2584ae';
-      g.fillRect(-250, -1500, 500, 1500);
-      g.fillStyle = '#9d612e';
-      g.fillRect(-250, 0, 500, 1500);
-      g.restore();
-      line(W, 3, [-244, 0, 244, 0]);
-      for (let a = -90; a <= 90; a += 2.5) {
-        if (!a || Math.abs(pit + a) > 21) continue;
-        const y = -a * ky,
-          s = a > 0 ? 1 : -1;
-        for (let d = -1; d <= 1; d += 2) {
-          if (a % 5 && Math.abs(a) > 2.5) continue;
-          const out = a % 5 ? 91 : a % 10 ? 132 : 139,
-            inn = a % 5 ? 53 : a % 10 ? 61 : 78;
-          if (s === 1) line(W, 3, [d * inn, y, d * out, y]);
-          else for (let x = inn; x < out; x += 23) line(W, 3, [d * x, y, d * Math.min(x + 15, out), y]);
-          line(W, 3, [d * out, y, d * out, y + s * 15]);
-          if (Math.abs(a) > 30) line(W, 3, [d * inn, y, d * (inn - 14), y + s * 16]);
-          if (a % 10 === 0) t(Math.abs(a), d * 164, y, 23, W);
+      if (!state.prealign) {
+        g.save();
+        g.globalAlpha *= ok(bg) ? trim(bg, 0.1, 1) : 1;
+        g.fillStyle = '#2584ae';
+        g.fillRect(-250, -1500, 500, 1500);
+        g.fillStyle = '#9d612e';
+        g.fillRect(-250, 0, 500, 1500);
+        g.restore();
+        line(W, 3, [-244, 0, 244, 0]);
+        for (let a = -90; a <= 90; a += 2.5) {
+          if (!a || Math.abs(pit + a) > 21) continue;
+          const y = -a * ky,
+            s = a > 0 ? 1 : -1;
+          for (let d = -1; d <= 1; d += 2) {
+            if (a % 5 && Math.abs(a) > 2.5) continue;
+            const out = a % 5 ? 91 : a % 10 ? 132 : 139,
+              inn = a % 5 ? 53 : a % 10 ? 61 : 78;
+            if (s === 1) line(W, 3, [d * inn, y, d * out, y]);
+            else for (let x = inn; x < out; x += 23) line(W, 3, [d * x, y, d * Math.min(x + 15, out), y]);
+            line(W, 3, [d * out, y, d * out, y + s * 15]);
+            if (Math.abs(a) > 30) line(W, 3, [d * inn, y, d * (inn - 14), y + s * 16]);
+            if (a % 10 === 0) t(Math.abs(a), d * 164, y, 23, W);
+          }
         }
       }
       g.restore();
@@ -190,7 +203,10 @@ export function rrPfd(g: CanvasRenderingContext2D, read: SimRead, bg: number, si
       }
       line(W, 3, [-13, -267, 13, -267, 0, -239], B);
       g.restore();
-    } else t('ATT', cx, cy, 34, R);
+    } else {
+      line(W, 4, [357, cy, 371, cy, 387, cy + 18, cx, cy + 4, 413, cy + 18, 429, cy, 443, cy]);
+      if (!state.off) t('ATT', cx, cy - 61, 30, R);
+    }
     // Selected targets park at scale limits. Current IAS and BA stay in fixed windows.
     function chevron(x, raw, d, c) {
       const y = trim(raw, 121, 521);
@@ -207,21 +223,24 @@ export function rrPfd(g: CanvasRenderingContext2D, read: SimRead, bg: number, si
         if (a % 20 === 0 && Math.abs(y - cy) > 48) t(a, 98, y, 28, W, 'right');
       }
     }
-    // Uniform 100 ft divisions, major marks every 500 feet.
-    function ordinate(n) {
-      return n * 0.175;
-    }
+    const scale = 0.87;
     if (ok(alt)) {
-      const center = ordinate(alt);
-      for (let a = Math.floor((alt - 1100) / 20) * 20; a <= alt + 1100; a += 20) {
-        if (a < -1000 || a > 50000) continue;
-        const step = 100;
-        if (a % step) continue;
-        const y = cy + center - ordinate(a);
-        if (y < 129 || y > 524) continue;
-        const major = a % (5 * step) === 0;
+      heights.ticks(230, (a, shift, major) => {
+        const y = cy + shift * scale;
+        if (y < 129 || y > 524) return;
         line(H, 2.5, [642, y, major ? 670 : 659, y]);
         if (major && Math.abs(y - cy) > 53) t(a, 787, y, 26, H, 'right');
+      });
+      if (heights.radar) {
+        const floor = cy + heights.shift(alt) * scale;
+        for (let y = floor; y < 508; y += 15) line(R, 3, [642, y, 659, y + 14]);
+      }
+      if (heights.difference !== null && ok(heights.difference)) {
+        const y = cy + heights.shift(heights.difference) * scale;
+        if (y > 128 && y < 523) {
+          line(C, 3, [642, y, 687, y]);
+          if (heights.marker) t(heights.marker, 628, y, 20, C);
+        }
       }
     }
     line(
@@ -233,21 +252,16 @@ export function rrPfd(g: CanvasRenderingContext2D, read: SimRead, bg: number, si
       ],
       B
     );
-    line(
-      H,
-      3,
-      [640, 324, 659, 302, 729, 302, 729, 282, 788, 282, 788, 366, 729, 366, 729, 346, 659, 346],
-      B
-    );
+    line(H, 3, [640, 324, 659, 302, 729, 302, 729, 282, 788, 282, 788, 366, 729, 366, 729, 346, 659, 346], B);
     t(
-      ok(speed) ? Math.round(Math.max(0, speed)) : '---',
+      ok(speed) ? (speed < 40 ? '' : Math.round(speed)) : '---',
       112,
       325,
       44,
       ok(speed) ? (on('OVERSPEED WARNING') ? R : G) : A,
       'right'
     );
-    const ba = ok(alt) ? (Math.abs(alt) < 50 ? Math.round(alt) : Math.round(alt / 10) * 10) : null;
+    const ba = ok(alt) ? Number(altitudeValue(alt)) : null;
     t(
       ok(ba) ? ba : '----',
       782,
@@ -258,7 +272,8 @@ export function rrPfd(g: CanvasRenderingContext2D, read: SimRead, bg: number, si
     );
     if (ok(speed) && speedSet > 0 && !ap('MACH HOLD'))
       chevron(146, cy + (speedSet - speed) * 4.7, -1, iasMode ? G : C);
-    if (ok(alt) && ok(altSet)) chevron(637, cy + ordinate(alt) - ordinate(altSet), 1, altMode ? G : C);
+    if (ok(alt) && ok(altSet) && !heights.radar)
+      chevron(637, cy + heights.shift(alt - altSet) * scale, 1, altMode ? G : C);
     // The scales follow this seat's NAV DISPLAY selector. The FMA below stays on the coupled source.
     function deviation(x, y, vertical, n) {
       g.save();
@@ -275,7 +290,9 @@ export function rrPfd(g: CanvasRenderingContext2D, read: SimRead, bg: number, si
       }
       g.restore();
     }
-    if (source.supported) deviation(400, 575, false, source.cdi);
+    if (state.noTaxi || state.off) {
+      for (let i = -2; i <= 2; i++) circle(cx + 50 * i, 575, 6, W);
+    } else if (source.supported) deviation(400, 575, false, source.cdi);
     const gpState = get('L:RR17_D1_5_GP_STATE', 'number');
     if (source.loc) deviation(617, cy, true, source.gsi);
     else if (
@@ -292,7 +309,7 @@ export function rrPfd(g: CanvasRenderingContext2D, read: SimRead, bg: number, si
         deviation(610, cy, true, -119 * (dev / scale));
     }
     // Bottom magnetic heading strip, 5 degree ticks, shortest-turn parking.
-    if (ok(hdg) && !on('PARTIAL PANEL HEADING')) {
+    if (ok(hdg) && !state.disagree && !on('PARTIAL PANEL HEADING')) {
       for (let i = Math.ceil((hdg - 25) / 5) * 5; i <= hdg + 25; i += 5) {
         const x = 400 + (i - hdg) * 6.3;
         line(W, 2.7, [x, i % 10 ? 697 : 686, x, 711]);
@@ -307,14 +324,41 @@ export function rrPfd(g: CanvasRenderingContext2D, read: SimRead, bg: number, si
         line(navCol, 3, [x - 10, 671, x + 10, 671]);
         line(navCol, 3, [x, 661, x, 681]);
       }
-    } else t('HDG', 400, 710, 28, R);
+    }
+    function alertText(text: string, y: number, size: number, color: string) {
+      g.save();
+      g.fillStyle = color;
+      g.textAlign = 'center';
+      g.textBaseline = 'middle';
+      g.font = 'italic ' + size + 'px Consolas, "Lucida Console", monospace';
+      g.fillText(text, cx, y);
+      g.restore();
+    }
+    if (state.noTaxi) alertText('NO TAXI', 210, 60, '#ff4039');
+    else if (heights.callout) t(heights.callout, cx, 222, 36, A);
+    if (state.disagree) alertText('HEADING', 624, 49, '#ffe52d');
     t('VV', 619, 562, 25, G, 'left');
     t(ok(vs) ? Math.round(vs / 20) * 20 : '---', 786, 562, 26, ok(vs) ? G : A, 'right');
-    const raClr = ok(ra) ? (ok(ref) && ref > 0 && ra <= ref ? A : G) : R;
-    t('RA', 619, 599, 25, raClr, 'left');
-    t(ok(ra) ? Math.round(Math.max(0, ra)) : '---', 786, 599, 26, raClr, 'right');
-    if (ok(mach) && ok(speed)) t('M ' + mach.toFixed(2), 15, 599, 25, G, 'left');
-    t(source.name, 150, 566, 22, source.supported ? navCol : A, 'left');
+    const raClr = heights.refRadio && heights.below ? A : G;
+    if (heights.radar) {
+      t('BA', 619, 111, 23, G, 'left');
+      t(altitudeValue(heights.ba), 786, 111, 24, ok(heights.ba) ? G : R, 'right');
+      t('RA', 705, 285, 18, raClr);
+    } else {
+      t('RA', 619, 599, 25, raClr, 'left');
+      if (ok(ra)) t(altitudeValue(ra), 786, 599, 26, raClr, 'right');
+      else {
+        frame(680, 588, 104, 22, R);
+        for (let x = 680; x <= 762; x += 21) line(R, 2, [x, 588, x + 21, 610]);
+      }
+    }
+    if (heights.target) {
+      t(heights.label, 619, 635, 22, C, 'left');
+      t(heights.target + ' ' + heights.suffix, 786, 635, 22, C, 'right');
+    }
+    if (ok(mach) && mach >= 0.4 && ok(speed))
+      t('M' + mach.toFixed(3).replace(/^0/, ''), 15, 599, 25, G, 'left');
+    t(state.noTaxi && source.gps ? 'MSN' : source.name, 150, 566, 22, source.supported ? navCol : A, 'left');
     if (!source.supported) t('NOT BUILT', 150, 599, 20, A, 'left');
     else {
       if (source.ident) t(source.ident.slice(0, 8), 150, 596, 20, navCol, 'left');
@@ -323,7 +367,7 @@ export function rrPfd(g: CanvasRenderingContext2D, read: SimRead, bg: number, si
         t('D' + (dist < 100 ? dist.toFixed(1) : Math.round(dist)), 150, 624, 22, navCol, 'left');
     }
     const baro = get('KOHLSMAN SETTING HG:' + (copilot ? '2' : '1'), 'inches of mercury');
-    if (ok(baro) && baro > 0) t(baro.toFixed(2), 785, 635, 23, G, 'right');
+    if (ok(baro) && baro > 0) t(baro.toFixed(2), 785, 672, 23, G, 'right');
     const force = get('G FORCE', 'G Force');
     if (ok(force) && (force >= 1.4 || force <= 0.8) && get('SIM ON GROUND', 'Bool') === 0)
       t(force.toFixed(1) + ' G', 785, 713, 26, G, 'right');
@@ -337,6 +381,7 @@ export function rrPfd(g: CanvasRenderingContext2D, read: SimRead, bg: number, si
       }
       t(s, x + 78, y + 16, 24, G);
     }
+    const vState = get('L:RR17_D1_5_VSTATE', 'number');
     const vSet = get('AUTOPILOT VERTICAL HOLD VAR', 'feet per minute');
     const mSet = get('AUTOPILOT MACH HOLD VAR', 'mach');
     if (ap('TAKEOFF POWER ACTIVE')) t('TOGA', 236, 28, 24, C);
@@ -348,28 +393,47 @@ export function rrPfd(g: CanvasRenderingContext2D, read: SimRead, bg: number, si
     else if (altMode) pitch = 'ALT' + (ok(altSet) ? ' ' + Math.round(altSet) : '');
     else if (ap('FLIGHT LEVEL CHANGE')) pitch = 'FLC';
     else if (ap('VERTICAL HOLD'))
-      pitch =
-        (get('L:RR17_D1_5_VSTATE', 'number') === 2 ? 'VNAV' : 'VS') +
-        (ok(vSet) ? ' ' + Math.round(vSet) : '');
+      pitch = (vState === 2 ? 'VNAV' : 'VS') + (ok(vSet) ? ' ' + Math.round(vSet) : '');
     else if (ap('PITCH HOLD')) pitch = 'PITCH';
     fma(pitch, 626, 13, !altMode && ok(altSet) ? 'ALT ' + fmt(Math.round(altSet / 100), 3) : '');
-    const lateral = hdgMode
-      ? 'HDG' + (ok(hdgSet) ? ' ' + fmt(Math.round(hdgSet) % 360, 3) : '')
-      : nav
-        ? gps === 0 && loc
-          ? 'LOC'
-          : navId || 'NAV'
-        : ap('WING LEVELER')
-          ? 'LVL'
-          : '';
-    fma(lateral, 17, 676);
+    const following =
+      gps === 1 &&
+      nav &&
+      get('L:RR17_D1_5_GUIDE', 'number') === 1 &&
+      get('L:RR17_D1_5_TRACK', 'number') === 1;
+    const lateral = approach.captured
+      ? 'LOC'
+      : hdgMode
+        ? 'HDG' + (ok(hdgSet) ? ' ' + fmt(Math.round(hdgSet) % 360, 3) : '')
+        : nav && !(gps === 0 && loc)
+          ? following
+            ? 'LNAV'
+            : navId || 'NAV'
+          : ap('WING LEVELER')
+            ? 'LVL'
+            : '';
+    fma(lateral, 17, 676, approach.armed ? 'LOC ARM' : '');
+    if (approach.armed && !lateral) t('LOC ARM', 96, 695, 22, W);
+    if (approach.category) t(approach.category, 98, 85, 24, approach.issue ? A : C);
+    const info = approach.notice || approach.issue;
+    if (info) t(info, 98, 111, 20, approach.code === 1 ? W : approach.code === 7 ? G : A);
     const request = get('L:RR17_D1_5_LNAV', 'number');
     const notice = ['', 'LNAV WAIT', 'AP OFF', 'ON GROUND', 'CHECK LEG', 'APPR ACTIVE', 'CHECK GPS'][request];
     if (notice) t(notice, 98, 653, 20, request === 1 ? C : A);
-    if (ils && !ap('TAKEOFF POWER ACTIVE'))
-      t(ap('GLIDESLOPE ACTIVE') ? 'G/S' : ap('GLIDESLOPE ARM') ? 'GS ARM' : 'APPR', 236, 28, 22, C);
+    if (ils && !ap('TAKEOFF POWER ACTIVE')) {
+      if (!ap('GLIDESLOPE ACTIVE')) t(ap('GLIDESLOPE ARM') ? 'GS ARM' : 'APPR', 236, 28, 22, W);
+    }
+    const refusal = get('L:RR17_D1_5_VNOTICE', 'number');
+    const stamp = get('L:RR17_VNAV_TIME', 'number');
+    const now = get('E:SIMULATION TIME', 'seconds');
+    const message = refusal && vnavNotices[refusal];
+    if (message && ok(stamp) && ok(now) && now >= stamp && now - stamp < 5) {
+      t(message, 700, 86, 20, refusal === 14 ? W : A);
+    } else if (vState === 1 && !ap('GLIDESLOPE ACTIVE') && gpState !== 2) {
+      t('VNAV ARM', 700, 86, 20, W);
+    }
     // The shared mode indication remains independent of each seat's NAV selector.
-    if (gpState === 1 && gps === 1) t('GP ARM', cx, 29, 24, C);
+    if (gpState === 1 && gps === 1) t('GP ARM', cx, 29, 24, W);
     else if (gpState === 2 && gps === 1) t('GP', cx, 29, 24, G);
     else if (gpState === 3) t('CHECK GP', cx, 29, 24, A);
     else if (gpState === 4) t('HANDOFF', cx, 29, 24, A);

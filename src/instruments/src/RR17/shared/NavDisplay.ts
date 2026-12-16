@@ -28,7 +28,8 @@ export function rrNavDisplay(read: SimRead, side: Side, mission = rrNext(read)):
     ['NAV1 LOCK', 'APPROACH HOLD', 'GLIDESLOPE ARM', 'GLIDESLOPE ACTIVE'].some(
       (k) => read('AUTOPILOT ' + k, 'Bool') === 1
     );
-  const pos = auto ? rx : knob || 0;
+  const pair = !manual && !knob && drives === 0 && read('L:RR17_CAT_II', 'Bool') === 1;
+  const pos = pair ? (side === 'CP' ? 2 : 1) : auto ? rx : knob || 0;
   const finite = (n: unknown) => (typeof n === 'number' && Number.isFinite(n) ? n : null);
   const miles = (d: number) => (d >= 0 ? finite(d) : null);
   const empty: Source = {

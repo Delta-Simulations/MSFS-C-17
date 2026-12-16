@@ -81,26 +81,28 @@ export function drawTraffic(
   const pos = { lat: read('PLANE LATITUDE', 'degrees'), lon: read('PLANE LONGITUDE', 'degrees') };
   const heading = read('PLANE HEADING DEGREES TRUE', 'degrees');
   const ground = frame.status === 'GROUND' || !!read('SIM ON GROUND', 'Bool');
-  if (centered) {
-    g.fillStyle = ground || frame.status === 'LIVE' ? cyan : amber;
-    const available = frame.status === 'LIVE' && [pos.lat, pos.lon, heading].every(Number.isFinite);
-    g.textAlign = 'left';
-    g.fillText(
-      ground ? 'TFC STBY' : available ? 'TCAS TA/RA' : frame.status === 'LIVE' ? 'TFC POS' : 'TFC WAIT',
-      25,
-      704
-    );
+  const validPosition =
+    [pos.lat, pos.lon, heading].every(Number.isFinite) && Math.abs(pos.lat) <= 90 && Math.abs(pos.lon) <= 180;
+  const live = frame.status === 'LIVE' && validPosition;
+  if (map || !live || ground) {
+    const label = ground
+      ? 'TFC STBY'
+      : live
+        ? 'TCAS TA/RA'
+        : frame.status === 'LIVE'
+          ? 'TFC POS'
+          : 'TFC WAIT';
+    g.fillStyle = ground || live ? cyan : amber;
+    if (centered) {
+      g.textAlign = 'left';
+      g.fillText(label, 25, 704);
+    } else if (map) {
+      g.textAlign = 'right';
+      g.fillText(label, 756, 43);
+    } else g.fillText(label, 400, 472);
     g.textAlign = 'center';
   }
-  if (ground || frame.status !== 'LIVE' || ![pos.lat, pos.lon, heading].every(Number.isFinite)) {
-    if (!centered && (!map || !ground)) {
-      g.fillStyle = ground ? cyan : amber;
-      g.fillText(
-        ground ? 'TFC STBY' : frame.status === 'LIVE' ? 'TFC POS' : 'TFC WAIT',
-        map ? 705 : 400,
-        map ? 612 : 472
-      );
-    }
+  if (ground || !live) {
     g.restore();
     return;
   }

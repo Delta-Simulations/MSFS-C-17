@@ -18,7 +18,22 @@ module.exports = function approach(g, xml) {
               (E:SIMULATION TIME,seconds) (&gt;L:RR17_GP_TIME,number)
               (L:RR17_GP_PRESS,number) 1 + 65536 % (&gt;L:RR17_GP_PRESS,number)
             } els{
-              (K:AP_APR_HOLD) ! (&gt;K:AP_APR_HOLD)
+              (L:RR17_D1_5_ILS_PLAN,number) 1 ==
+              (A:GPS DRIVES NAV1,bool)
+              (L:RR17_D1_5_ILS_STATUS,number) 1 == or and
+              (A:AUTOPILOT APPROACH HOLD,bool)
+              (A:AUTOPILOT APPROACH ARM,bool) or
+              (A:AUTOPILOT GLIDESLOPE ARM,bool) or
+              (A:AUTOPILOT GLIDESLOPE ACTIVE,bool) or ! and if{
+                (E:SIMULATION TIME,seconds) (&gt;L:RR17_ILS_TIME,number)
+                (L:RR17_D1_5_SERIALHI,number) (&gt;L:RR17_ILS_SERIALHI,number)
+                (L:RR17_D1_5_SERIAL,number) (&gt;L:RR17_ILS_SERIAL,number)
+                (L:RR17_CAT_II,bool) (&gt;L:RR17_ILS_CAT,number)
+                (L:RR17_D1_5_LEG,number) (&gt;L:RR17_ILS_LEG,number)
+                (L:RR17_ILS_PRESS,number) 1 + 65536 % (&gt;L:RR17_ILS_PRESS,number)
+              } els{
+                (K:AP_APR_HOLD) ! (&gt;K:AP_APR_HOLD)
+              }
             }
           `;
   return { g, xml: xml.replace(block, (_, before, after) => before + code + after) };
