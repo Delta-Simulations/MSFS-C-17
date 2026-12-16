@@ -37,6 +37,7 @@ run('overhead');
 run('environment');
 run('reservoirs');
 run('zone-controls');
+run('starter-lenses');
 run('wing-flex');
 run('liner');
 run('inlet-effect');

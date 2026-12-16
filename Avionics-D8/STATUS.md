@@ -25,4 +25,4 @@ A file hash confirms the installation on disk. A runtime check is still needed f
 
 Reproduce the reported autopilot roll in a controlled offline simulator session. Investigate departure drift separately. Verify actual course tracking before testing coupled CAT I or II approaches. Automatic flare, touchdown and rollout are unimplemented. Investigate GPU device removals separately from the access violation seen on the KMIA flight. The reports do not identify a specific package as the cause.
 
-Check the standby compass reflection and engine starter handle indication in the cockpit. The Charleston variation does not add inlet water or dust effects. Cargo animation work remains paused.
+The reflective part with two crosshairs is the fixed head-alignment mirror. The standby compass is on a separate hinge. **OFFLINE ONLY** for the four clear starter lenses. With cockpit power, verify each handle lights amber only for its own active starter or during the common lamp test. The Charleston variation does not add inlet water or dust effects. Cargo animation work remains paused.
