@@ -8,7 +8,7 @@ Experimental overlay for the installed Delta Simulations C-17 **4.7.0**. Use onl
 
 - **OFFLINE ONLY**. All four CDUs start green in both the 2020 and 2024 profiles. To change one display, press IDX, R4 (CONFIGURATION), then R5 (DU COLOR). The other three displays should keep their colors.
 - **PROVEN IN SIM** on the preceding MSFS 2024 build. EXEC accepted KHST - PBI - KMCO and KHST - FLL - PBI - TRV - MLB - OMN - KJAX. Both lower CDUs shared the same active route on each run, and the pilot CDU showed AVIONICS MATCH.
-- **OFFLINE ONLY**. The CAT I/II animation passed its geometry test. The selector did not respond in the 2024 cockpit test. Coupled approaches remain unverified. A separate right roll after autopilot engagement remains unexplained. Start with parked display and route checks.
+- **OFFLINE ONLY**. The CAT I/II selector now uses a fixed click area for both Legacy and Lock interaction modes. The previous switch did not respond during the MSFS 2024 test. With the aircraft parked, click the lever twice and verify it moves right to CAT II and back left to CAT I without engaging AP or APR. The geometry check covers all 101 animation frames. A live click test is still pending. Coupled approaches remain unverified. A separate right roll after autopilot engagement remains unexplained. Start with parked display and route checks.
 
 ## Install
 Download the Avionics-D8 folder, including the overlay and source subfolders. Use Node.js 24 on Windows. Close MSFS and run these commands from this directory, substituting the path to your installed aircraft folder containing manifest.json.

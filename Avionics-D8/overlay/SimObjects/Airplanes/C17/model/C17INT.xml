@@ -4291,12 +4291,19 @@
           </UseTemplate>
 
           <!-- RR17 approach category -->
-<UseTemplate Name="GENERIC_Toggle_Switch_Template">
-  <ANIM>(L:RR17_CAT_II, Bool) ! 100 *</ANIM>
-  <NODE_ID>Switch_CPIT_EPC_FLOOD.016</NODE_ID>
-  <TOOLTIPID>CAT I / CAT II</TOOLTIPID>
-  <INTERACT_CODE>(L:RR17_CAT_II, Bool) ! (&gt;L:RR17_CAT_II, Bool)</INTERACT_CODE>
-</UseTemplate>
+<Component ID="RR17_CAT_LEVER" Node="Switch_CPIT_EPC_FLOOD.016">
+  <UseTemplate Name="ASOBO_GT_Anim_Code">
+    <ANIM_NAME>Switch_CPIT_EPC_FLOOD.016</ANIM_NAME>
+    <ANIM_LENGTH>100</ANIM_LENGTH>
+    <ANIM_CODE>(L:RR17_CAT_II, Bool) ! 100 *</ANIM_CODE>
+  </UseTemplate>
+</Component>
+<Component ID="RR17_CAT_SELECTOR" Node="RR17_CAT_SELECTOR">
+  <UseTemplate Name="ASOBO_GT_Interaction_LeftSingle_Code">
+    <TOOLTIPID>CAT I / CAT II</TOOLTIPID>
+    <LEFT_SINGLE_CODE>(L:RR17_CAT_II, Bool) ! (&gt;L:RR17_CAT_II, Bool)</LEFT_SINGLE_CODE>
+  </UseTemplate>
+</Component>
 <!-- /RR17 approach category -->
 <UseTemplate Name="GENERIC_Toggle_Switch_Template">
             <ANIM>(L:C17_AP_PILOT_SEL, bool) 100 *</ANIM>
