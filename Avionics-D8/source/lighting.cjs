@@ -50,9 +50,9 @@ module.exports = function lighting(g, xml) {
     xml = xml.replace(old, () => block);
   } else xml = xml.replace(anchor, () => block + nl + anchor);
 
-  // The original sheet is already green. Trim red while retaining enough
-  // blue for the cool night lettering. Existing dimmer code stays intact.
-  letters.emissiveFactor = [0.48, 1, 0.86];
+  // The previous blue channel made the lit pedestal look cyan in MSFS.
+  // Leave the unlit legends, key bodies and dimmer independent of the tint.
+  letters.emissiveFactor = [0.22, 1, 0.18];
   ink.emissiveTexture = { ...map };
   ink.emissiveFactor = [1, 0.4, 0.08];
   return { g, xml };

@@ -30,7 +30,7 @@ function rr17AfcsWindows({
   // Delta has no separate bug-set flag. Keep a preselected heading visible,
   // treating zero as unset until heading hold confirms a north target.
   const set = inRange(AP_HDG, 0, 360) && (AP_HDG !== 0 || on(HDG_LOCK));
-  const heading = set ? String(Math.round(AP_HDG) % 360).padStart(3, '0') + 'M' : '---';
+  const heading = set ? ('00' + (Math.round(AP_HDG) % 360)).slice(-3) + 'M' : '---';
   text(292, 555, 40, heading, 'middle');
 
   // The small digits are the lower three places, even on a two-digit target.
@@ -43,7 +43,7 @@ function rr17AfcsWindows({
       return;
     }
     if (signed && n !== 0) text(x - 42, 553, 30, n < 0 ? '-' : '+');
-    const magnitude = String(Math.abs(n)).padStart(3, '0');
+    const magnitude = Math.abs(n) < 100 ? ('00' + Math.abs(n)).slice(-3) : String(Math.abs(n));
     const upper = (!signed && n < 0 ? '-' : '') + magnitude.slice(0, -3);
     for (let i = upper.length; i < 2; i++) {
       text(x - 2 - i * 20, 552, 27, '-');

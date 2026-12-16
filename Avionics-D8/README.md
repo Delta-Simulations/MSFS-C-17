@@ -2,6 +2,8 @@
 
 Experimental overlay for the installed Delta Simulations C-17 **4.7.0**. Use only with Microsoft Flight Simulator. **OFFLINE ONLY** for the TypeScript build. The [original D8 branch](https://github.com/Im561/MSFS-C-17/tree/avionics-d8/Avionics-D8) remains available for comparison. The overlay includes the preceding avionics work, so D7 is unnecessary.
 
+**OFFLINE ONLY** - The common readout now uses the same power circuit as the overhead display material. Check the parking brake message in the center window, the standby engine panel, total fuel, radio and AFCS windows in the powered cockpit. The pedestal legend tint also needs a day and night check.
+
 ## Install
 Download the Avionics-D8 folder, including the overlay and source subfolders. Use Node.js 24 on Windows. Close MSFS and run these commands from this directory, substituting the path to your installed aircraft folder containing manifest.json.
 
@@ -51,7 +53,7 @@ OFFLINE ONLY for the revised importer. The tablet loads H1Routes.js and shares t
 
 **OFFLINE ONLY** — The hidden RR17_D5 instrument runs one SDK TrafficInstrument and TCAS II on a separate bus, including with an empty flight plan. All four displays read the same output. In flight, select PPI for TFC or ND for MAP. Hollow and filled diamonds indicate other and proximate aircraft. An amber circle indicates a TA. A red square indicates an RA. The text gives the SDK command, relative height in hundreds of feet, and an arrow for a climb or descent of at least 500 ft/min. Ground mode suppresses traffic. The display sends no commands to the autopilot. TFC WAIT means a fresh traffic sample is missing. A current empty report is valid. TCAS now uses the simulator environment clock (E:ABSOLUTE TIME).
 
-**OFFLINE ONLY** — WXR and MAP retain range rings and WX ON when weather is selected. A wait or fault indication means that a simulator image is still missing. WX ON alone does not confirm precipitation. The PFD and ND use the selected NAV receiver. ENG shows the Delta EPR target when set. Elapsed time covers the current display session. An asterisk marks Delta's oil quantity estimate.
+**OFFLINE ONLY** — WXR and MAP retain range rings and WX ON when weather is selected. A wait or fault indication means that a simulator image is still missing. WX ON alone does not confirm precipitation. The PFD and ND use the selected NAV receiver. ENG shows the Delta EPR target when set. The normal ENG timer covers the current display session. An asterisk marks Delta's oil quantity estimate.
 
 **OFFLINE ONLY** - ENG cycles between four EPR bars, expanded engine data and twelve oil gauges. Expanded ENG puts EPR above N1 and fuel flow below EGT. On CFG, move one control and return it to neutral. Its white travel limits should appear on the deflected side and clear at neutral. Green bars follow measured travel. The two brake readings use the MSFS 2024 left and right temperature channels in degrees Celsius.
 
@@ -77,7 +79,7 @@ OFFLINE ONLY for the revised importer. The tablet loads H1Routes.js and shares t
 
 ### Centered map and engine display
 
-**OFFLINE ONLY** — Repeated ND presses cycle forward MAP, compass, CHART and centered MAP. The centered view uses a heading-up rose and four dotted rings at fifths of the selected range. It shares the forward view's RDR, range and declutter controls. The active waypoint block shows distance and signed cross-track error. ETA and TTG are estimates to that waypoint at the current ground speed. The PFD has softer sky and ground colors. The expanded ENG page groups four C-17 engines under green scales, with white readings unless an alert or data flag applies.
+**OFFLINE ONLY** — Repeated ND presses cycle forward MAP, compass, CHART and centered MAP. The centered view uses a heading-up rose and four dotted rings at fifths of the selected range. It shares the forward view's RDR, range and declutter controls. The active waypoint block shows distance and signed cross-track error. ETA and TTG are estimates to that waypoint at the current ground speed. The PFD has softer sky and ground colors. Expanded ENG uses 12 continuous white arcs and stacked white parameter labels. Reverser indications clear the LIMIT and RATING lines. The high N1 elapsed display remains on normal ENG only.
 
 **OFFLINE ONLY** — On either MAP, a thin cyan curve projects measured motion up to 45 seconds ahead, limited to a 90-degree turn and the displayed range. It hides below 15 knots and when shorter than the aircraft symbol. It can appear with no route. The magenta line is the planned path. The curve sends no flight commands.
 

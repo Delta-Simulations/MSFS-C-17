@@ -244,7 +244,8 @@ for (const [i,label] of ['MAN','DRT','MCT','INT','MAX'].entries()) {
   assert(mode.text.some(t => t.value === label && t.color === cyan));
 }
 
-for (const mode of [3, 4]) {
+{
+  const mode = 3;
   const signals = {
     'L:C17_ENG_SET_EPR': 1.6,
     'L:AP N1 rating display': 1.35,
@@ -261,9 +262,11 @@ for (const mode of [3, 4]) {
   assert(render(mode, signals).labels.includes('RATING  1.35'));
   assert(render(mode, {}).labels.includes('RATING  NOT SET'));
 }
-// Expanded ENG keeps the four engines aligned, including UNLK and REV.
-// The center column names jet-engine parameters. Missing values have no pointer.
-const expanded = render(4, {
+// Expanded ENG. The four physical columns and the centre stack stay in
+// place even if individual senders are missing or a reverser is stowed.
+const expandedSignals = {
+  'L:C17_ENG_SET_EPR': 1.6,
+  'L:AP N1 rating display': 1.35,
   'TURB ENG N1:1': 83.6,
   'TURB ENG N1:2': 100.6,
   'TURB ENG N1:3': 14.7,
@@ -277,72 +280,125 @@ const expanded = render(4, {
   'TURB ENG PRESSURE RATIO:1': 1.29,
   'TURB ENG PRESSURE RATIO:2': 1.71,
   'TURB ENG FUEL FLOW PPH:1': 4131,
+  'TURB ENG REVERSE NOZZLE PERCENT:1': 0,
   'TURB ENG REVERSE NOZZLE PERCENT:2': 80,
   'TURB ENG REVERSE NOZZLE PERCENT:3': 100,
-}, { seconds: 200 });
-const columns = expanded.text.filter(t => t.y === 118).sort((a,b) => a.x - b.x);
-assert.deepEqual(columns.map(t => t.value), ['1', 'UNLK', 'REV', '4']);
-const values = (y) => expanded.text.filter(t => t.y === y && t.x !== 400);
-for (const [y, readings, colors] of [
-  [266, ['83.6', '100.6', '14.7', '---'], [white, red, yellow, muted]],
-  [399, ['93.6', '100.1', '53.9', '---'], [white, red, yellow, muted]],
-  [532, ['482', '630', '495', '---'], [white, yellow, red, muted]],
-]) {
-  const row = values(y + 29);
-  assert.deepEqual(row.map(t => t.value), readings);
-  assert.deepEqual(row.map(t => t.color), colors);
-  for (const [i, {x}] of columns.entries()) {
-    const arcs = expanded.strokes.filter(({path:[p]}) => p[0] === 'arc' && p[1] === x && p[2] === y);
-    assert.equal(arcs.length, 1);
-    assert.equal(arcs[0].color, white);
+};
+const clock = {seconds: 200};
+const expanded = render(4, expandedSignals, clock);
+const values = (page, y) => page.text.filter(t => t.y === y && t.x !== 400 && t.value !== '');
+const centerLabels = [
+  [182,'EPR'], [232,'N1'], [258,'%'], [284,'RPM'], [398,'N2'], [424,'%'], [450,'RPM'],
+  [578,'EGT'], [604,celsius], [693,'FF'], [720,'PPH'],
+];
+const empty = render(4, {});
+const deg = Math.PI / 180;
+const close = (a,b) => Math.abs(a-b) < 1e-6;
+const needles = (page,x,y) => page.strokes.filter(({path:[a]}) => a[0]==='move' && a[1]===x && a[2]===y);
+for (const page of [expanded,empty]) {
+  const labels = page.text.filter(t => t.x === 400 && t.y >= 182).sort((a,b)=>a.y-b.y);
+  assert.deepEqual(labels.map(t=>[t.y,t.value]), centerLabels);
+  assert(labels.every(t=>t.color===white && t.align==='center'));
+  assert(!page.text.some(t=>t.color===green && /^[1-4]$/.test(t.value)));
+  assert(!page.labels.some(t=>/ELAPSED|\d\d:\d\d|---|NOT SET/.test(t)));
+  assert(!page.strokes.some(({path:[a,b]})=>b && Math.abs(b[1]-a[1])>700 && a[2]===b[2]));
+  for (const x of centers) for (const y of [268,434,600]) {
+    const arcs = page.strokes.filter(({path:[p]})=>p[0]==='arc' && p[1]===x && p[2]===y);
+    assert.equal(arcs.length,1);
+    assert.equal(arcs[0].color,white);
     const [, , , radius, start, end] = arcs[0].path[0];
-    const rad = Math.PI / 180;
-    assert.equal(start, 155 * rad);
-    assert.equal(end, 315 * rad);
-    // The red radial mark uses the same clock sweep as the needle. During
-    // start EGT has the lower, existing 495 C limit.
-    const threshold = y === 266 ? 100.5 : y === 399 ? 100 : i === 2 ? 495 : 655;
-    const limitAngle = (155 + 160 * threshold / (y === 532 ? 720 : 110)) * rad;
-    const markerX = x + (radius + 10) * Math.cos(limitAngle);
-    const markerY = y + (radius + 10) * Math.sin(limitAngle);
-    assert(expanded.strokes.some(({color,path:[,tip]}) =>
-      color === red && tip && Math.abs(tip[1]-markerX)<1e-6 && Math.abs(tip[2]-markerY)<1e-6));
-    const pointers = expanded.strokes.filter(({path:[p]}) => p[0] === 'move' && p[1] === x && p[2] === y);
-    assert.deepEqual(pointers.map(s => s.color), i === 3 ? [] : [colors[i]]);
-    if (i !== 3) {
-      const [, tipX, tipY] = pointers[0].path[1];
-      const angle = (155 + 160 * Number(readings[i]) / (y === 532 ? 720 : 110)) * rad;
-      assert(Math.abs(tipX - x - (radius - 3) * Math.cos(angle)) < 1e-6);
-      assert(Math.abs(tipY - y - (radius - 3) * Math.sin(angle)) < 1e-6);
+    assert.equal(radius,66);
+    assert(close(start,158*deg) && close(end,313*deg));
+    // Exclude ticks inside the arc, while permitting the small outer marks.
+    const marks = page.strokes.filter(({path:[a,b]}) =>
+      b && a[0]==='move' && Math.hypot(a[1]-x,a[2]-y)>1 && Math.hypot(a[1]-x,a[2]-y)<74);
+    assert(marks.length > 0);
+    for(const {path:[a,b]} of marks) {
+      assert(close(Math.hypot(a[1]-x,a[2]-y),64));
+      assert(close(Math.hypot(b[1]-x,b[2]-y),74));
     }
-    assert(row[i].align === 'center' && row[i].x > x);
+    assert.equal(needles(empty,x,y).length,0);
   }
 }
-assert.deepEqual(values(178).map(t => [t.value, t.color]), [
-  ['1.29', white], ['1.71', yellow], ['---', muted], ['---', muted],
-]);
-assert.deepEqual(values(681).map(t => t.value), ['4130', '---', '---', '---']);
-for (const y of [178, 681]) assert.deepEqual(values(y).map(t => t.x), columns.map(t => t.x));
-assert.deepEqual(expanded.text.filter(t => t.x === 400 && t.y >= 178).map(t => t.value),
-  ['EPR','N1','% RPM','N2','% RPM','EGT',celsius,'FF','PPH']);
-assert.deepEqual(expanded.text.filter(t => t.y > 590 && t.x === 400).map(t => t.value), ['FF','PPH']);
-const unlocked = render(4, Object.fromEntries([1,2,3,4].map(i=>['TURB ENG REVERSE NOZZLE PERCENT:'+i, 42])));
-assert.deepEqual(unlocked.text.filter(t=>t.value==='UNLK' && t.color===yellow).map(t=>t.x), centers);
-for (const label of ['N1', 'N2', '% RPM', 'EGT', String.fromCharCode(176) + 'C', 'EPR', 'FF', 'PPH']) {
-  assert(expanded.text.some(t => t.value === label && t.x === 400 && t.color === green));
+assert(empty.text.some(t=>t.value.trim()==='RATING' && t.color===cyan));
+assert(!empty.labels.some(s=>/UNLK|REV|MAX EGT/.test(s)));
+assert(!empty.text.some(t=>t.y>=182 && t.x!==400 && t.value.trim()));
+assert.deepEqual(expanded.text.filter(t=>['UNLK','REV'].includes(t.value)).map(t=>[t.x,t.y,t.value,t.color]),
+  [[285,60,'UNLK',yellow],[515,60,'REV',cyan]]);
+const unlocked = render(4, Object.fromEntries([1,2,3,4].map(i=>['TURB ENG REVERSE NOZZLE PERCENT:'+i,42])));
+assert.deepEqual(unlocked.text.filter(t=>t.value==='UNLK' && t.color===yellow && t.y===60).map(t=>t.x), centers);
+assert(unlocked.labels.includes('LIMIT') && !unlocked.labels.some(t=>t.includes('1.70')));
+const fullHeader = render(4, {...expandedSignals, 'TURB ENG REVERSE NOZZLE PERCENT:1':42,
+  'TURB ENG REVERSE NOZZLE PERCENT:4':100, 'GENERAL ENG EXHAUST GAS TEMPERATURE:4':661});
+// Allow for the stroke and the full text height on either side of the header.
+const caps = fullHeader.strokes.map(s=>s.path[0]).filter(p=>p[0]==='arc' && p[2]<110);
+assert.equal(caps.length,8);
+for (const [,x,y,r] of caps) {
+  assert(y-r-2 >= 16, 'Reverser clipped at top of glass');
+  for (const t of fullHeader.text.filter(t=>/^(LIMIT|MAX EGT|RATING)/.test(t.value))) {
+    const top = t.y-parseFloat(t.font.split(' ')[1])/2;
+    assert(top-(y+r+2) >= 12, 'Header touches the reverser at '+x);
+  }
 }
-assert.equal(
-  expanded.strokes.filter(({ path: [a, b] }) => b && Math.abs(b[1] - a[1]) > 700 && a[2] === b[2]).length,
-  0,
-  'Expanded ENG should have no full-width horizontal dividers'
-);
-assert(expanded.labels.includes('MAX EGT  630' + String.fromCharCode(176) + 'C'));
-assert(expanded.labels.includes('HI N1 ELAPSED 00:00'));
-for (const t of expanded.text) {
-  const size = parseFloat(t.font.split(' ')[1]);
-  const width = t.value.length * size * 0.64;
-  const left = t.x - (t.align === 'right' ? width : t.align === 'left' ? 0 : width / 2);
-  assert(left >= 0 && left + width <= 800 && t.y - size / 2 >= 0 && t.y + size / 2 <= 760, t.value);
+assert(expanded.text.some(t=>/^LIMIT\s+1\.70$/.test(t.value) && t.color===white));
+assert(expanded.text.some(t=>/^RATING\s+1\.60$/.test(t.value) && t.color===cyan));
+const mirror = render(4,{...expandedSignals,'L:C17_ENG_SET_EPR':0});
+assert(mirror.text.some(t=>/^RATING\s+1\.35$/.test(t.value) && t.color===cyan));
+assert.deepEqual(values(expanded,182).map(t=>[t.x,t.value,t.color]), [[126,'1.29',white],[285,'1.71',yellow]]);
+assert.deepEqual(values(expanded,706).map(t=>[t.x,t.value,t.color]), [[126,'4130',white]]);
+for (const [y, readings, colors] of [
+  [268, ['83.6','100.6','14.7'], [white,red,yellow]],
+  [434, ['93.6','100.1','53.9'], [white,red,yellow]],
+  [600, ['482','630','495'], [white,yellow,red]],
+]) {
+  const row = values(expanded,y+29);
+  assert.deepEqual(row.map(t=>t.value),readings);
+  assert.deepEqual(row.map(t=>t.color),colors);
+  assert.deepEqual(row.map(t=>t.x),centers.slice(0,3).map(x=>x+12));
+  for (const [i,x] of centers.entries()) {
+    const scale = y === 600 ? 720 : 110;
+    const angle = value => (158 + 155*value/scale)*deg;
+    const limit = angle(y===268 ? 100.5 : y===434 ? 100 : i===2 ? 495 : 655);
+    assert(expanded.strokes.some(({color,path:[,tip]})=>color===red && tip &&
+      close(tip[1],x+74*Math.cos(limit)) && close(tip[2],y+74*Math.sin(limit))));
+    const pointers=needles(expanded,x,y);
+    assert.deepEqual(pointers.map(s=>s.color),i===3 ? [] : [colors[i]]);
+    if(i===3) continue;
+    const [,u,v]=pointers[0].path[1], a=angle(Number(readings[i]));
+    assert(close(u,x+63*Math.cos(a)) && close(v,y+63*Math.sin(a)));
+  }
+}
+// A real zero is meaningful for a stopped engine. A missing sender is not.
+const stopped = render(4,{
+  'TURB ENG N1:1':0, 'TURB ENG N2:1':0, 'GENERAL ENG EXHAUST GAS TEMPERATURE:1':0,
+  'TURB ENG FUEL FLOW PPH:1':0, 'TURB ENG PRESSURE RATIO:1':0,
+  'TURB ENG N1:2':NaN, 'TURB ENG N2:2':Infinity, 'TURB ENG REVERSE NOZZLE PERCENT:2':-1,
+});
+for (const [y,reading] of [[297,'0.0'],[463,'0.0'],[629,'0'],[706,'0']]) {
+  assert.deepEqual(values(stopped,y).map(t=>t.value),[reading]);
+}
+assert.deepEqual(values(stopped,182),[]);
+assert(!stopped.labels.some(s=>/UNLK|REV|MAX EGT/.test(s)));
+const belowLimit = render(4,{'GENERAL ENG EXHAUST GAS TEMPERATURE:1':625});
+assert(!belowLimit.labels.some(s=>s.includes('MAX EGT')));
+clock.seconds += 61;
+const overLimit = render(4,{...expandedSignals,'GENERAL ENG EXHAUST GAS TEMPERATURE:2':661},clock);
+assert(overLimit.text.some(t=>/^MAX EGT\s+661/.test(t.value) && t.value.endsWith(celsius) && t.color===red));
+assert(!overLimit.labels.some(t=>/ELAPSED|\d\d:\d\d/.test(t)));
+// Check text bounds, including the clearance between the header and EPR.
+for (const page of [expanded,empty,overLimit,unlocked,fullHeader]) {
+  const bounds = [];
+  for (const t of page.text) {
+    if (!t.value.trim()) continue;
+    const size = parseFloat(t.font.split(' ')[1]);
+    const width = t.value.length * size * 0.64;
+    const l = t.x - (t.align === 'right' ? width : t.align === 'left' ? 0 : width / 2);
+    const r = l+width, top=t.y-size/2, bottom=t.y+size/2;
+    assert(l>=0 && r<=800 && top>=0 && bottom<=760,t.value);
+    for(const a of bounds)
+      assert(l>=a.r || r<=a.l || top>=a.bottom || bottom<=a.top, t.value+' overlaps '+a.value);
+    bounds.push({l,r,top,bottom,value:t.value});
+  }
 }
 
 const oil = render(5, {

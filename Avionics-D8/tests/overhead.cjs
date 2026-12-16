@@ -81,7 +81,8 @@ if (process.argv[2]) {
   const original = fs.readFileSync(process.argv[2], 'utf8');
   const html = overhead.readout(original);
   assert.equal(overhead.readout(html), html);
-  assert.equal((html.match(/\.\.\.rr17OverheadText\(/g) || []).length, 28);
+  assert(!html.includes('...rr17OverheadText('));
+  assert.equal((html.match(/textAnchor: "end" \}, rr17OverheadText\(/g) || []).length, 28);
   const script = /<script id="READOUT_BUNDLED_LOGIC">([\s\S]*?)<\/script>/.exec(html)[1];
   new vm.Script(script);
   const start = html.indexOf('const Ap_Disp = ');
@@ -104,6 +105,7 @@ if (process.argv[2]) {
   const render = () => Array.from(ap().flat(Infinity)).filter(p => p && p.y <= 482 && p.x <= 746);
   const rows = render();
   assert.equal(rows.length, 28);
+  assert(rows.every(row => row.textAnchor === 'end' && Number.isInteger(row.x)));
   assert.equal(rows.filter(p => p.children === missing).length, 17);
   assert.deepEqual(rows.filter(p => p.y === 48).map(p => p.children), ['SRC 45', 'SRC 12']);
   assert.deepEqual(rows.filter(p => p.y === 425).map(p => p.children), data.hyd);

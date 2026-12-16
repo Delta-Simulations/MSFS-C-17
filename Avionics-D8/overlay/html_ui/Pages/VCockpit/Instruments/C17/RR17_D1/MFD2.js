@@ -3037,28 +3037,25 @@
         function dial(x, y, v, max, marks, color, precision, flag) {
             // Expanded ENG sweeps clockwise from lower left across the top, leaving the lower right for digits.
             // The oil page retains its original scale and needle convention.
-            const compact = mode === 4, r = compact ? 56 : 69, lo = compact ? 155 : 149, span = compact ? 160 : 153;
-            const ink = !good(v) ? D : compact && color === G ? W : color;
+            const expanded = mode === 4, r = expanded ? 66 : 69, lo = expanded ? 158 : 149, span = expanded ? 155 : 153;
+            const ink = !good(v) ? D : expanded && color === G ? W : color;
             function angle(t) {
                 return (lo + span * clamp(t / max, 0, 1)) * rad;
             }
-            arc(x, y, r, lo, lo + span, W, compact ? 3.5 : 3.3);
-            if (compact) {
-                for (let i = 1; i < 4; i++) {
-                    const a = angle((max * i) / 4), u = Math.cos(a), w = Math.sin(a);
-                    line(x + (r - 10) * u, y + (r - 10) * w, x + r * u, y + r * w, W, 3);
-                }
-            }
+            arc(x, y, r, lo, lo + span, W, expanded ? 5 : 3.3);
             marks.forEach(function (m) {
                 var a = angle(m[0]), u = Math.cos(a), w = Math.sin(a);
-                line(x + (r - 4) * u, y + (r - 4) * w, x + (r + 10) * u, y + (r + 10) * w, m[1], 4);
+                const inner = r - (expanded ? 2 : 4), outer = r + (expanded ? 8 : 10);
+                line(x + inner * u, y + inner * w, x + outer * u, y + outer * w, m[1], 4);
             });
             if (good(v)) {
                 var a = angle(v);
                 line(x, y, x + (r - 3) * Math.cos(a), y + (r - 3) * Math.sin(a), ink, 4);
             }
-            if (compact)
-                txt(num(v, precision), x + 12, y + 29, 29, ink);
+            if (expanded) {
+                if (good(v))
+                    txt(num(v, precision), x + 12, y + 29, 29, ink);
+            }
             else
                 txt(num(v, precision) + (flag && good(v) ? '*' : ''), x + 12, y + 31, 32, ink);
         }
@@ -3078,20 +3075,19 @@
                 labels('FUEL', 'USED', 690);
             }
             else {
-                // Fixed columns keep a reverser indication aligned with its engine.
-                for (const [i, e] of es.entries()) {
-                    if (e.rev === null || e.rev === 0)
-                        txt(i + 1, X[i], 118, 25, G);
-                }
-                const row = (name, unit, y) => {
-                    txt(name, 400, y, 26, G);
-                    txt(unit, 400, y + 29, 23, G);
+                // Fixed white legends remain on the glass when sensor values are absent.
+                const rpm = (name, y) => {
+                    txt(name, 400, y, 28);
+                    txt('%', 400, y + 26, 24);
+                    txt('RPM', 400, y + 52, 26);
                 };
-                txt('EPR', 400, 178, 26, G);
-                row('N1', '% RPM', 266);
-                row('N2', '% RPM', 399);
-                row('EGT', String.fromCharCode(176) + 'C', 532);
-                row('FF', 'PPH', 667);
+                txt('EPR', 400, 182, 28);
+                rpm('N1', 232);
+                rpm('N2', 398);
+                txt('EGT', 400, 578, 27);
+                txt('\u00b0C', 400, 604, 25);
+                txt('FF', 400, 693, 27);
+                txt('PPH', 400, 720, 26);
             }
             es.forEach(function (e, i) {
                 var x = X[i];
@@ -3106,24 +3102,23 @@
                     txt(good(e.used) ? Math.round(e.used / 10) * 10 : '---', x, 688, 29, good(e.used) ? G : D);
                 }
                 else {
-                    txt(num(e.epr, 2), x, 178, 29, good(e.epr) ? (e.epr > limit ? Y : W) : D);
-                    dial(x, 266, e.n1, 110, [
-                        [15, Y],
-                        [100.5, R],
-                    ], e.n1color, 1);
-                    dial(x, 399, e.n2, 110, e.start
+                    if (good(e.epr))
+                        txt(num(e.epr, 2), x, 182, 29, e.epr > limit ? Y : W);
+                    dial(x, 268, e.n1, 110, e.start ? [[15, Y], [100.5, R]] : [[100.5, R]], e.n1color, 1);
+                    dial(x, 434, e.n2, 110, e.start
                         ? [
                             [54, Y],
                             [100, R],
                         ]
                         : [[100, R]], e.n2color, 1);
-                    dial(x, 532, e.egt, 720, e.start
+                    dial(x, 600, e.egt, 720, e.start
                         ? [[495, R]]
                         : [
                             [625, Y],
                             [655, R],
                         ], e.ecolor);
-                    txt(good(e.flow) ? Math.round(e.flow / 10) * 10 : '---', x, 681, 29, good(e.flow) ? W : D);
+                    if (good(e.flow))
+                        txt(Math.round(e.flow / 10) * 10, x, 706, 29, W);
                 }
             });
         }
@@ -3198,7 +3193,7 @@
             // Mounted SYS!C17-SYS-ENG publishes the target and its display mirror.
             // The old standby display's SED mode is not a validity flag for this pair.
             const rating = (_a = bounded(get('L:C17_ENG_SET_EPR', 'number'), 0.85, limit)) !== null && _a !== void 0 ? _a : bounded(get('L:AP N1 rating display', 'number'), 0.85, limit);
-            var expanded = mode === 4, revY = expanded ? 118 : 92, headerY = expanded ? 31 : 155, hot = null;
+            var expanded = mode === 4, revY = expanded ? 60 : 92, headerY = expanded ? 121 : 155, hot = null;
             for (const [i, e] of es.entries()) {
                 if (e.rev !== null && e.rev > 0) {
                     var x = columns[i], col = e.rev >= 99 ? C : Y;
@@ -3213,17 +3208,19 @@
                 return e.n1 >= 99.5;
             }));
             var t = time('egtAt', !!hot);
-            if (max) {
-                if (expanded)
-                    txt('HI N1 ELAPSED ' + max, 400, 31, 20, C);
-                else
-                    txt('HI N1 ELAPSED ' + max, 50, 33, 25, C, 'left');
+            if (expanded) {
+                txt(es.some(e => good(e.epr)) ? 'LIMIT   ' + num(limit, 2) : 'LIMIT', 40, headerY, 22, W, 'left');
+                txt(good(rating) ? 'RATING  ' + num(rating, 2) : 'RATING', 40, headerY + 27, 22, C, 'left');
             }
-            txt('LIMIT   ' + num(limit, 2), 47, headerY, 26, W, 'left');
-            txt('RATING  ' + (good(rating) ? num(rating, 2) : 'NOT SET'), 47, headerY + 31, 26, good(rating) ? C : D, 'left');
+            else {
+                if (max)
+                    txt('HI N1 ELAPSED ' + max, 50, 33, 25, C, 'left');
+                txt('LIMIT   ' + num(limit, 2), 47, headerY, 26, W, 'left');
+                txt('RATING  ' + (good(rating) ? num(rating, 2) : 'NOT SET'), 47, headerY + 31, 26, good(rating) ? C : D, 'left');
+            }
             if (hot) {
                 txt('MAX EGT  ' + num(hot.egt) + String.fromCharCode(176) + 'C', 740, headerY, 24, hot.ecolor, 'right');
-                if (t)
+                if (!expanded && t)
                     txt('ELAPSED ' + t, 740, headerY + 31, 25, hot.ecolor, 'right');
             }
             if (mode === 3)

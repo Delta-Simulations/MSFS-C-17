@@ -106,10 +106,10 @@ if (process.argv[2]) {
   // Exercise the actual local center component. Simulate its two render
   // passes with local callbacks, without executing unrelated gauge logic.
   const build = vm.runInNewContext('(useSimVar, react, jsxRuntime) => {' + component('WACAP') + ' return WACAP; }', {});
-  function messages(values) {
+  function messages(values, coordinates = false) {
     const signals = { 'A:FUEL TOTAL QUANTITY WEIGHT': 90000, ...values };
     let state = [];
-    const el = (tag, props) => props.children;
+    const el = (tag, props) => tag === 'text' && coordinates ? [props.children, props.y] : props.children;
     const center = build((k) => [signals[k] ?? 0], {
       useState() { return [state, (next) => { state = next; }]; },
       useEffect(fn) { fn(); },
@@ -124,6 +124,13 @@ if (process.argv[2]) {
   }).sort(), expected);
   const test = messages({ 'L:C17_WACAP_Test': 1 });
   assert(expected.every((label) => test.includes(label)));
+  const lines = new Map(messages({ 'L:C17_WACAP_Test': 1 }, true));
+  assert.equal(lines.get('PARK BRAKE ON L, R'), 609);
+  assert.equal(lines.get('SPEED BRAKES'), 651);
+  assert.equal(lines.get('LANDING/TAXI LTS'), 735);
+  assert.equal(new Set(lines.values()).size, test.length);
+  assert([...lines.values()].every(y => y >= 609 && y <= 777));
+  assert.deepEqual(messages({ 'A:LIGHT TAXI ON:2': 1 }, true), [['LANDING/TAXI LTS', 735]]);
   for (const side of ['L', 'R']) {
     const key = 'L:C17_WACAP_VIEW_' + side;
     const name = side === 'L' ? 'WACAP_Left' : 'WACAP_Right';

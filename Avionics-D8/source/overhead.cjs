@@ -83,13 +83,14 @@ function readout(html) {
     [302, [152, 225, 320, 395]], [300, [504, 577]], [299, [678, 746]], [448, [145]]]) {
     row(y, xs, () => 'rrOH.missing');
   }
-  const text = /x:\s*(\d+),\s*y:\s*(\d+),\s*fontSize:\s*\d+,\s*(?:fill:\s*"#[0-9A-F]+",\s*)?className:\s*"OHPNL",\s*textAnchor:\s*"end",\s*children:\s*([^\r\n]+)/g;
+  const text = /\{\s*x:\s*(\d+),\s*y:\s*(\d+),\s*fontSize:\s*\d+,\s*(?:fill:\s*"#[0-9A-F]+",\s*)?className:\s*"OHPNL",\s*textAnchor:\s*"end",\s*children:\s*([^\r\n]+)\s*\}/g;
   part = part.replace(text, (_, x, y, old) => {
     const key = x + ',' + y;
     const args = slots.get(key);
     assert(args && /^(?:"-{3,6}"|APU_(?:EGT|PCT)|fuelDisplayMode .+)$/.test(old.trim()), 'Unknown overhead window ' + key);
     slots.delete(key);
-    return 'x: ' + x + ', y: ' + y + ', textAnchor: "end", ...rr17OverheadText(' + args + ')';
+    // Keep the shared Coherent gauge within Delta's ES2015 syntax.
+    return 'Object.assign({ x: ' + x + ', y: ' + y + ', textAnchor: "end" }, rr17OverheadText(' + args + '))';
   });
   assert.equal(slots.size, 0, 'Incomplete overhead mapping');
   return html.slice(0, start) + part + html.slice(end);
