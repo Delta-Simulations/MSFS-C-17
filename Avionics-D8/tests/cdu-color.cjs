@@ -3,16 +3,17 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
+const { profileBytes } = require('../source/profile.cjs');
 const root = path.join(__dirname, '../overlay/html_ui/Pages/VCockpit/Instruments/C17/RR_CENTER_01');
 const tags = ['LWR_P', 'LWR_CP', 'UPR_P', 'UPR_CP'];
 const colors = {
   AMBER: ['#241005', '#fff125', '#ffed20', '#482008'],
   GREEN: ['#010605', '#63ff4c', '#58f941', '#063609'],
 };
-async function check(tag, i) {
+async function check(sim, tag, i) {
   const head = i + 1;
-  const initial = tag.startsWith('UPR') ? 'AMBER' : 'GREEN';
-  const alternate = initial === 'AMBER' ? 'GREEN' : 'AMBER';
+  const initial = 'GREEN';
+  const alternate = 'AMBER';
   const brt = 'L:C17_DU_' + tag + '_BRT';
   const values = { 'L:C17_Cpit_Pacs': 1, [brt]: 67, ['CIRCUIT ON:' + (head + 69)]: 1 };
   const display = { style: {} };
@@ -41,7 +42,10 @@ async function check(tag, i) {
   };
   host.window = host;
   const file = path.join(root, tag + '.js');
-  vm.runInNewContext(fs.readFileSync(file, 'utf8'), host, { filename: file });
+  const rel = 'html_ui/Pages/VCockpit/Instruments/C17/RR_CENTER_01/' + tag + '.js';
+  const script = profileBytes(sim, rel, fs.readFileSync(file));
+  vm.runInNewContext(script.toString('utf8'), host, { filename: file });
+  assert.equal(host.rr17Sim2020 === true, sim === '2020', tag + ' profile ' + sim);
   const cdu = new Gauge();
   cdu.connectedCallback();
   const event = (key, n = head) => cdu.onInteractionEvent(['RR17_' + n + '_' + key]);
@@ -87,10 +91,10 @@ async function check(tag, i) {
   verify(initial, true);
   assert.deepEqual(writes, [], tag + ' display color must stay local');
 }
-Promise.all(tags.map(check))
+Promise.all(['2020', '2024'].flatMap((sim) => tags.map((tag, i) => check(sim, tag, i))))
   .then(() => {
     console.log(
-      'OFFLINE ONLY - four staged CDU palettes, inverse fields, local selection and brightness passed'
+      'OFFLINE ONLY - 2020 and 2024 CDUs start green on all four displays. Amber selection, inverse fields and brightness passed.'
     );
   })
   .catch((error) => {

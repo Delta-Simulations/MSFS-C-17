@@ -2478,7 +2478,7 @@
                 super(...arguments);
                 // Local to this display for the instrument session, independent of the
                 // selected page, material brightness, and the shared route.
-                this.amber = head > 2;
+                this.amber = false;
                 this.lamp = 'L:RR17_DU_' + tag + '_MSG';
                 this.root = null;
                 this.pickDirect = false;
