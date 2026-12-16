@@ -510,6 +510,46 @@
         };
     }
 
+    // One non-looping sound for each encounter, even if several intruders are
+    // acquired together. A TA becoming an RA and then a TA is still one encounter.
+    function trafficCallout() {
+        let announced = false;
+        let playing = false;
+        let clearSince;
+        let last = 0;
+        return (frame, now, enabled) => {
+            if (now < last || frame.status === 'GROUND') {
+                announced = false;
+                playing = false;
+                clearSince = undefined;
+            }
+            last = now;
+            if (!enabled)
+                playing = false;
+            if (frame.status !== 'LIVE') {
+                clearSince = undefined;
+                playing = false;
+                return 0;
+            }
+            const advisory = frame.targets.some(({ level }) => level === 2 || level === 3);
+            if (advisory) {
+                clearSince = undefined;
+                if (enabled && !announced) {
+                    announced = true;
+                    playing = true;
+                }
+            }
+            else if (announced) {
+                if (clearSince === undefined)
+                    clearSince = now;
+                if (now - clearSince >= 2000) {
+                    announced = false;
+                    playing = false;
+                }
+            }
+            return playing ? 1 : 0;
+        };
+    }
     // A private bus keeps the FMS's indicated altitude and route-dependent clock out of TCAS.
     // All classifications and maneuver commands come from MSFS SDK 2.3.3.
     function createTraffic(sdk, read) {
@@ -2842,7 +2882,24 @@
             this.trafficError = '';
             this.trafficDue = 0;
             this.sendingTraffic = false;
+            this.callout = trafficCallout();
             this.writeTraffic = trafficWriter((k, u, v) => SimVar.SetSimVarValue(k, u, v));
+        }
+        updateCallout(frame, now) {
+            // Only this gauge owns the audio edge. Audio failures must not block the MFD feed.
+            try {
+                const enabled = frame.status === 'LIVE' && !!SimVar.GetSimVarValue('L:C17_AURAL_ACTIVE', 'Bool');
+                const value = this.callout(frame, now, enabled);
+                if (value === this.lastCallout)
+                    return;
+                this.lastCallout = value;
+                Promise.resolve(SimVar.SetSimVarValue('L:RR17_AUDIO_TRAFFIC', 'number', value)).catch(() => {
+                    this.lastCallout = undefined;
+                });
+            }
+            catch (_a) {
+                this.lastCallout = undefined;
+            }
         }
         startTraffic(sdk) {
             if (this.traffic || typeof RegisterViewListener !== 'function')
@@ -2867,6 +2924,7 @@
             this.trafficDue = now + 250;
             try {
                 const frame = this.traffic.update();
+                this.updateCallout(frame, now);
                 this.sendingTraffic = true;
                 this.writeTraffic(frame, now).then(() => {
                     this.trafficError = '';
@@ -2920,6 +2978,7 @@
         }
         disconnectedCallback() {
             this.alive = false;
+            this.updateCallout({ status: 'GROUND', primary: '', secondary: '', targets: [] }, Date.now());
             if (this.traffic)
                 this.traffic.destroy();
             this.traffic = undefined;

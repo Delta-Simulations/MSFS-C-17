@@ -70,7 +70,7 @@ for (const device of [1, 2, 3, 4]) {
     assert(layer.visible, layer.error);
     assert.equal(layer.video, terrain ? 'TERR' : 'WX');
     assert.equal(component.props.reference.get(), terrain ? 'Plane' : 'Sea');
-    assert.deepEqual(component.props.earthColorsElevationRange.get(), terrain ? [-1500,2500] : [0,20000]);
+    assert.deepEqual(component.props.earthColorsElevationRange.get(), terrain ? [-2500.5,2500.5] : [0,20000]);
     assert.equal(layer.wxMode, terrain ? 'Off' : 'Horizontal');
     if (!terrain) {
       close(component.props.wxrMode.get().arcRadians, 2*Math.PI/3);

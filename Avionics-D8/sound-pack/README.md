@@ -25,4 +25,28 @@ The intermediate 3.2 build still uses the Delta bank. The 3.3 variant explicitly
 
 `install-v33.ps1` is a historical, receipt-specific upgrade for an exact installed 3.2 pair. The default mode verifies the pair without installing. It does not support a clean installation or upgrading an arbitrary version. Do not rebuild the old manifest to bypass a failed identity check.
 
-For the local 3.3 installation described in [the status report](../STATUS.md), run `node sound-pack/stage-cockpit-fix.cjs "$a" "$qa"` once to generate an **offline** repair in `charleston-v33/cockpit-fix-2`. The script checks the original aircraft, existing 3.3 receipt, generated cockpit model and both package trees. It writes three cockpit assets including the clear starter covers, the four MFD scripts at the paths the simulator actually used, and the Charleston sound definition without the repeating compass tick. Two updated layouts and a change manifest accompany those files. It leaves the simulator untouched. Apply only to matching versions with MSFS closed. Test all four active MFDs, the overhead, CAT detents and sound in a new session.
+## Charleston 3.3 repairs
+
+These steps apply only to a matching 3.3 installation with its original local receipts. They require a recent Node.js with `JSON.rawJSON`, PowerShell 7 and the local speech tools above. The stage commands write outside Community. Close MSFS before applying a patch. Each dry run checks both the original and replacement files. The installer saves the previous files and an installation receipt in the patch directory.
+
+1. Skip this step if `cockpit-fix-3` is already installed. The repair puts the four verified FlightDeck gauges at the base aircraft paths, updates the cockpit controls and overhead readout, removes the repeating compass tick and adds a locally generated “Traffic, traffic” cue. The shared D5 gauge triggers it once per airborne encounter when aural alerts are active.
+
+```powershell
+$community = Split-Path -Parent $a
+$patch = Join-Path $qa 'charleston-v33/cockpit-fix-3'
+node sound-pack/stage-cockpit-fix.cjs "$a" "$qa"
+./sound-pack/apply-cockpit-fix.ps1 -Patch $patch -Community $community
+```
+
+   After the dry run passes, repeat the last command with `-Install`. Check all four active MFDs, the overhead, CAT detents and sound in a new session.
+
+2. The normal terrain update applies to both copies of each MFD after the cockpit repair. If staging reports all gauges already match, stop here. Otherwise check the new patch with the terrain switch.
+
+```powershell
+$community = Split-Path -Parent $a
+$patch = Join-Path $qa 'charleston-v33/terrain-1'
+node sound-pack/stage-terrain.cjs "$a" "$qa"
+./sound-pack/apply-cockpit-fix.ps1 -Patch $patch -Community $community -Terrain
+```
+
+   After the dry run passes, repeat the last command with `-Install` and keep `-Terrain`. Check forward MAP, centered MAP and PPI with terrain selected. The [color table](../README.md#d8-navigation-and-terrain-revision) covers normal mode only.
