@@ -1,8 +1,14 @@
 # C-17 Avionics D8 for MSFS 2024 and 2020
 
-Experimental overlay for the installed Delta Simulations C-17 **4.7.0**. Use only with Microsoft Flight Simulator. **OFFLINE ONLY** for the TypeScript build. The [original D8 branch](https://github.com/Im561/MSFS-C-17/tree/avionics-d8/Avionics-D8) remains available for comparison. The overlay includes the preceding avionics work, so D7 is unnecessary.
+Experimental overlay for the installed Delta Simulations C-17 **4.7.0**. Use only with Microsoft Flight Simulator. The current build is for simulator testing. The [original D8 branch](https://github.com/Im561/MSFS-C-17/tree/avionics-d8/Avionics-D8) remains available for comparison. The overlay includes the preceding avionics work, so D7 is unnecessary.
 
 **OFFLINE ONLY** - The common readout now uses the same power circuit as the overhead display material. Check the parking brake message in the center window, the standby engine panel, total fuel, radio and AFCS windows in the powered cockpit. The pedestal legend tint also needs a day and night check.
+
+## Checks for this build
+
+- **OFFLINE ONLY**. All four CDUs start green in both the 2020 and 2024 profiles. To change one display, press IDX, R4 (CONFIGURATION), then R5 (DU COLOR). The other three displays should keep their colors.
+- **PROVEN IN SIM** on the preceding MSFS 2024 build. EXEC accepted KHST - PBI - KMCO and KHST - FLL - PBI - TRV - MLB - OMN - KJAX. Both lower CDUs shared the same active route on each run, and the pilot CDU showed AVIONICS MATCH.
+- **OFFLINE ONLY**. The CAT I/II animation passed its geometry test. The selector did not respond in the 2024 cockpit test. Coupled approaches remain unverified. A separate right roll after autopilot engagement remains unexplained. Start with parked display and route checks.
 
 ## Install
 Download the Avionics-D8 folder, including the overlay and source subfolders. Use Node.js 24 on Windows. Close MSFS and run these commands from this directory, substituting the path to your installed aircraft folder containing manifest.json.
@@ -23,6 +29,8 @@ Keep the backup printed by the installer. To restore with the sim closed, remove
     node install.cjs --sim=2020 --check
     node install.cjs --sim=2020
     node install.cjs --sim=2020 --verify
+
+If discovery fails, add the quoted path to the 2020 aircraft folder after `--sim=2020` in all three commands. The folder must contain the Delta 4.7.0 `manifest.json`.
 
 The profile adapts the legacy facility and route interfaces for WTLine. Use SIM PLAN for simple World Map routes and the aircraft tablet or CDU for procedures. No 2020 simulator flight has been verified. Terrain and weather require native map support in the selected simulator. The default profile is 2024.
 

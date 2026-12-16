@@ -266,7 +266,7 @@ export function registerCdu(head: 1 | 2 | 3 | 4, tag: 'LWR_P' | 'LWR_CP' | 'UPR_
   class RRDisplay extends BaseInstrument {
     // Local to this display for the instrument session, independent of the
     // selected page, material brightness, and the shared route.
-    amber = head > 2;
+    amber = false;
     lamp = 'L:RR17_DU_' + tag + '_MSG';
     recover?: number | null;
     root: HTMLElement | null = null;
