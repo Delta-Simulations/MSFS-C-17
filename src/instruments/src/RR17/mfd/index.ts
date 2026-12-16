@@ -1,6 +1,6 @@
 import { drawTraffic } from './Traffic';
 import { trafficReader } from '../shared/TrafficLink';
-import { rrAdjust } from './Controls';
+import { rrAdjust, wxMap } from './Controls';
 import type { RouteCache, DisplayRoute } from '../shared/Types';
 import { rrPfd } from './Primary';
 import { rrLayers, rrPpi } from './Layers';
@@ -242,13 +242,13 @@ export function registerMfd(device: 1 | 2 | 3 | 4) {
               g.beginPath();
               if (this.layers.video === 'WX') {
                 g.moveTo(400, 380);
-                g.arc(400, 380, 292, (-3 * Math.PI) / 4, -Math.PI / 4);
+                g.arc(400, 380, 292, -(Math.PI + wxMap.arc) / 2, (wxMap.arc - Math.PI) / 2);
               } else g.arc(400, 380, 292, 0, 2 * Math.PI);
               g.clip();
             } else if (this.layers.video === 'WX') {
               g.beginPath();
-              g.moveTo(400, 565);
-              g.arc(400, 565, 476, (-3 * Math.PI) / 4, -Math.PI / 4);
+              g.moveTo(400, wxMap.y);
+              g.arc(400, wxMap.y, wxMap.radius, -(Math.PI + wxMap.arc) / 2, (wxMap.arc - Math.PI) / 2);
               g.clip();
             }
             if (mode === 2 && this.layers.video === 'TERR') {
@@ -282,7 +282,7 @@ export function registerMfd(device: 1 | 2 | 3 | 4) {
             g.textAlign = 'left';
             const label = this.layers.visible
               ? video === 'WX'
-                ? 'WX ON   90 DEG'
+                ? 'WX ON   ' + wxMap.degrees + ' DEG'
                 : mode === 7
                   ? 'TERR MSL'
                   : 'TAWS'
@@ -296,7 +296,11 @@ export function registerMfd(device: 1 | 2 | 3 | 4) {
               g.strokeStyle = '#010308';
               g.strokeText(label, 25, 728);
             }
-            g.fillText(label, 25, mode === 7 ? 728 : centered ? 672 : 620);
+            if (mode === 2 && video === 'TERR' && this.layers.visible) {
+              g.fillStyle = '#65e7ff';
+              g.font = 'bold 23px Consolas, monospace';
+              g.fillText(label, 508, 29);
+            } else g.fillText(label, 25, mode === 7 ? 728 : centered ? 672 : 593);
           }
         } else if (mode >= 3 && mode <= 6) {
           if (this.mode !== mode) this.timers = {};

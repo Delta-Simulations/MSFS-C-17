@@ -17,7 +17,7 @@ const sdk = {
   Subject: observable, Vec2Subject: observable, ArraySubject: observable,
   Vec2Math: { create: (x, y) => [x, y] },
   BingComponent: {
-    DEFAULT_WEATHER_COLORS: [[1, 2]],
+    DEFAULT_WEATHER_COLORS: [[0,.5], [1,2.75], [2,12.5], [3,12.5]],
     rgbColor: (r, g, b) => r + 256 * g + 65536 * b,
     hexaToRGBColor: hex => parseInt(hex.slice(1), 16),
   },
@@ -72,6 +72,16 @@ for (const device of [1, 2, 3, 4]) {
     assert.equal(component.props.reference.get(), terrain ? 'Plane' : 'Sea');
     assert.deepEqual(component.props.earthColorsElevationRange.get(), terrain ? [-1500,2500] : [0,20000]);
     assert.equal(layer.wxMode, terrain ? 'Off' : 'Horizontal');
+    if (!terrain) {
+      close(component.props.wxrMode.get().arcRadians, 2*Math.PI/3);
+      for (const [gain, factor] of [1,.55,1.8,1].entries()) {
+        values['L:RR17_' + side + '_WX_GAIN'] = gain % 3;
+        update(11);
+        const bands = component.props.wxrColors.get();
+        assert.deepEqual(bands.map(b=>b[0]), [0,0xff24df39,0xff12e7ff,0xff1824fa]);
+        assert.deepEqual(bands.map(b=>b[1]), [.5,2.75,12.5,12.5].map(x=>x*factor));
+      }
+    }
     assert(surface.transform.includes(terrain ? 'rotate(-123deg)' : 'rotate(0deg)'));
     const w = parseFloat(surface.width), h = parseFloat(surface.height);
     close(w / 1.045, 584); close(h / 1.067, 584);
@@ -84,7 +94,15 @@ for (const device of [1, 2, 3, 4]) {
       close(component.pos.lat, 25.5); close(component.pos.long, -80.5);
     }
     update(2);
+    close((parseFloat(surface.top) + parseFloat(surface.height) / 2 - 73) / 1.067, terrain ? 565 : 445);
+    close(parseFloat(surface.width) / 1.045, terrain ? 1260 : 712);
     close(component.radius, 320 * 1852 * (terrain ? 630 : 476) / 476);
+    if (!terrain) {
+      update(10);
+      close(component.props.wxrMode.get().arcRadians, Math.PI/2);
+      update(2);
+      close(component.props.wxrMode.get().arcRadians, 2*Math.PI/3);
+    }
     update(11);
     close(component.radius, 320 * 1852);
   }

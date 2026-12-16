@@ -122,12 +122,16 @@ function test(legacy, native, wx) {
       Math.floor((ft - min) * colors.length / (max - min))))];
     const rgb = (hex) => S.BingComponent.hexaToRGBColor(hex);
     assert.equal(colors[0], rgb('#031828'));
-    for (const ft of [-5000, -1000]) assert.equal(at(ft), rgb('#ed2929'));
-    assert.equal(at(0), rgb('#fff03b'));
-    assert.equal(at(250), rgb('#e3b70c'));
-    assert.equal(at(500), rgb('#2bbb54'));
-    assert.equal(at(1500), rgb('#076043'));
-    for (const ft of [2000, 5000, 10267]) assert.equal(at(ft), rgb('#010509'));
+    const thresholds = [
+      [-5000, '#ed2929'], [100, '#fff03b'], [500, '#e3b70c'],
+      [1000, '#2bbb54'], [1500, '#076043'], [2000, '#010509'],
+    ];
+    for (let i = 0; i < thresholds.length; i++) {
+      const [lo, color] = thresholds[i];
+      const hi = (thresholds[i + 1]?.[0] ?? 10268) - 1;
+      for (const ft of [lo, lo + 1, hi])
+        assert.equal(at(ft), rgb(color), 'wrong terrain bin at ' + ft + ' ft');
+    }
   }
   checkClearance();
   tick(7);

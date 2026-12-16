@@ -4,6 +4,10 @@ Experimental overlay for the installed Delta Simulations C-17 **4.7.0**. Use onl
 
 **OFFLINE ONLY** - The common readout now uses the same power circuit as the overhead display material. Check the parking brake message in the center window, the standby engine panel, total fuel, radio and AFCS windows in the powered cockpit. The pedestal legend tint also needs a day and night check.
 
+## Charleston 3.3
+
+The [paint build](paint-8k/README.md) and the [personal audio build](sound-pack/README.md) are separate from the D8 cockpit installer. The repository includes source and tests. It excludes private recordings and the assembled personal packages. See [verification and open issues](STATUS.md) before testing.
+
 ## Checks for this build
 
 - **PROVEN IN SIM** on MSFS 2024 build `515c072`. All four CDUs reported green on the KMIA to KADW flight. **OFFLINE ONLY** for MSFS 2020 and individual color selection. Press IDX, R4 (CONFIGURATION), then R5 (DU COLOR) to change one display. The other three displays should keep their colors.

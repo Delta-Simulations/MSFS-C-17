@@ -10,10 +10,72 @@
         return [Math.sin(t) * nm, -Math.cos(t) * nm];
     }
 
+    // Shared by the native video surface, canvas mask, route and traffic layers.
+    // Keep MAP registration stable even between radar frames and in clear skies.
+    const wxMap = { y: 445, radius: 356, degrees: 120, arc: (2 * Math.PI) / 3 };
+    function rrVideo(mode, read, side) {
+        const key = 'L:RR17_' + side;
+        if (mode === 10)
+            return read(key + '_PPI_TERR', 'Bool') ? 'TERR' : 'WX';
+        if (mode === 7)
+            return 'TERR'; // The chart stays north-up.
+        if (mode !== 2 && mode !== 11)
+            return 'OFF';
+        switch (read(key + '_VIDEO', 'number')) {
+            case 1:
+                return 'OFF';
+            case 2:
+                return 'WX';
+            default:
+                return 'TERR';
+        }
+    }
+    function rrLevel(device, read) {
+        const key = 'L:RR17_MFD' + device;
+        const level = (name) => Math.max(-4, Math.min(4, read(key + name, 'number') || 0));
+        return { brightness: 1 + 0.16 * level('_BRT'), contrast: 1 + 0.12 * level('_BKGND') };
+    }
+    // Apply contrast to the whole instrument, including the native map behind the canvases.
+    // For runtimes without filter support use a neutral veil and change symbol intensity.
+    function rrAdjust(surface, device, read, g) {
+        const { brightness, contrast } = rrLevel(device, read);
+        if (surface.style &&
+            typeof CSS !== 'undefined' &&
+            CSS.supports &&
+            CSS.supports('filter', 'contrast(1.1)')) {
+            const value = brightness === 1 && contrast === 1
+                ? 'none'
+                : 'brightness(' + brightness + ') contrast(' + contrast + ')';
+            if (surface.style.filter !== value)
+                surface.style.filter = value;
+            return;
+        }
+        if (brightness === 1 && contrast === 1)
+            return;
+        g.save();
+        g.setTransform(1, 0, 0, 1, 0, 0);
+        g.globalAlpha = 1;
+        if (contrast < 1) {
+            g.fillStyle = 'rgba(110,110,110,' + (1 - contrast) * 0.62 + ')';
+            g.fillRect(0, 0, 1024, 1024);
+        }
+        const gain = brightness * Math.max(1, contrast);
+        if (gain < 1) {
+            g.fillStyle = 'rgba(0,0,0,' + (1 - gain) + ')';
+            g.fillRect(0, 0, 1024, 1024);
+        }
+        else if (gain > 1) {
+            g.globalCompositeOperation = 'lighter';
+            g.globalAlpha = Math.min(1, gain - 1);
+            g.drawImage(g.canvas, 0, 0);
+        }
+        g.restore();
+    }
+
     const cyan = '#65e7ff', amber = '#ffcc35', red = '#ff4444', black = '#010308';
-    function symbol(g, target, x, y) {
+    function symbol(g, target, x, y, forward) {
         const level = target.level;
-        const color = level === 3 ? red : level === 2 ? amber : cyan;
+        const color = level === 3 ? red : level === 2 ? amber : forward ? '#f3f6ff' : cyan;
         g.save();
         g.translate(x, y);
         g.beginPath();
@@ -97,7 +159,7 @@
             }
             else if (map) {
                 g.textAlign = 'right';
-                g.fillText(label, 756, 43);
+                g.fillText(label, 756, 59);
             }
             else
                 g.fillText(label, 400, 472);
@@ -108,7 +170,8 @@
             return;
         }
         const range = [5, 10, 20, 40, 80, 160, 320][read('L:RR17_' + side + '_RANGE', 'enum')] || 20;
-        const radius = centered ? 292 : map ? 476 : 296, cy = centered ? 380 : map ? 565 : 375;
+        const wx = mode === 2 && rrVideo(mode, read, side) === 'WX';
+        const radius = centered ? 292 : wx ? wxMap.radius : map ? 476 : 296, cy = centered ? 380 : wx ? wxMap.y : map ? 565 : 375;
         g.save();
         g.beginPath();
         if (map && !centered)
@@ -121,7 +184,7 @@
             const [u, v] = rrProject(pos, target, heading);
             if (Math.hypot(u, v) > range)
                 continue;
-            symbol(g, target, 400 + (u * radius) / range, cy + (v * radius) / range);
+            symbol(g, target, 400 + (u * radius) / range, cy + (v * radius) / range, mode === 2);
         }
         g.restore();
         const commands = [frame.primary, frame.secondary].filter(Boolean).map(commandText);
@@ -242,65 +305,6 @@
             last = stamp;
             return cache;
         };
-    }
-
-    function rrVideo(mode, read, side) {
-        const key = 'L:RR17_' + side;
-        if (mode === 10)
-            return read(key + '_PPI_TERR', 'Bool') ? 'TERR' : 'WX';
-        if (mode === 7)
-            return 'TERR'; // The chart stays north-up.
-        if (mode !== 2 && mode !== 11)
-            return 'OFF';
-        switch (read(key + '_VIDEO', 'number')) {
-            case 1:
-                return 'OFF';
-            case 2:
-                return 'WX';
-            default:
-                return 'TERR';
-        }
-    }
-    function rrLevel(device, read) {
-        const key = 'L:RR17_MFD' + device;
-        const level = (name) => Math.max(-4, Math.min(4, read(key + name, 'number') || 0));
-        return { brightness: 1 + 0.16 * level('_BRT'), contrast: 1 + 0.12 * level('_BKGND') };
-    }
-    // Apply contrast to the whole instrument, including the native map behind the canvases.
-    // For runtimes without filter support use a neutral veil and change symbol intensity.
-    function rrAdjust(surface, device, read, g) {
-        const { brightness, contrast } = rrLevel(device, read);
-        if (surface.style &&
-            typeof CSS !== 'undefined' &&
-            CSS.supports &&
-            CSS.supports('filter', 'contrast(1.1)')) {
-            const value = brightness === 1 && contrast === 1
-                ? 'none'
-                : 'brightness(' + brightness + ') contrast(' + contrast + ')';
-            if (surface.style.filter !== value)
-                surface.style.filter = value;
-            return;
-        }
-        if (brightness === 1 && contrast === 1)
-            return;
-        g.save();
-        g.setTransform(1, 0, 0, 1, 0, 0);
-        g.globalAlpha = 1;
-        if (contrast < 1) {
-            g.fillStyle = 'rgba(110,110,110,' + (1 - contrast) * 0.62 + ')';
-            g.fillRect(0, 0, 1024, 1024);
-        }
-        const gain = brightness * Math.max(1, contrast);
-        if (gain < 1) {
-            g.fillStyle = 'rgba(0,0,0,' + (1 - gain) + ')';
-            g.fillRect(0, 0, 1024, 1024);
-        }
-        else if (gain > 1) {
-            g.globalCompositeOperation = 'lighter';
-            g.globalAlpha = Math.min(1, gain - 1);
-            g.drawImage(g.canvas, 0, 0);
-        }
-        g.restore();
     }
 
     const valid = Number.isFinite;
@@ -1107,17 +1111,29 @@
     const minClearance = -1500;
     const maxClearance = 2500;
     function clearanceColor(ft) {
-        if (ft <= -1000)
-            return '#ed2929';
+        // Each entry covers [ft, ft + 100). Use the same clearance bands on
+        // every relative-terrain presentation. The weather palette is separate.
         if (ft < 100)
-            return '#fff03b';
+            return '#ed2929';
         if (ft < 500)
-            return '#e3b70c';
+            return '#fff03b';
         if (ft < 1000)
+            return '#e3b70c';
+        if (ft < 1500)
             return '#2bbb54';
         if (ft < 2000)
             return '#076043';
         return '#010509';
+    }
+    // Retain the SDK's four precipitation cutoffs including its transparent bin.
+    // Custom colors use the same packed RGBA layout as BingComponent.
+    function rrWxPalette(sdk, selected) {
+        const factor = [1, 0.55, 1.8][selected] || 1;
+        const colors = [0, 0xff24df39, 0xff12e7ff, 0xff1824fa];
+        const defaults = sdk.DEFAULT_WEATHER_COLORS;
+        return defaults.map(([color, cutoff], i) => [
+            defaults.length === 4 ? colors[i] : color, cutoff * factor,
+        ]);
     }
     // Native terrain and weather are behind both alternating Coherent canvases.
     function rrLayers(canvas, device) {
@@ -1217,7 +1233,7 @@
                 // intact for CHART and the transparent WX layer after leaving TAWS.
                 colors = sdk.ArraySubject.create(state.terrain.slice());
                 weather = sdk.Subject.create({ mode: EWeatherRadar.OFF, arcRadians: Math.PI / 2 });
-                wxColors = sdk.ArraySubject.create(Array.from(B.DEFAULT_WEATHER_COLORS));
+                wxColors = sdk.ArraySubject.create(rrWxPalette(B, 0));
                 const node = F.buildComponent(B, {
                     id: 'RR17_NATIVE_' + device + '_' + attempt,
                     mode: EBingMode.PLANE,
@@ -1323,11 +1339,10 @@
                     return;
                 }
                 const range = [5, 10, 20, 40, 80, 160, 320][read('L:RR17_' + side + (mode === 10 ? '_RADAR_RANGE' : '_RANGE'), 'enum')] || 20;
-                const radar = video === 'WX', ppi = mode === 10, chart = mode === 7, centered = mode === 11, scale = centered ? 292 : chart ? 360 : ppi ? (taws ? 515 : 590) : 476, half = centered ? scale : chart ? 405 : ppi ? 590 : radar ? 476 : 630, y = centered || chart ? 380 : ppi ? (taws ? 610 : 676) : 565;
+                const radar = video === 'WX', ppi = mode === 10, chart = mode === 7, centered = mode === 11, scale = centered ? 292 : chart ? 360 : ppi ? (taws ? 515 : 590) : radar ? wxMap.radius : 476, half = centered ? scale : chart ? 405 : ppi ? 590 : radar ? scale : 630, y = centered || chart ? 380 : ppi ? (taws ? 610 : 676) : radar ? wxMap.y : 565;
                 const selected = read('L:RR17_' + side + '_WX_GAIN', 'number') || 0;
                 if (radar && gain !== selected) {
-                    const factor = [1, 0.55, 1.8][selected] || 1;
-                    wxColors.set(window.rr17sdk.BingComponent.DEFAULT_WEATHER_COLORS.map((x) => [x[0], x[1] * factor]));
+                    wxColors.set(rrWxPalette(window.rr17sdk.BingComponent, selected));
                     gain = selected;
                     requested = now;
                     state.frameAt = 0;
@@ -1344,7 +1359,7 @@
                     elevation.set(taws ? minClearance : 0, taws ? maxClearance : 20000);
                     weather.set({
                         mode: radar ? EWeatherRadar.HORIZONTAL : EWeatherRadar.OFF,
-                        arcRadians: Math.PI / 2,
+                        arcRadians: radar && !ppi ? wxMap.arc : Math.PI / 2,
                     });
                     state.wxMode = weather.get().mode;
                     Object.assign(root.style, {
@@ -1521,7 +1536,7 @@
         const radar = mode === 10, traffic = mode === 8, Y = radar ? 676 : 375, R = radar ? 590 : 296;
         g.save();
         g.translate(400, Y);
-        g.strokeStyle = '#97aec4';
+        g.strokeStyle = radar ? white : '#97aec4';
         g.lineWidth = 2;
         if (radar) {
             if (layer.visible) {
@@ -1537,11 +1552,28 @@
             line(0, 0, 400, -400);
         }
         for (let i = 1; i <= 4; i++) {
-            g.setLineDash(i === 4 ? [] : [16, 11]);
+            g.setLineDash(i === 4 ? [] : radar ? [9, 6] : [16, 11]);
             g.beginPath();
             g.arc(0, 0, (R * i) / 4, radar ? (-3 * Math.PI) / 4 : 0, radar ? -Math.PI / 4 : 2 * Math.PI);
+            if (radar) {
+                g.strokeStyle = '#010308';
+                g.lineWidth = 5;
+                g.stroke();
+                g.strokeStyle = white;
+                g.lineWidth = 2;
+            }
             g.stroke();
-            text(String((r * i) / 4), -40, (-R * i) / 4 + 21, white, 18);
+            if (radar) {
+                const radius = (R * i) / 4;
+                const label = String((r * i) / 4);
+                const x = -radius * .5, y = -radius * Math.sqrt(.75);
+                g.fillStyle = '#010308';
+                g.fillRect(x - label.length * 6 - 3, y - 12, label.length * 12 + 6, 24);
+                g.textBaseline = 'middle';
+                text(label, x, y, white, 19);
+            }
+            else
+                text(String((r * i) / 4), -40, (-R * i) / 4 + 21, white, 18);
         }
         g.setLineDash([]);
         line(0, 20, 0, -26);
@@ -1977,7 +2009,7 @@
         var _a;
         const fmsNext = rrNext(read);
         const white = '#f3f6ff', grey = '#929eab', green = '#51ff76', cyan = '#26e9ff', mag = '#ff51fa', warn = '#ffd654';
-        const R = Math.PI / 180, centered = mode === 11, map = mode === 2 || centered;
+        const R = Math.PI / 180, centered = mode === 11, map = mode === 2 || centered, wx = map && rrVideo(mode, read, side) === 'WX', forwardWx = !centered && wx;
         const hdg = read('PLANE HEADING DEGREES MAGNETIC', 'degrees'), trueH = read('PLANE HEADING DEGREES TRUE', 'degrees');
         const pos = { lat: read('PLANE LATITUDE', 'degrees'), lon: read('PLANE LONGITUDE', 'degrees') };
         const owner = g.canvas && typeof g.canvas === 'object' ? g.canvas.parentNode || g.canvas : g;
@@ -1987,12 +2019,19 @@
         const gs = map ? ((_a = motion === null || motion === void 0 ? void 0 : motion.gs) !== null && _a !== void 0 ? _a : NaN) : read('GPS GROUND SPEED', 'knots'), track = map ? (motion ? hdg + motion.track - trueH : NaN) : read('GPS GROUND MAGNETIC TRACK', 'degrees');
         const flag = (k) => read('L:RR17_' + side + '_' + k, 'Bool') === 1, range = [5, 10, 20, 40, 80, 160, 320][read('L:RR17_' + side + '_RANGE', 'enum')] || 20;
         const diff = (x) => ((x + 540) % 360) - 180, fmt = (v) => (Number.isFinite(v) ? ('00' + (Math.round((v + 360) % 360) % 360 || 360)).slice(-3) : '---');
-        const x = 400, y = centered ? 380 : map ? 565 : 369, r = centered ? 292 : map ? 476 : 235, span = centered ? 180 : map ? 45 : 180;
+        const x = 400, y = centered ? 380 : forwardWx ? wxMap.y : map ? 565 : 369, r = centered ? 292 : forwardWx ? wxMap.radius : map ? 476 : 235, span = centered ? 180 : forwardWx ? wxMap.degrees / 2 : map ? 45 : 180;
         function tx(s, a, b, c, size, align) {
             g.fillStyle = c || white;
             g.font = 'bold ' + (size || 25) + 'px Consolas, monospace';
             g.textAlign = align || 'center';
             g.textBaseline = 'middle';
+            if (wx && (c === white || c === green || c === cyan)) {
+                g.save();
+                g.lineWidth = 4;
+                g.strokeStyle = '#010308';
+                g.strokeText(String(s), a, b);
+                g.restore();
+            }
             g.fillText(s, a, b);
         }
         function line(c, w, p) {
@@ -2254,7 +2293,7 @@
                 const radius = (r * j) / 5;
                 g.setLineDash(j === 5 ? [] : [5, 5]);
                 arc(x, y, radius, '#021008', j === 5 ? 6 : 4);
-                arc(x, y, radius, j === 5 ? green : '#48c764', j === 5 ? 3 : 2);
+                arc(x, y, radius, wx ? white : j === 5 ? green : '#48c764', j === 5 ? 3 : 2);
                 if (j !== 5) {
                     const a = x - radius * 0.68, b = y - radius * 0.733;
                     const label = String((range * j) / 5);
@@ -2262,7 +2301,7 @@
                     g.fillStyle = '#010308';
                     g.fillRect(a - w / 2, b - 10, w, 20);
                     reserve(a, b, w / 2, 12);
-                    tx(label, a, b, green, 19);
+                    tx(label, a, b, wx ? white : green, 19);
                 }
             }
             g.restore();
@@ -2272,22 +2311,25 @@
             if (flag('FPL'))
                 tx('FPL', 48, 77, mag, 23, 'left');
             if (near && near.status)
-                tx(near.status, 750, 76, warn, 19, 'right');
+                tx(near.status, 773, 26, warn, 18, 'right');
             if (flag('DCLT'))
                 tx('DCLT', 125, 77, cyan, 23, 'left');
             // Range geometry does not depend on radar returns, position or heading.
             // Outline each stroke to keep the rings readable against bright imagery.
             g.save();
-            for (let j = 1; j <= 4; j++) {
+            // WX MAP shows the complete dashed mid-range circle, including aft of
+            // ownship. Only native returns inside the forward sector are exposed.
+            for (let j = forwardWx ? 2 : 1; j <= 4; j += forwardWx ? 2 : 1) {
                 const radius = (r * j) / 4, outer = j === 4;
-                const start = outer ? (-90 - span) * R : -Math.PI;
-                const end = outer ? (span - 90) * R : 0;
-                g.setLineDash(outer ? [] : [24, 13]);
+                const extent = outer ? span : j === 3 ? 53 : 90;
+                const start = !outer && forwardWx ? 0 : (-90 - extent) * R;
+                const end = !outer && forwardWx ? 2 * Math.PI : (extent - 90) * R;
+                g.setLineDash(outer ? [] : forwardWx ? [9, 7] : [13, 10]);
                 arc(x, y, radius, '#010308', outer ? 6 : 5, start, end);
                 arc(x, y, radius, white, outer ? 3 : 2.5, start, end);
                 if (!outer) {
                     g.fillStyle = '#010308';
-                    const a = x - radius * Math.sin(39 * R), b = y - radius * Math.cos(39 * R);
+                    const a = x - radius * Math.sin(extent * R), b = y - radius * Math.cos(extent * R);
                     reserve(a, b, 31, 14);
                     g.fillRect(a - 31, b - 14, 62, 28);
                     tx(String((range * j) / 4), a, b, white, 21);
@@ -2308,7 +2350,7 @@
         }
         else {
             box(fmt(hdg), 400, 40, 98);
-            tx('M', 468, 42, map ? green : white, 22);
+            tx('M', 471, 42, white, 23);
             line(white, 3, [400, 62, 400, y - r + 13]);
         }
         if (source) {
@@ -2325,18 +2367,27 @@
                 continue;
             if (centered) {
                 const sn = Math.sin(a * R), cos = Math.cos(a * R), d = r - (i % 10 ? 9 : 17);
-                line(green, 2.5, [x + sn * r, y - cos * r, x + sn * d, y - cos * d]);
+                if (wx)
+                    line('#010308', 5, [x + sn * r, y - cos * r, x + sn * d, y - cos * d]);
+                line(wx ? white : green, 2.5, [x + sn * r, y - cos * r, x + sn * d, y - cos * d]);
                 if (i % 30 === 0) {
                     const lbl = i % 90 === 0 ? 'NESW'[i / 90] : String(i / 10);
-                    tx(lbl, x + sn * (r - 33), y - cos * (r - 33), green, 24);
+                    tx(lbl, x + sn * (r - 33), y - cos * (r - 33), wx ? white : green, 24);
                 }
                 continue;
             }
-            if (map && i % 30 === 0)
-                reserve(x + Math.sin(a * R) * (r - 42), y - Math.cos(a * R) * (r - 42), 23, 23);
+            if (map && i % 30 === 0) {
+                const u = x + Math.sin(a * R) * (r - 48);
+                const v = y - Math.cos(a * R) * (r - 48);
+                const label = i % 90 === 0 ? 'NESW'[i / 90] : String(i / 10);
+                reserve(u, v, 23, 23);
+                tx(label, u, v, white, 28);
+            }
             rotate(a, () => {
+                if (forwardWx)
+                    line('#010308', 5, [0, -r, 0, -r + (i % 10 ? 11 : 22)]);
                 line(white, 2.7, [0, -r, 0, -r + (i % 10 ? 11 : 22)]);
-                if (i % 30 === 0)
+                if (!map && i % 30 === 0)
                     tx(('0' + (i / 10 || 36)).slice(-2), 0, -r + 42, white, 26);
             });
         }
@@ -2471,6 +2522,13 @@
                 }
                 if (active < 0)
                     g.setLineDash(route.state === 3 ? [14, 10] : [25, 8, 4, 8]);
+                if (wx) {
+                    g.strokeStyle = '#010308';
+                    g.lineWidth = 8;
+                    g.stroke();
+                    g.strokeStyle = mag;
+                    g.lineWidth = 4;
+                }
                 g.stroke();
                 g.setLineDash([]);
                 drawMod(loc);
@@ -2502,6 +2560,14 @@
                     tx(p.id, label[0], label[1], white, 22);
                 }
             }
+            if (!centered && gs > 2 && Number.isFinite(track)) {
+                const a = diff(track - hdg);
+                if (Math.abs(a) <= span) {
+                    const sn = Math.sin(a * R), cs = Math.cos(a * R);
+                    const u = x + sn * (r - 12), v = y - cs * (r - 12);
+                    line('#267338', 2, [x + sn * 26, y - cs * 26, u, v]);
+                }
+            }
             if (motion) {
                 const path = rrPredictionPath(motion, trueH, range, r, x, y);
                 const tip = path[path.length - 1];
@@ -2531,7 +2597,7 @@
                 }
             }
             g.restore();
-            if (centered) {
+            if (centered || forwardWx) {
                 // A small white aircraft keeps the track visible at tighter zooms.
                 const points = [
                     0, -16, 3, -13, 3, -5, 16, 1, 16, 4, 3, 2, 3, 10, 9, 13, 9, 15, 0, 13, -9, 15, -9, 13, -3, 10, -3, 2,
@@ -2543,7 +2609,8 @@
                 g.fillStyle = white;
                 g.fill();
                 g.restore();
-                return;
+                if (centered)
+                    return;
             }
             if (shown) {
                 const note = route.status ||
@@ -2580,12 +2647,36 @@
                 }
             });
         }
-        line(white, 4, [x, y - 26, x, y + 25]);
-        line(white, 4, [x - 24, y - 4, x + 24, y - 4]);
-        line(white, 4, [x - 10, y + 19, x + 10, y + 19]);
+        if (!forwardWx) {
+            line(white, 4, [x, y - 26, x, y + 25]);
+            line(white, 4, [x - 24, y - 4, x + 24, y - 4]);
+            line(white, 4, [x - 10, y + 19, x + 10, y + 19]);
+        }
         const moving = gs > 2 && Number.isFinite(track);
+        if (map && read('SIM ON GROUND', 'Bool') === 0 && Number.isFinite(trueH)) {
+            const speed = read('AMBIENT WIND VELOCITY', 'knots');
+            const from = read('AMBIENT WIND DIRECTION', 'degrees');
+            if (Number.isFinite(speed) && speed >= 4 && Number.isFinite(from) && from >= 0 && from <= 360) {
+                const relative = (from - trueH) * R;
+                const component = (kts, horizontal) => {
+                    if (Math.abs(kts) < 4 || Math.abs(kts) > 299)
+                        return;
+                    const u = horizontal ? 128 : 48, v = 632, sign = Math.sign(kts);
+                    const dx = horizontal ? sign : 0, dy = horizontal ? 0 : sign;
+                    const p = u + dx * 10, q = v + dy * 10;
+                    line(green, 3, [u - dx * 10, v - dy * 10, p, q]);
+                    line(green, 3, [p - dx * 7 + dy * 7, q - dy * 7 + dx * 7, p, q,
+                        p - dx * 7 - dy * 7, q - dy * 7 - dx * 7]);
+                    tx(String(Math.round(Math.abs(kts))), u + 17, v, green, 22, 'left');
+                };
+                component(speed * Math.cos(relative), false);
+                component(-speed * Math.sin(relative), true);
+            }
+        }
         tx('GS ' + (Number.isFinite(gs) && gs >= 0 ? Math.round(gs) : '---'), 38, 702, green, 26, 'left');
-        tx('DA ' + (moving ? Math.round(diff(track - hdg)) : '---'), 38, 666, map ? green : white, 23, 'left');
+        const drift = moving ? Math.round(diff(track - hdg)) : NaN;
+        const driftText = !moving ? '---' : map && drift ? Math.abs(drift) + (drift < 0 ? 'L' : 'R') : String(drift);
+        tx('DA ' + driftText, 38, 666, map ? green : white, 23, 'left');
         if (source) {
             tx(source.name, 757, 658, source.supported ? (gps ? mag : green) : warn, 23, 'right');
             if (!source.supported)
@@ -2620,10 +2711,29 @@
                 : radio && read('NAV HAS DME:' + rx, 'Bool') === 1
                     ? read('NAV DME:' + rx, 'nautical miles')
                     : null;
-        tx(sourceName, 760, 642, green, 23, 'right');
-        tx(id || '---', 760, 674, green, 25, 'right');
-        tx('T ' + (moving ? fmt(track) : '---'), 760, 705, green, 23, 'right');
-        tx('D ' + (Number.isFinite(miles) && miles >= 0 ? miles.toFixed(1) + ' NM' : '---'), 760, 735, green, 23, 'right');
+        // Use the selected waypoint's distance and measured ground speed only.
+        // A radio DME, stale GPS fix or stationary aircraft has no waypoint ETE.
+        const timed = !!(mission || gpsId);
+        const validDistance = Number.isFinite(miles) && miles >= 0;
+        const seconds = timed && validDistance && Number.isFinite(gs) && gs >= 15 ? Math.round(miles * 3600 / gs) : NaN;
+        const pad = (n) => ('0' + n).slice(-2);
+        const short = seconds < 60;
+        const ete = short ? '0M' + pad(seconds) : seconds < 360000
+            ? Math.floor(seconds / 3600) + ':' + pad(Math.floor(seconds / 60) % 60)
+            : '---';
+        tx(sourceName, 760, 614, green, 23, 'right');
+        tx(id || '---', 760, 644, green, 25, 'right');
+        tx('T ' + (moving ? fmt(track) : '---'), 760, 674, green, 23, 'right');
+        tx('D ' + (validDistance ? miles.toFixed(1) + ' NM' : '---'), 760, 704, green, 23, 'right');
+        if (timed) {
+            const color = seconds < 120 ? warn : green;
+            tx('T ' + ete, 760, 734, color, 23, 'right');
+            if (short) {
+                g.strokeStyle = color;
+                g.lineWidth = 2;
+                g.strokeRect(702, 720, 62, 28);
+            }
+        }
     }
     function rrNearby() {
         let loader, bus, pending = false, next = 0, rows = [], status = '', request = '';
@@ -3103,7 +3213,7 @@
                 }
                 else {
                     if (good(e.epr))
-                        txt(num(e.epr, 2), x, 182, 29, e.epr > limit ? Y : W);
+                        txt(num(e.epr, 2), x, 182, 29, atEprLimit(e.epr, limit) ? Y : W);
                     dial(x, 268, e.n1, 110, e.start ? [[15, Y], [100.5, R]] : [[100.5, R]], e.n1color, 1);
                     dial(x, 434, e.n2, 110, e.start
                         ? [
@@ -3122,9 +3232,15 @@
                 }
             });
         }
+        function atEprLimit(actual, limit) {
+            // Delta caps its simulated EPR at epr_max. Include a saturated sample,
+            // allowing the float32 representation, without rounding e.g. 1.696 up.
+            return actual >= limit - 1e-6;
+        }
         function normal(es, limit, rating) {
-            const top = 231, bottom = 591, step = 40;
-            const scale = (value) => bottom - (clamp(value, 0.9, 1.8) * 10 - 9) * step;
+            // The tape extends half a division beyond the last numbered ticks.
+            const top = 211, bottom = 611;
+            const scale = (value) => bottom - (clamp(value, 0.85, 1.85) * 10 - 8.5) * 40;
             const total = es.every(e => e.flow !== null) ? es.reduce((sum, e) => { var _a; return sum + ((_a = e.flow) !== null && _a !== void 0 ? _a : 0); }, 0) : null;
             txt('FF  PPH', 400, 72, 26);
             box(328, 94, 144, 46, W);
@@ -3138,7 +3254,9 @@
                 txt(n === 9 ? '.9' : (n / 10).toFixed(1), 400, scale(n / 10), 26);
             }
             txt('EPR', 400, 646, 26);
-            labels('N1', '% RPM', 706);
+            const showN1 = es.some(e => (e.rev !== null && e.rev > 0) || e.start || e.n1 > 100.5);
+            if (showN1)
+                labels('N1', '% RPM', 706);
             for (const [i, e] of es.entries()) {
                 const x = columns[i], s = i < 2 ? 1 : -1;
                 box(x - 11, top, 22, bottom - top, W);
@@ -3146,14 +3264,15 @@
                     const y = scale(n / 10);
                     line(x + s * 11, y, x + s * 36, y, W, 2.5);
                 }
-                const color = e.epr === null ? D : e.epr > limit ? Y : G;
+                const color = e.epr === null ? D : atEprLimit(e.epr, limit) ? Y : G;
                 if (e.epr !== null) {
                     const y = scale(e.epr);
                     if (y < bottom)
                         box(x - 8, y, 16, bottom - y, color, true);
                 }
                 txt(num(e.epr, 2), x, 646, 32, color);
-                txt(num(e.n1, 1), x, 706, 32, good(e.n1) ? e.n1color : D);
+                if (showN1)
+                    txt(num(e.n1, 1), x, 706, 32, good(e.n1) ? e.n1color : D);
             }
             function reference(v, color, key, x) {
                 const y = scale(v);
@@ -3162,9 +3281,13 @@
                 txt(key, x, y, 26, color);
             }
             reference(limit, Y, 'L', 62);
-            if (rating !== null && rating >= 0.9 && !es.some(e => e.rev !== null && e.rev > 0)) {
-                // Opposite sides keep the two legends legible at the same setting.
-                reference(rating, C, 'R', 738);
+            if (rating !== null && rating >= 0.85 && !es.some(e => e.rev !== null && e.rev > 0)) {
+                // At MAX the rating shares the limit line. Leave the full yellow line
+                // visible, with the cyan rating identified on its right-hand end.
+                if (Math.abs(scale(rating) - scale(limit)) < 3)
+                    txt('R', 738, scale(rating), 26, C);
+                else
+                    reference(rating, C, 'R', 738);
             }
         }
         function time(k, on) {
@@ -3214,7 +3337,7 @@
             }
             else {
                 if (max)
-                    txt('HI N1 ELAPSED ' + max, 50, 33, 25, C, 'left');
+                    txt('HI N1 ELAPSED ' + max, 50, 33, 25, G, 'left');
                 txt('LIMIT   ' + num(limit, 2), 47, headerY, 26, W, 'left');
                 txt('RATING  ' + (good(rating) ? num(rating, 2) : 'NOT SET'), 47, headerY + 31, 26, good(rating) ? C : D, 'left');
             }
@@ -3536,7 +3659,7 @@
                                 g.beginPath();
                                 if (this.layers.video === 'WX') {
                                     g.moveTo(400, 380);
-                                    g.arc(400, 380, 292, (-3 * Math.PI) / 4, -Math.PI / 4);
+                                    g.arc(400, 380, 292, -(Math.PI + wxMap.arc) / 2, (wxMap.arc - Math.PI) / 2);
                                 }
                                 else
                                     g.arc(400, 380, 292, 0, 2 * Math.PI);
@@ -3544,8 +3667,8 @@
                             }
                             else if (this.layers.video === 'WX') {
                                 g.beginPath();
-                                g.moveTo(400, 565);
-                                g.arc(400, 565, 476, (-3 * Math.PI) / 4, -Math.PI / 4);
+                                g.moveTo(400, wxMap.y);
+                                g.arc(400, wxMap.y, wxMap.radius, -(Math.PI + wxMap.arc) / 2, (wxMap.arc - Math.PI) / 2);
                                 g.clip();
                             }
                             if (mode === 2 && this.layers.video === 'TERR') {
@@ -3578,7 +3701,7 @@
                             g.textAlign = 'left';
                             const label = this.layers.visible
                                 ? video === 'WX'
-                                    ? 'WX ON   90 DEG'
+                                    ? 'WX ON   ' + wxMap.degrees + ' DEG'
                                     : mode === 7
                                         ? 'TERR MSL'
                                         : 'TAWS'
@@ -3592,7 +3715,13 @@
                                 g.strokeStyle = '#010308';
                                 g.strokeText(label, 25, 728);
                             }
-                            g.fillText(label, 25, mode === 7 ? 728 : centered ? 672 : 620);
+                            if (mode === 2 && video === 'TERR' && this.layers.visible) {
+                                g.fillStyle = '#65e7ff';
+                                g.font = 'bold 23px Consolas, monospace';
+                                g.fillText(label, 508, 29);
+                            }
+                            else
+                                g.fillText(label, 25, mode === 7 ? 728 : centered ? 672 : 593);
                         }
                     }
                     else if (mode >= 3 && mode <= 6) {
