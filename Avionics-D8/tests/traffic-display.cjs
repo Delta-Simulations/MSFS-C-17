@@ -43,7 +43,7 @@ function draw(page, device, visible, video = 'WX') {
   const face = { style: {}, getContext: () => g };
   const side = device <= 2 ? 'P' : 'CP';
   values.set('L:RR17_D2_MFD' + device, page + 1);
-  values.set('L:RR17_' + side + '_VIDEO', 2);
+  values.set('L:RR17_' + side + '_VIDEO', video === 'WX' ? 2 : 0);
   values.set('L:RR17_' + side + '_RANGE', 2);
   values.set('L:RR17_' + side + '_RADAR_RANGE', 2);
   values.set('L:C17_PFD' + device + '_BRT', 1);
@@ -80,6 +80,11 @@ async function test() {
     for (const page of [8, 2, 11]) {
       await write(data, Date.now());
       const { text, calls } = draw(page, i, true);
+      if (page === 2) {
+        const north = 0.05 * 60.04;
+        assert(calls.some(c => c[0]==='translate' && Math.abs(c[1]-400)<.1 &&
+          Math.abs(c[2]-(445-north*356/20))<.1), 'WX traffic projected on the new range ring');
+      }
       assert(
         text.includes('RA  DESCEND') && ['-11', '+24', '-03', '+01'].every((s) => text.includes(s)),
         text.join('|')
@@ -111,11 +116,12 @@ async function test() {
           text.some((s) => s.includes('WX ON')),
           text.join('|')
         );
-        for (let ring = 1; ring <= 4; ring++)
-          assert(
-            calls.some((c) => c[0] === 'arc' && c[3] === (ring * (page === 2 ? 476 : 590)) / 4),
-            'range ring ' + ring
-          );
+        if (page === 2) {
+          assert(calls.some(c => c[0]==='arc' && c[1]===400 && c[2]===445 && c[3]===178 && c[5]-c[4]===2*Math.PI));
+          assert(calls.some(c => c[0]==='arc' && c[2]===445 && c[3]===356 && Math.abs(c[5]-c[4]-2*Math.PI/3)<1e-6));
+          if (visible) assert(text.includes('WX ON   120 DEG'));
+        } else for (let ring = 1; ring <= 4; ring++)
+          assert(calls.some(c => c[0]==='arc' && c[3]===ring*590/4), 'WXR range ring ' + ring);
       }
     for (const video of ['TERR', 'WX']) {
       for (const visible of [true, false]) {
@@ -138,7 +144,7 @@ async function test() {
                 c[1] === 400 &&
                 c[2] === 380 &&
                 c[3] === 292 &&
-                Math.abs(c[5] - c[4] - (video === 'WX' ? Math.PI / 2 : 2 * Math.PI)) < 1e-6
+                Math.abs(c[5] - c[4] - (video === 'WX' ? 2 * Math.PI / 3 : 2 * Math.PI)) < 1e-6
             )
           );
       }

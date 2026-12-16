@@ -1,15 +1,16 @@
 import type { Side, SimRead } from '../shared/Types';
 import type { TrafficFrame, TrafficTarget } from '../shared/TrafficLink';
 import { rrProject } from './Projection';
+import { rrVideo, wxMap } from './Controls';
 
 const cyan = '#65e7ff',
   amber = '#ffcc35',
   red = '#ff4444',
   black = '#010308';
 
-function symbol(g: CanvasRenderingContext2D, target: TrafficTarget, x: number, y: number) {
+function symbol(g: CanvasRenderingContext2D, target: TrafficTarget, x: number, y: number, forward: boolean) {
   const level = target.level;
-  const color = level === 3 ? red : level === 2 ? amber : cyan;
+  const color = level === 3 ? red : level === 2 ? amber : forward ? '#f3f6ff' : cyan;
   g.save();
   g.translate(x, y);
   g.beginPath();
@@ -98,7 +99,7 @@ export function drawTraffic(
       g.fillText(label, 25, 704);
     } else if (map) {
       g.textAlign = 'right';
-      g.fillText(label, 756, 43);
+      g.fillText(label, 756, 59);
     } else g.fillText(label, 400, 472);
     g.textAlign = 'center';
   }
@@ -107,8 +108,9 @@ export function drawTraffic(
     return;
   }
   const range = [5, 10, 20, 40, 80, 160, 320][read('L:RR17_' + side + '_RANGE', 'enum')] || 20;
-  const radius = centered ? 292 : map ? 476 : 296,
-    cy = centered ? 380 : map ? 565 : 375;
+  const wx = mode === 2 && rrVideo(mode, read, side) === 'WX';
+  const radius = centered ? 292 : wx ? wxMap.radius : map ? 476 : 296,
+    cy = centered ? 380 : wx ? wxMap.y : map ? 565 : 375;
   g.save();
   g.beginPath();
   if (map && !centered) g.rect(15, 90, 770, 541);
@@ -118,7 +120,7 @@ export function drawTraffic(
   for (const target of frame.targets.slice().sort((a, b) => a.level - b.level)) {
     const [u, v] = rrProject(pos, target, heading);
     if (Math.hypot(u, v) > range) continue;
-    symbol(g, target, 400 + (u * radius) / range, cy + (v * radius) / range);
+    symbol(g, target, 400 + (u * radius) / range, cy + (v * radius) / range, mode === 2);
   }
   g.restore();
   const commands = [frame.primary, frame.secondary].filter(Boolean).map(commandText);

@@ -28,3 +28,56 @@ The builder rasterizes the fin bands and titles on both sides, palmettos and cre
 The separate skin builder reconstructs the installed 4K body and wing albedo, masks the exterior finish by UV position and paint color and adds relief-based seam weathering, directional fade and full-resolution flush fastener rows. These illustrative paint details are based on the mesh seams. They do not specify the actual airframe hardware. The two 8192 × 8192 BC7 textures use the model's opaque materials. The script checks the source hashes, output dimensions, byte counts and mip chains before refreshing layout.
 
 The six Charleston PNG files are native-resolution crops decoded directly from the final DDS files. The four transparent decal crops are shown over neutral gray. Aircraft rendering, texture streaming and livery selection still need an in-simulator check. Retain this build locally with the original aircraft and check applicable asset permissions before sharing.
+
+## Charleston V2 (package 1.1.0)
+
+Use an unmodified 1.0.0 output from the steps above as the input. This pass requires Python 3 with NumPy for the model coordinates, Node.js 24 and DirectXTex. The destination must be a new directory named `charleston-v2` outside the simulator. Run the following from Avionics-D8.
+
+```powershell
+$v1 = (Resolve-Path ./rr17-charleston-8k).Path
+$qa = (New-Item -ItemType Directory -Force '../../D8-screen-qa').FullName
+$stage = Join-Path $qa 'charleston-v2'
+node paint-8k/charleston-v2.cjs "$a" "$v1" "$stage"
+node paint-8k/charleston-v2.cjs "$a" "$v1" "$stage" --verify
+```
+
+The single simulator package is `charleston-v2/rr17-charleston-8k`. It replaces V1 under the same selection title. Keep the old package and working files outside Community. Only change the installed livery with MSFS closed.
+
+The paint pass reads 64 UV islands from the installed model. The 8K wing atlas includes nacelles, inspection doors, brushed intake lips and pylon heat shields. The new 4K signed normal and material maps follow the original BC5S and BC7 formats. Each mip preserves the original compressed blocks away from the affected regions. The 8K body sheet adds fasteners, weathering and seam detail. The aircraft geometry, controls, animations, sound and stock livery are unchanged. Panel and fastener details are illustrative. Check in-simulator appearance separately from the offline comparison.
+
+## Charleston V3 (package 1.2.0)
+
+OFFLINE ONLY. From Avionics-D8, set `$a` to the Delta 4.7.0 package. Prepare a fresh directory named `D8-screen-qa` outside the simulator with the V2 build above in `charleston-v2`. Include V2's `paint-8k/nacelle-islands.json` alongside its livery. Use Node.js 24 and the same DirectXTex texconv version used to build V2. The generators check the compressed inputs by SHA-256.
+
+```powershell
+$qa = (Resolve-Path '../../D8-screen-qa').Path
+node paint-8k/charleston-v3.cjs "$a" "$qa"
+node paint-8k/charleston-v3.cjs "$a" "$qa" --verify
+```
+
+The body pass follows the exterior UVs and relief of existing joints. It combines nose fittings, upper covers, lap joints and both side doors in one body export. The wing pass covers wing and tail surfaces. The last paint pass polishes only the four inlet lips. The 8K albedo, 4K normal and 4K packed material maps keep the original channel formats. The positions of fine fasteners are illustrative.
+
+Only this selection uses `model.RR17CH`. It references Delta's existing exterior glTF and interior XML. Its local exterior XML uses `source/wing-flex.cjs` to remap the two independent native flex inputs. Each upward animation travels one third farther from neutral through an 80% input, then tapers to the clip limit. The lag and normal downward response remain intact. The model geometry and flight dynamics are unchanged. Rebuild against the installed base after a model update. Verify motion and reflections in the sim separately.
+
+The `--finish` option assembles an existing body output and completed `v3-wings` and `v3-lips` stages, updates the layout and runs verification. The only simulator package is `charleston-v3/rr17-charleston-8k`. V2 uses the same package ID. Back up V2 outside Community before replacing it with MSFS closed.
+
+## Charleston 8K V3.1 · 1.2.1
+
+The standalone variation uses the existing V3 wing flex, paint markings, intake lips, wings and doors. Rebuild from the verified V2 and V3 output folders with `node paint-8k/charleston-v31.cjs "<Delta package>" "<D8-screen-qa>"`. Use `--verify` for the staged package only. No install step runs. The only Community payload is `charleston-v31/rr17-charleston-8k` and it has the same ID as V3.
+
+The forward lap profiles follow the visible light and shadow on [Charleston 7187](https://www.dvidshub.net/image/9122764/c-17-globemaster-arrives-panama). The stepped strips on the tail remain on both sides as seen on [7185](https://www.dvidshub.net/image/7306274/jbc-flightline-operations) and [5146](https://www.dvidshub.net/image/7011926/loading-cargo-onto-c-17). Weathering uses fuselage coordinates and 70 paired UV edges. The roof QA test uses the local renderer's decoded V3 and V3.1 TGA caches, checks source sizes and timestamps and compares green and roughness at the joins. Run `node tests/charleston-finish.cjs "<Delta model folder>" "<D8-screen-qa>"` after rendering both sets.
+
+The fan animation uses each engine's N1, headwind, covers and animation delta time. The existing spinner changes at 3% N1 and the blur disk at 11%. The rates are tuned for visible blade motion at 20 fps and above. They do not represent physical shaft RPM. Engine simulation and particle effects are unchanged. The package tests exercise visibility and animation math offline. Check startup, windmilling, idle, shutdown and paint appearance in the simulator before claiming in-sim validation.
+
+## Charleston 8K V3.2 and V3.3
+
+After V3.1 succeeds, use the same Delta package and QA directory in PowerShell.
+
+```powershell
+node paint-8k/charleston-v31.cjs "$a" "$qa" --smooth
+node paint-8k/charleston-v31.cjs "$a" "$qa" --smooth --verify
+node paint-8k/exhaust-v33.cjs "$qa"
+node paint-8k/exhaust-v33.cjs "$qa" --verify
+```
+
+V3.2 reduces the contrast of the fuselage seams. V3.3 uses the UV islands from V2 for polished exhaust bands and lighter underwing metal. Its standalone output is `charleston-v33/rr17-charleston-8k` with version 1.2.3. The inlet lips and doors carry over from V3.2. All seven DDS mip chains are checked. The optional `tests/charleston-finish.cjs` comparison also needs the local airframe renderer's decoded TGA cache and source stamps. The private sound build uses a separate copy of the paint package and requires local media. See [audio](../sound-pack/README.md).

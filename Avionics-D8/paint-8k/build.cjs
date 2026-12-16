@@ -25,6 +25,16 @@ const cfg=path.join(packageDir,'aircraft.cfg'),fallback=path.join(paintDir,'text
 const atlasPath=path.join(paintDir,tag+'.DDS'), preview=path.join(paintDir,'thumbnail.JPG');
 const jsonFile=(file,obj)=>fs.writeFileSync(file,JSON.stringify(obj,null,2)+'\n');
 const files=[cfg,fallback,atlasPath,atlasPath+'.json',preview];
+const variantFlex=process.argv.includes('--charleston-flex');
+if(variantFlex){
+  assert(process.argv.includes('--layout')||process.argv.includes('--verify'));
+  assert(['charleston-v3','charleston-v31','charleston-v32'].includes(path.basename(path.dirname(q))));
+  for(const name of ['model.cfg','RR17CH.xml']){
+    const file=path.join(packageDir,'model.RR17CH',name);
+    assert(fs.lstatSync(file).isFile());
+    files.push(file);
+  }
+}
 // Preserve any supplemental exterior textures in this optional local package.
 if(fs.existsSync(paintDir)){
   for(const name of fs.readdirSync(paintDir).sort()){
@@ -54,7 +64,7 @@ base_container = "..\C17"
 
 [FLTSIM.0]
 Title="Boeing C17 USAF Charleston 07-7187 RR17 8K"
-Model=""
+Model="${variantFlex?'RR17CH':''}"
 Panel=""
 Sound=""
 Texture="CH7187_8K"

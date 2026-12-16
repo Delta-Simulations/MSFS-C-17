@@ -1,4 +1,4 @@
-import { rrVideo, Video } from './Controls';
+import { rrVideo, Video, wxMap } from './Controls';
 import type { Side, SimRead } from '../shared/Types';
 import { rr17Include } from '../shared/LoadScript';
 // The v1 SDK uses literal bits in BingComponent.modeFlags and referenceHandler.
@@ -64,12 +64,24 @@ export function rrLiveTexture(
 const minClearance = -1500;
 const maxClearance = 2500;
 function clearanceColor(ft: number) {
-  if (ft <= -1000) return '#ed2929';
-  if (ft < 100) return '#fff03b';
-  if (ft < 500) return '#e3b70c';
-  if (ft < 1000) return '#2bbb54';
+  // Each entry covers [ft, ft + 100). Use the same clearance bands on
+  // every relative-terrain presentation. The weather palette is separate.
+  if (ft < 100) return '#ed2929';
+  if (ft < 500) return '#fff03b';
+  if (ft < 1000) return '#e3b70c';
+  if (ft < 1500) return '#2bbb54';
   if (ft < 2000) return '#076043';
   return '#010509';
+}
+// Retain the SDK's four precipitation cutoffs including its transparent bin.
+// Custom colors use the same packed RGBA layout as BingComponent.
+export function rrWxPalette(sdk, selected: number) {
+  const factor = [1, 0.55, 1.8][selected] || 1;
+  const colors = [0, 0xff24df39, 0xff12e7ff, 0xff1824fa];
+  const defaults = sdk.DEFAULT_WEATHER_COLORS;
+  return defaults.map(([color, cutoff], i) => [
+    defaults.length === 4 ? colors[i] : color, cutoff * factor,
+  ]);
 }
 // Native terrain and weather are behind both alternating Coherent canvases.
 export function rrLayers(canvas, device: number) {
@@ -208,7 +220,7 @@ export function rrLayers(canvas, device: number) {
       // intact for CHART and the transparent WX layer after leaving TAWS.
       colors = sdk.ArraySubject.create(state.terrain.slice());
       weather = sdk.Subject.create({ mode: EWeatherRadar.OFF, arcRadians: Math.PI / 2 });
-      wxColors = sdk.ArraySubject.create(Array.from(B.DEFAULT_WEATHER_COLORS));
+      wxColors = sdk.ArraySubject.create(rrWxPalette(B, 0));
       const node = F.buildComponent(B, {
         id: 'RR17_NATIVE_' + device + '_' + attempt,
         mode: EBingMode.PLANE,
@@ -323,13 +335,12 @@ export function rrLayers(canvas, device: number) {
         ppi = mode === 10,
         chart = mode === 7,
         centered = mode === 11,
-        scale = centered ? 292 : chart ? 360 : ppi ? (taws ? 515 : 590) : 476,
-        half = centered ? scale : chart ? 405 : ppi ? 590 : radar ? 476 : 630,
-        y = centered || chart ? 380 : ppi ? (taws ? 610 : 676) : 565;
+        scale = centered ? 292 : chart ? 360 : ppi ? (taws ? 515 : 590) : radar ? wxMap.radius : 476,
+        half = centered ? scale : chart ? 405 : ppi ? 590 : radar ? scale : 630,
+        y = centered || chart ? 380 : ppi ? (taws ? 610 : 676) : radar ? wxMap.y : 565;
       const selected = read('L:RR17_' + side + '_WX_GAIN', 'number') || 0;
       if (radar && gain !== selected) {
-        const factor = [1, 0.55, 1.8][selected] || 1;
-        wxColors.set(window.rr17sdk.BingComponent.DEFAULT_WEATHER_COLORS.map((x) => [x[0], x[1] * factor]));
+        wxColors.set(rrWxPalette(window.rr17sdk.BingComponent, selected));
         gain = selected;
         requested = now;
         state.frameAt = 0;
@@ -346,7 +357,7 @@ export function rrLayers(canvas, device: number) {
         elevation.set(taws ? minClearance : 0, taws ? maxClearance : 20000);
         weather.set({
           mode: radar ? EWeatherRadar.HORIZONTAL : EWeatherRadar.OFF,
-          arcRadians: Math.PI / 2,
+          arcRadians: radar && !ppi ? wxMap.arc : Math.PI / 2,
         });
         state.wxMode = weather.get().mode;
         Object.assign(root.style, {
@@ -549,7 +560,7 @@ export function rrPpi(
     R = radar ? 590 : 296;
   g.save();
   g.translate(400, Y);
-  g.strokeStyle = '#97aec4';
+  g.strokeStyle = radar ? white : '#97aec4';
   g.lineWidth = 2;
   if (radar) {
     if (layer.visible) {
@@ -565,11 +576,26 @@ export function rrPpi(
     line(0, 0, 400, -400);
   }
   for (let i = 1; i <= 4; i++) {
-    g.setLineDash(i === 4 ? [] : [16, 11]);
+    g.setLineDash(i === 4 ? [] : radar ? [9, 6] : [16, 11]);
     g.beginPath();
     g.arc(0, 0, (R * i) / 4, radar ? (-3 * Math.PI) / 4 : 0, radar ? -Math.PI / 4 : 2 * Math.PI);
+    if (radar) {
+      g.strokeStyle = '#010308';
+      g.lineWidth = 5;
+      g.stroke();
+      g.strokeStyle = white;
+      g.lineWidth = 2;
+    }
     g.stroke();
-    text(String((r * i) / 4), -40, (-R * i) / 4 + 21, white, 18);
+    if (radar) {
+      const radius = (R * i) / 4;
+      const label = String((r * i) / 4);
+      const x = -radius * .5, y = -radius * Math.sqrt(.75);
+      g.fillStyle = '#010308';
+      g.fillRect(x - label.length * 6 - 3, y - 12, label.length * 12 + 6, 24);
+      g.textBaseline = 'middle';
+      text(label, x, y, white, 19);
+    } else text(String((r * i) / 4), -40, (-R * i) / 4 + 21, white, 18);
   }
   g.setLineDash([]);
   line(0, 20, 0, -26);

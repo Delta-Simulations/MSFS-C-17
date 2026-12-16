@@ -211,7 +211,8 @@ for (const side of ['P', 'CP']) {
       'half range projects onto ring 2'
     );
     assert(frame.boxes.some(([x, y, w]) => x + w / 2 === 400 && y === 19));
-    for (const s of ['355', 'M', 'DA 37', 'GS 200', 'GPS MSN', 'T 032', 'D 9.5 NM']) {
+    assert.equal(frame.find('M').c, mapWhite);
+    for (const s of ['355', 'DA 37R', 'GS 200', 'GPS MSN', 'T 032', 'D 9.5 NM', 'T 0:02']) {
       assert.equal(frame.find(s)?.c, mapGreen, s);
     }
     assert.equal(frame.find('TCAS TA/RA').c, '#65e7ff');
@@ -250,7 +251,23 @@ for (const mode of [2, 7, 11]) {
 }
 const edge = drawMap(2, {}, [fix('LIMIT', 20), fix('TOOFAR', 20.1)]);
 assert(edge.find('LIMIT') && !edge.find('TOOFAR'));
+const photo = drawMap(2, {
+  'PLANE HEADING DEGREES MAGNETIC': 277, 'L:RR17_P_RANGE': 5,
+  'VELOCITY WORLD Z': 391, 'VELOCITY WORLD X': 0,
+  'L:RR17_D1_5_NEXTDIST': 78.2, 'AMBIENT WIND VELOCITY':75, 'AMBIENT WIND DIRECTION':0,
+  'SIM ON GROUND':0,
+});
+for (const s of ['277', '24', 'W', '30', '40', '80', '120', '75', 'T 0:12', 'D 78.2 NM']) assert(photo.find(s),s);
+assert.equal(photo.find('40').y,565);
+assert.equal(photo.find('80').y,565);
+assert(photo.find('120').y < 400);
+const seconds = drawMap(2, {'L:RR17_D1_5_NEXTDIST':2.5});
+assert.equal(seconds.find('T 0M45').c, '#ffd654');
+assert(seconds.boxes.some(([x,y]) => x===702 && y===720));
+assert(!drawMap(2,{'AMBIENT WIND VELOCITY':75, 'AMBIENT WIND DIRECTION':0, 'SIM ON GROUND':1}).find('75'));
+assert(!drawMap(2,{'AMBIENT WIND VELOCITY':3, 'AMBIENT WIND DIRECTION':0, 'SIM ON GROUND':0}).texts.some(t=>t.y===632));
 const stale = drawMap(2, { 'L:RR17_D1_5_BEATHI': 0 });
+assert(!stale.texts.some(t=>t.y===734));
 assert(stale.find('D ---') && !stale.find('OTHER'));
 const nativeGps = drawMap(2, { 'L:RR17_D1_5_BEATHI': 0, 'L:RR17_D1_5_GUIDE': 0 });
 assert(nativeGps.find('OTHER') && nativeGps.find('D 922.0 NM'));

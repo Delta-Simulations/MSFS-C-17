@@ -351,7 +351,7 @@ export function rrSystems(g: CanvasRenderingContext2D, mode: number, read: SimRe
         dial(x, 550, e.q, 23, [[4, Y]], e.q < 4 ? Y : G, 0, true);
         txt(good(e.used) ? Math.round(e.used / 10) * 10 : '---', x, 688, 29, good(e.used) ? G : D);
       } else {
-        if (good(e.epr)) txt(num(e.epr, 2), x, 182, 29, e.epr > limit ? Y : W);
+        if (good(e.epr)) txt(num(e.epr, 2), x, 182, 29, atEprLimit(e.epr, limit) ? Y : W);
         dial(
           x,
           268,
@@ -392,9 +392,15 @@ export function rrSystems(g: CanvasRenderingContext2D, mode: number, read: SimRe
       }
     });
   }
+  function atEprLimit(actual: number, limit: number) {
+    // Delta caps its simulated EPR at epr_max. Include a saturated sample,
+    // allowing the float32 representation, without rounding e.g. 1.696 up.
+    return actual >= limit - 1e-6;
+  }
   function normal(es: EngineSample[], limit: number, rating: number | null) {
-    const top = 231, bottom = 591, step = 40;
-    const scale = (value: number) => bottom - (clamp(value, 0.9, 1.8) * 10 - 9) * step;
+    // The tape extends half a division beyond the last numbered ticks.
+    const top = 211, bottom = 611;
+    const scale = (value: number) => bottom - (clamp(value, 0.85, 1.85) * 10 - 8.5) * 40;
     const total = es.every(e => e.flow !== null) ? es.reduce((sum, e) => sum + (e.flow ?? 0), 0) : null;
     txt('FF  PPH', 400, 72, 26);
     box(328, 94, 144, 46, W);
@@ -409,7 +415,8 @@ export function rrSystems(g: CanvasRenderingContext2D, mode: number, read: SimRe
       txt(n === 9 ? '.9' : (n / 10).toFixed(1), 400, scale(n / 10), 26);
     }
     txt('EPR', 400, 646, 26);
-    labels('N1', '% RPM', 706);
+    const showN1 = es.some(e => (e.rev !== null && e.rev > 0) || e.start || e.n1 > 100.5);
+    if (showN1) labels('N1', '% RPM', 706);
     for (const [i, e] of es.entries()) {
       const x = columns[i], s = i < 2 ? 1 : -1;
       box(x - 11, top, 22, bottom - top, W);
@@ -417,13 +424,13 @@ export function rrSystems(g: CanvasRenderingContext2D, mode: number, read: SimRe
         const y = scale(n / 10);
         line(x + s * 11, y, x + s * 36, y, W, 2.5);
       }
-      const color = e.epr === null ? D : e.epr > limit ? Y : G;
+      const color = e.epr === null ? D : atEprLimit(e.epr, limit) ? Y : G;
       if (e.epr !== null) {
         const y = scale(e.epr);
         if (y < bottom) box(x - 8, y, 16, bottom - y, color, true);
       }
       txt(num(e.epr, 2), x, 646, 32, color);
-      txt(num(e.n1, 1), x, 706, 32, good(e.n1) ? e.n1color : D);
+      if (showN1) txt(num(e.n1, 1), x, 706, 32, good(e.n1) ? e.n1color : D);
     }
     function reference(v: number, color: string, key: string, x: number) {
       const y = scale(v);
@@ -432,9 +439,11 @@ export function rrSystems(g: CanvasRenderingContext2D, mode: number, read: SimRe
       txt(key, x, y, 26, color);
     }
     reference(limit, Y, 'L', 62);
-    if (rating !== null && rating >= 0.9 && !es.some(e => e.rev !== null && e.rev > 0)) {
-      // Opposite sides keep the two legends legible at the same setting.
-      reference(rating, C, 'R', 738);
+    if (rating !== null && rating >= 0.85 && !es.some(e => e.rev !== null && e.rev > 0)) {
+      // At MAX the rating shares the limit line. Leave the full yellow line
+      // visible, with the cyan rating identified on its right-hand end.
+      if (Math.abs(scale(rating) - scale(limit)) < 3) txt('R', 738, scale(rating), 26, C);
+      else reference(rating, C, 'R', 738);
     }
   }
   function time(k, on) {
@@ -487,7 +496,7 @@ export function rrSystems(g: CanvasRenderingContext2D, mode: number, read: SimRe
       txt(es.some(e => good(e.epr)) ? 'LIMIT   ' + num(limit, 2) : 'LIMIT', 40, headerY, 22, W, 'left');
       txt(good(rating) ? 'RATING  ' + num(rating, 2) : 'RATING', 40, headerY + 27, 22, C, 'left');
     } else {
-      if (max) txt('HI N1 ELAPSED ' + max, 50, 33, 25, C, 'left');
+      if (max) txt('HI N1 ELAPSED ' + max, 50, 33, 25, G, 'left');
       txt('LIMIT   ' + num(limit, 2), 47, headerY, 26, W, 'left');
       txt('RATING  ' + (good(rating) ? num(rating, 2) : 'NOT SET'), 47, headerY + 31, 26, good(rating) ? C : D, 'left');
     }

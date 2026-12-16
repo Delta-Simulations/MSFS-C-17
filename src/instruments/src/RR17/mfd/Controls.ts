@@ -1,6 +1,9 @@
 import type { SimRead } from '../shared/Types';
 
 export type Video = 'OFF' | 'WX' | 'TERR';
+// Shared by the native video surface, canvas mask, route and traffic layers.
+// Keep MAP registration stable even between radar frames and in clear skies.
+export const wxMap = { y: 445, radius: 356, degrees: 120, arc: (2 * Math.PI) / 3 };
 export function rrVideo(mode: number, read: SimRead, side: string): Video {
   const key = 'L:RR17_' + side;
   if (mode === 10) return read(key + '_PPI_TERR', 'Bool') ? 'TERR' : 'WX';

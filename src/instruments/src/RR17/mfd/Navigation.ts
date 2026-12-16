@@ -4,6 +4,7 @@ import type { Coordinates, DisplayRoute, SimRead, Side } from '../shared/Types';
 import { rrNavDisplay, rrNext } from '../shared/NavDisplay';
 import { rrCenterData } from './CenterData';
 import { rrProject } from './Projection';
+import { rrVideo, wxMap } from './Controls';
 import { rrClearPrediction, rrPredictionPath, rrPredictMotion } from './Predictor';
 import { rr17Include } from '../shared/LoadScript';
 function rrMod(read: SimRead, route: DisplayRoute) {
@@ -98,7 +99,9 @@ export function rrNav(
     warn = '#ffd654';
   const R = Math.PI / 180,
     centered = mode === 11,
-    map = mode === 2 || centered;
+    map = mode === 2 || centered,
+    wx = map && rrVideo(mode, read, side) === 'WX',
+    forwardWx = !centered && wx;
   const hdg = read('PLANE HEADING DEGREES MAGNETIC', 'degrees'),
     trueH = read('PLANE HEADING DEGREES TRUE', 'degrees');
   const pos = { lat: read('PLANE LATITUDE', 'degrees'), lon: read('PLANE LONGITUDE', 'degrees') };
@@ -112,14 +115,21 @@ export function rrNav(
   const diff = (x) => ((x + 540) % 360) - 180,
     fmt = (v) => (Number.isFinite(v) ? ('00' + (Math.round((v + 360) % 360) % 360 || 360)).slice(-3) : '---');
   const x = 400,
-    y = centered ? 380 : map ? 565 : 369,
-    r = centered ? 292 : map ? 476 : 235,
-    span = centered ? 180 : map ? 45 : 180;
+    y = centered ? 380 : forwardWx ? wxMap.y : map ? 565 : 369,
+    r = centered ? 292 : forwardWx ? wxMap.radius : map ? 476 : 235,
+    span = centered ? 180 : forwardWx ? wxMap.degrees / 2 : map ? 45 : 180;
   function tx(s, a, b, c, size, align?) {
     g.fillStyle = c || white;
     g.font = 'bold ' + (size || 25) + 'px Consolas, monospace';
     g.textAlign = align || 'center';
     g.textBaseline = 'middle';
+    if (wx && (c === white || c === green || c === cyan)) {
+      g.save();
+      g.lineWidth = 4;
+      g.strokeStyle = '#010308';
+      g.strokeText(String(s), a, b);
+      g.restore();
+    }
     g.fillText(s, a, b);
   }
   function line(c, w, p) {
@@ -372,7 +382,7 @@ export function rrNav(
       const radius = (r * j) / 5;
       g.setLineDash(j === 5 ? [] : [5, 5]);
       arc(x, y, radius, '#021008', j === 5 ? 6 : 4);
-      arc(x, y, radius, j === 5 ? green : '#48c764', j === 5 ? 3 : 2);
+      arc(x, y, radius, wx ? white : j === 5 ? green : '#48c764', j === 5 ? 3 : 2);
       if (j !== 5) {
         const a = x - radius * 0.68,
           b = y - radius * 0.733;
@@ -381,30 +391,33 @@ export function rrNav(
         g.fillStyle = '#010308';
         g.fillRect(a - w / 2, b - 10, w, 20);
         reserve(a, b, w / 2, 12);
-        tx(label, a, b, green, 19);
+        tx(label, a, b, wx ? white : green, 19);
       }
     }
     g.restore();
   } else if (map) {
     tx('RNG ' + range, 48, 43, white, 25, 'left');
     if (flag('FPL')) tx('FPL', 48, 77, mag, 23, 'left');
-    if (near && near.status) tx(near.status, 750, 76, warn, 19, 'right');
+    if (near && near.status) tx(near.status, 773, 26, warn, 18, 'right');
     if (flag('DCLT')) tx('DCLT', 125, 77, cyan, 23, 'left');
     // Range geometry does not depend on radar returns, position or heading.
     // Outline each stroke to keep the rings readable against bright imagery.
     g.save();
-    for (let j = 1; j <= 4; j++) {
+    // WX MAP shows the complete dashed mid-range circle, including aft of
+    // ownship. Only native returns inside the forward sector are exposed.
+    for (let j = forwardWx ? 2 : 1; j <= 4; j += forwardWx ? 2 : 1) {
       const radius = (r * j) / 4,
         outer = j === 4;
-      const start = outer ? (-90 - span) * R : -Math.PI;
-      const end = outer ? (span - 90) * R : 0;
-      g.setLineDash(outer ? [] : [24, 13]);
+      const extent = outer ? span : j === 3 ? 53 : 90;
+      const start = !outer && forwardWx ? 0 : (-90 - extent) * R;
+      const end = !outer && forwardWx ? 2 * Math.PI : (extent - 90) * R;
+      g.setLineDash(outer ? [] : forwardWx ? [9, 7] : [13, 10]);
       arc(x, y, radius, '#010308', outer ? 6 : 5, start, end);
       arc(x, y, radius, white, outer ? 3 : 2.5, start, end);
       if (!outer) {
         g.fillStyle = '#010308';
-        const a = x - radius * Math.sin(39 * R),
-          b = y - radius * Math.cos(39 * R);
+        const a = x - radius * Math.sin(extent * R),
+          b = y - radius * Math.cos(extent * R);
         reserve(a, b, 31, 14);
         g.fillRect(a - 31, b - 14, 62, 28);
         tx(String((range * j) / 4), a, b, white, 21);
@@ -424,7 +437,7 @@ export function rrNav(
     line(white, 3, [400, 75, 400, y - r]);
   } else {
     box(fmt(hdg), 400, 40, 98);
-    tx('M', 468, 42, map ? green : white, 22);
+    tx('M', 471, 42, white, 23);
     line(white, 3, [400, 62, 400, y - r + 13]);
   }
   if (source) {
@@ -442,17 +455,25 @@ export function rrNav(
       const sn = Math.sin(a * R),
         cos = Math.cos(a * R),
         d = r - (i % 10 ? 9 : 17);
-      line(green, 2.5, [x + sn * r, y - cos * r, x + sn * d, y - cos * d]);
+      if (wx) line('#010308', 5, [x + sn * r, y - cos * r, x + sn * d, y - cos * d]);
+      line(wx ? white : green, 2.5, [x + sn * r, y - cos * r, x + sn * d, y - cos * d]);
       if (i % 30 === 0) {
         const lbl = i % 90 === 0 ? 'NESW'[i / 90] : String(i / 10);
-        tx(lbl, x + sn * (r - 33), y - cos * (r - 33), green, 24);
+        tx(lbl, x + sn * (r - 33), y - cos * (r - 33), wx ? white : green, 24);
       }
       continue;
     }
-    if (map && i % 30 === 0) reserve(x + Math.sin(a * R) * (r - 42), y - Math.cos(a * R) * (r - 42), 23, 23);
+    if (map && i % 30 === 0) {
+      const u = x + Math.sin(a * R) * (r - 48);
+      const v = y - Math.cos(a * R) * (r - 48);
+      const label = i % 90 === 0 ? 'NESW'[i / 90] : String(i / 10);
+      reserve(u, v, 23, 23);
+      tx(label, u, v, white, 28);
+    }
     rotate(a, () => {
+      if (forwardWx) line('#010308', 5, [0, -r, 0, -r + (i % 10 ? 11 : 22)]);
       line(white, 2.7, [0, -r, 0, -r + (i % 10 ? 11 : 22)]);
-      if (i % 30 === 0) tx(('0' + (i / 10 || 36)).slice(-2), 0, -r + 42, white, 26);
+      if (!map && i % 30 === 0) tx(('0' + (i / 10 || 36)).slice(-2), 0, -r + 42, white, 26);
     });
   }
   const bug = read('AUTOPILOT HEADING LOCK DIR', 'degrees');
@@ -586,6 +607,13 @@ export function rrNav(
         last = v;
       }
       if (active < 0) g.setLineDash(route.state === 3 ? [14, 10] : [25, 8, 4, 8]);
+      if (wx) {
+        g.strokeStyle = '#010308';
+        g.lineWidth = 8;
+        g.stroke();
+        g.strokeStyle = mag;
+        g.lineWidth = 4;
+      }
       g.stroke();
       g.setLineDash([]);
       drawMod(loc);
@@ -611,6 +639,14 @@ export function rrNav(
         g.strokeStyle = '#010308';
         g.strokeText(p.id, label[0], label[1]);
         tx(p.id, label[0], label[1], white, 22);
+      }
+    }
+    if (!centered && gs > 2 && Number.isFinite(track)) {
+      const a = diff(track - hdg);
+      if (Math.abs(a) <= span) {
+        const sn = Math.sin(a * R), cs = Math.cos(a * R);
+        const u = x + sn * (r - 12), v = y - cs * (r - 12);
+        line('#267338', 2, [x + sn * 26, y - cs * 26, u, v]);
       }
     }
     if (motion) {
@@ -641,7 +677,7 @@ export function rrNav(
       }
     }
     g.restore();
-    if (centered) {
+    if (centered || forwardWx) {
       // A small white aircraft keeps the track visible at tighter zooms.
       const points = [
         0, -16, 3, -13, 3, -5, 16, 1, 16, 4, 3, 2, 3, 10, 9, 13, 9, 15, 0, 13, -9, 15, -9, 13, -3, 10, -3, 2,
@@ -653,7 +689,7 @@ export function rrNav(
       g.fillStyle = white;
       g.fill();
       g.restore();
-      return;
+      if (centered) return;
     }
     if (shown) {
       const note =
@@ -686,12 +722,35 @@ export function rrNav(
       }
     });
   }
-  line(white, 4, [x, y - 26, x, y + 25]);
-  line(white, 4, [x - 24, y - 4, x + 24, y - 4]);
-  line(white, 4, [x - 10, y + 19, x + 10, y + 19]);
+  if (!forwardWx) {
+    line(white, 4, [x, y - 26, x, y + 25]);
+    line(white, 4, [x - 24, y - 4, x + 24, y - 4]);
+    line(white, 4, [x - 10, y + 19, x + 10, y + 19]);
+  }
   const moving = gs > 2 && Number.isFinite(track);
+  if (map && read('SIM ON GROUND', 'Bool') === 0 && Number.isFinite(trueH)) {
+    const speed = read('AMBIENT WIND VELOCITY', 'knots');
+    const from = read('AMBIENT WIND DIRECTION', 'degrees');
+    if (Number.isFinite(speed) && speed >= 4 && Number.isFinite(from) && from >= 0 && from <= 360) {
+      const relative = (from - trueH) * R;
+      const component = (kts: number, horizontal: boolean) => {
+        if (Math.abs(kts) < 4 || Math.abs(kts) > 299) return;
+        const u = horizontal ? 128 : 48, v = 632, sign = Math.sign(kts);
+        const dx = horizontal ? sign : 0, dy = horizontal ? 0 : sign;
+        const p = u + dx * 10, q = v + dy * 10;
+        line(green, 3, [u - dx * 10, v - dy * 10, p, q]);
+        line(green, 3, [p - dx * 7 + dy * 7, q - dy * 7 + dx * 7, p, q,
+          p - dx * 7 - dy * 7, q - dy * 7 - dx * 7]);
+        tx(String(Math.round(Math.abs(kts))), u + 17, v, green, 22, 'left');
+      };
+      component(speed * Math.cos(relative), false);
+      component(-speed * Math.sin(relative), true);
+    }
+  }
   tx('GS ' + (Number.isFinite(gs) && gs >= 0 ? Math.round(gs) : '---'), 38, 702, green, 26, 'left');
-  tx('DA ' + (moving ? Math.round(diff(track - hdg)) : '---'), 38, 666, map ? green : white, 23, 'left');
+  const drift = moving ? Math.round(diff(track - hdg)) : NaN;
+  const driftText = !moving ? '---' : map && drift ? Math.abs(drift) + (drift < 0 ? 'L' : 'R') : String(drift);
+  tx('DA ' + driftText, 38, 666, map ? green : white, 23, 'left');
   if (source) {
     tx(source.name, 757, 658, source.supported ? (gps ? mag : green) : warn, 23, 'right');
     if (!source.supported) tx('NOT BUILT', 757, 691, warn, 22, 'right');
@@ -725,17 +784,36 @@ export function rrNav(
       : radio && read('NAV HAS DME:' + rx, 'Bool') === 1
         ? read('NAV DME:' + rx, 'nautical miles')
         : null;
-  tx(sourceName, 760, 642, green, 23, 'right');
-  tx(id || '---', 760, 674, green, 25, 'right');
-  tx('T ' + (moving ? fmt(track) : '---'), 760, 705, green, 23, 'right');
+  // Use the selected waypoint's distance and measured ground speed only.
+  // A radio DME, stale GPS fix or stationary aircraft has no waypoint ETE.
+  const timed = !!(mission || gpsId);
+  const validDistance = Number.isFinite(miles) && miles >= 0;
+  const seconds = timed && validDistance && Number.isFinite(gs) && gs >= 15 ? Math.round(miles * 3600 / gs) : NaN;
+  const pad = (n: number) => ('0' + n).slice(-2);
+  const short = seconds < 60;
+  const ete = short ? '0M' + pad(seconds) : seconds < 360000
+    ? Math.floor(seconds / 3600) + ':' + pad(Math.floor(seconds / 60) % 60)
+    : '---';
+  tx(sourceName, 760, 614, green, 23, 'right');
+  tx(id || '---', 760, 644, green, 25, 'right');
+  tx('T ' + (moving ? fmt(track) : '---'), 760, 674, green, 23, 'right');
   tx(
-    'D ' + (Number.isFinite(miles) && miles >= 0 ? miles.toFixed(1) + ' NM' : '---'),
+    'D ' + (validDistance ? miles.toFixed(1) + ' NM' : '---'),
     760,
-    735,
+    704,
     green,
     23,
     'right'
   );
+  if (timed) {
+    const color = seconds < 120 ? warn : green;
+    tx('T ' + ete, 760, 734, color, 23, 'right');
+    if (short) {
+      g.strokeStyle = color;
+      g.lineWidth = 2;
+      g.strokeRect(702, 720, 62, 28);
+    }
+  }
 }
 // Independent MFD instruments. All data reads are through the sim, never the EFB DOM.
 type Station = { kind: string; id: string; lat: number; lon: number; type: number };

@@ -224,8 +224,24 @@ const eprSignals = {
   'TURB ENG REVERSE NOZZLE PERCENT:3': 0, 'TURB ENG REVERSE NOZZLE PERCENT:4': 150,
 };
 const epr = render(3, eprSignals);
-assert.deepEqual(epr.outlines.filter(r => r[1] === 231), centers.map(x => [x - 11, 231, 22, 360, white]));
-assert.deepEqual(epr.fills, [[118, 551, 16, 40, green],[277, 391, 16, 200, green],[507, 231, 16, 360, yellow]]);
+assert.deepEqual(epr.outlines.filter(r => r[1] === 211), centers.map(x => [x - 11, 211, 22, 400, white]));
+assert.deepEqual(epr.fills, [[118, 551, 16, 60, green],[277, 391, 16, 220, green],[507, 211, 16, 400, yellow]]);
+assert(epr.labels.includes('N1'));
+for (const [ratios, colors] of [
+  [[1.69,1.695,1.4,1.6], [green,green,green,green]],
+  [[1.70,1.69,1.71,1.6], [yellow,green,yellow,green]],
+  [[1.7,1.7,1.7,1.7], [yellow,yellow,yellow,yellow]],
+  [[1.7,1.6,1.7,1.5], [yellow,green,yellow,green]],
+]) {
+  const signals = { 'L:C17_ENG_SET_EPR':1.7, 'L:C17_THR_MODE':4 };
+  ratios.forEach((v,i) => signals['TURB ENG PRESSURE RATIO:' + (i+1)] = v);
+  const tapes = render(3,signals);
+  assert.deepEqual(tapes.fills.map(t=>t[4]),colors);
+  assert.deepEqual(tapes.text.filter(t=>t.y===646 && t.x!==400).map(t=>t.color),colors);
+  assert(!tapes.labels.includes('N1'));
+  assert(tapes.labels.includes('R') && tapes.labels.includes('L'));
+  assert.deepEqual(tapes.strokes.filter(s => s.path[0][2]===271 && s.color!==white).map(s=>s.color),[yellow,yellow]);
+}
 assert.deepEqual(epr.at(117), ['16100']);
 assert.deepEqual(epr.text.filter(t => t.y === 92).map(t => [t.x,t.value]), [[126,'UNLK'],[285,'REV']]);
 for (const label of ['RATING  1.70', 'MAX']) assert(epr.text.some(t => t.value === label && t.color === cyan));
