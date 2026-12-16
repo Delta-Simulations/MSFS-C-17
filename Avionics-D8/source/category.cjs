@@ -1,6 +1,44 @@
 'use strict';
 const assert = require('node:assert/strict');
 
+const hit = 'RR17_CAT_SELECTOR';
+
+// Fixed sibling of the lever. The exposed sweep is +/-9.5 mm laterally
+// and extends 27.8 mm from the mount. The panel collision ends at 10.91 mm.
+// Reuse an existing closed box so Delta's packed vertex/index buffers stay intact.
+function clickArea(g, mount, lever) {
+  const box = g.meshes.find((m) => m.name === 'C-17_Globemaster_Lod1_obj.32510');
+  assert.equal(box?.primitives.length, 1, 'Expected CAT target box');
+  const p = box.primitives[0];
+  const a = g.accessors[p.attributes.POSITION];
+  assert.equal(p.extras.ASOBO_primitive.PrimitiveCount, 12);
+  assert.equal(a.count, 24);
+  const hidden = g.materials.findIndex((m) => m.name === 'Invis');
+  assert(g.materials[hidden]?.extensions.ASOBO_material_invisible);
+  const mesh = { name: hit, primitives: [{ ...p, material: hidden }] };
+  const scale = [0.013, 0.018, 0.022].map((length, k) => length / (a.max[k] - a.min[k]));
+  assert(scale.every((s) => Number.isFinite(s) && s > 0));
+  const translation = [0, 0.020, 0].map((v, k) => v - scale[k] * (a.max[k] + a.min[k]) / 2);
+  const meshes = g.meshes.filter((m) => m.name === hit);
+  const targets = g.nodes.filter((n) => n.name === hit || n.extensions?.ASOBO_unique_id?.id === hit);
+  const target = {
+    name: hit, mesh: meshes.length ? g.meshes.indexOf(meshes[0]) : g.meshes.length,
+    extensions: { ASOBO_unique_id: { id: hit } }, scale, translation,
+  };
+  if (meshes.length || targets.length) {
+    assert.deepEqual(meshes, [mesh], 'Existing CAT target mesh');
+    assert.deepEqual(targets, [target], 'Existing CAT target node');
+    const index = g.nodes.indexOf(targets[0]);
+    assert.deepEqual(mount.children, [lever, index]);
+    assert.deepEqual(g.nodes.filter((n) => n.children?.includes(index)), [mount]);
+    assert(!g.animations.some((anim) => anim.channels.some((c) => c.target.node === index)));
+    return;
+  }
+  assert.deepEqual(mount.children, [lever]);
+  g.meshes.push(mesh);
+  mount.children.push(g.nodes.push(target) - 1);
+}
+
 // The CAT lever is a separately mounted copy of the AP toggle. Delta named
 // it after the original mesh, but its parent, position and axis identify it.
 module.exports = function category(g, xml) {
@@ -14,7 +52,6 @@ module.exports = function category(g, xml) {
   const index = g.nodes.indexOf(node(id));
   assert.equal(g.nodes[index].extensions.ASOBO_unique_id.id, id);
   assert(node('UPPER FRONT PANEL').children.includes(g.nodes.indexOf(mount)));
-  assert.deepEqual(mount.children, [index]);
   const panel = node('AFCSPANEL');
   // Panel-local +Z is upper-front-panel +Y. APPR PATH is above the
   // switch and A/D and EPR are its left and right neighbors.
@@ -47,7 +84,7 @@ module.exports = function category(g, xml) {
   // The mount turns positive local X rotation toward the right (CAT II).
   // The shared clip runs from +15 to -15 degrees, so CAT I starts at 100.
   const nl = xml.includes('\r\n') ? '\r\n' : '\n';
-  const block = [
+  const previous = [
     '<!-- RR17 approach category -->',
     '<UseTemplate Name="GENERIC_Toggle_Switch_Template">',
     '  <ANIM>(L:RR17_CAT_II, Bool) ! 100 *</ANIM>',
@@ -57,13 +94,35 @@ module.exports = function category(g, xml) {
     '</UseTemplate>',
     '<!-- /RR17 approach category -->',
   ].join(nl);
+  // The SDK routes LeftSingle (Legacy) and Lock through the same action.
+  // Keep animation separate so the click area never moves with the lever.
+  const block = [
+    '<!-- RR17 approach category -->',
+    '<Component ID="RR17_CAT_LEVER" Node="' + id + '">',
+    '  <UseTemplate Name="ASOBO_GT_Anim_Code">',
+    '    <ANIM_NAME>' + id + '</ANIM_NAME>',
+    '    <ANIM_LENGTH>100</ANIM_LENGTH>',
+    '    <ANIM_CODE>(L:RR17_CAT_II, Bool) ! 100 *</ANIM_CODE>',
+    '  </UseTemplate>',
+    '</Component>',
+    '<Component ID="' + hit + '" Node="' + hit + '">',
+    '  <UseTemplate Name="ASOBO_GT_Interaction_LeftSingle_Code">',
+    '    <TOOLTIPID>CAT I / CAT II</TOOLTIPID>',
+    '    <LEFT_SINGLE_CODE>(L:RR17_CAT_II, Bool) ! (&gt;L:RR17_CAT_II, Bool)</LEFT_SINGLE_CODE>',
+    '  </UseTemplate>',
+    '</Component>',
+    '<!-- /RR17 approach category -->',
+  ].join(nl);
   const anchor = /<UseTemplate Name="GENERIC_Toggle_Switch_Template">\s*<ANIM>[^<]*<\/ANIM>\s*<NODE_ID>Switch_Pilot_ID<\/NODE_ID>/g;
   one(xml.match(anchor) || [], 'pilot selector anchor');
-  if (!xml.includes(block)) {
-    assert(!xml.includes(id) && !xml.includes('<!-- RR17 approach category -->'), 'Existing CAT binding');
-    xml = xml.replace(anchor, (text) => block + nl + text);
-  }
-  assert.equal(xml.split(id).length, 2, 'Duplicate CAT binding');
+  // Migrate only the exact earlier binding. Fail closed on an edited or
+  // duplicate handler instead of installing a second toggle.
+  xml = xml.replace(previous, block);
+  const rest = xml.replace(block, '');
+  assert(![id, hit, 'RR17_CAT_LEVER', 'RR17 approach category'].some((s) => rest.includes(s)) &&
+    !/(?:&gt;|>)L:RR17_CAT_II\b/i.test(rest), 'Existing CAT binding');
+  if (!xml.includes(block)) xml = xml.replace(anchor, (text) => block + nl + text);
+  clickArea(g, mount, index);
   if (!bound.length) g.animations.push(clip);
   return { g, xml };
 };
