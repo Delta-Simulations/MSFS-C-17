@@ -67,7 +67,17 @@ The standalone variation uses the existing V3 wing flex, paint markings, intake 
 
 The forward lap profiles follow the visible light and shadow on [Charleston 7187](https://www.dvidshub.net/image/9122764/c-17-globemaster-arrives-panama). The stepped strips on the tail remain on both sides as seen on [7185](https://www.dvidshub.net/image/7306274/jbc-flightline-operations) and [5146](https://www.dvidshub.net/image/7011926/loading-cargo-onto-c-17). Weathering uses fuselage coordinates and 70 paired UV edges. The roof QA test uses the local renderer's decoded V3 and V3.1 TGA caches, checks source sizes and timestamps and compares green and roughness at the joins. Run `node tests/charleston-finish.cjs "<Delta model folder>" "<D8-screen-qa>"` after rendering both sets.
 
-The fan animation uses each engine's N1, headwind, covers and animation delta time. The existing spinner changes at 3% N1 and the blur disk at 11%. The rates are tuned for visible blade motion at 20 fps and above. They do not represent physical shaft RPM. Engine simulation and particle effects are unchanged. The package tests exercise visibility and animation math offline. Check startup, windmilling, idle, shutdown and paint appearance in the simulator before claiming in-sim validation.
+From V3.1 onward, Charleston builds a local exterior from Delta's installed model and buffer. Each fan responds to its own N1, headwind, covers and frame time. The visible blades gain three levels of blur at 8%, 13% and 17% N1. At 22% the stock blur disc takes over. These are visual rates. The flight dynamics are unchanged. Check startup, idle, takeoff and shutdown in the simulator.
+
+### Existing Charleston 8K installations with the second inlet patch
+
+For that exact local build, run the following from Avionics-D8 with Node 24, Python 3, NumPy, SciPy and PowerShell 7. Set $comm to the Community folder and $stage to a new folder outside Community. The builder checks the installed files, removes the custom inlet effects and adjusts the pitch and level of the existing engine recordings. It writes only to the staging folder. Close MSFS before adding -Install to the last command. Keep the rollback folder and receipt.
+
+    python -B paint-8k/stage-clean-fans.py "$comm" "$stage"
+    python -B tests/spool.py "$comm" "$stage"
+    node tests/fans-v31.cjs "$stage/rr17-charleston-8k/SimObjects/Airplanes/RR17_Charleston_8K/model.RR17CH/RR17CH.xml"
+    ./sound-pack/apply-cockpit-fix.ps1 -Community "$comm" -Patch "$stage" -FanSpool
+
 
 ## Charleston 8K V3.2 and V3.3
 

@@ -40,7 +40,7 @@ run('zone-controls');
 run('starter-lenses');
 run('wing-flex');
 run('liner');
-run('inlet-effect');
+run('clean-inlets');
 run('fan-animation');
 run('exterior');
 run('engine-sound');
