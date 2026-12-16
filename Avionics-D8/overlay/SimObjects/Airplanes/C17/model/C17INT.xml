@@ -1964,6 +1964,746 @@
 
 </Component>
 
+<!-- RR17 dashboard lettering -->
+<Component ID="RR17_DASH_AFCS_DecalSheetNew_010" Node="DecalSheetNew.010">
+  <UseTemplate Name="ASOBO_GT_Material_Emissive_Code">
+    <EMISSIVE_CODE>(L:C17_AFCS_PNL_BACKLIGHT, percent) 0 max 100 min 100 / (A:CIRCUIT ON:65,bool) *</EMISSIVE_CODE>
+    <DONT_OVERRIDE_BASE_EMISSIVE>True</DONT_OVERRIDE_BASE_EMISSIVE>
+  </UseTemplate>
+</Component>
+<Component ID="RR17_DASH_AFCS_DecalSheetNew_027" Node="DecalSheetNew.027">
+  <UseTemplate Name="ASOBO_GT_Material_Emissive_Code">
+    <EMISSIVE_CODE>(L:C17_AFCS_PNL_BACKLIGHT, percent) 0 max 100 min 100 / (A:CIRCUIT ON:65,bool) *</EMISSIVE_CODE>
+    <DONT_OVERRIDE_BASE_EMISSIVE>True</DONT_OVERRIDE_BASE_EMISSIVE>
+  </UseTemplate>
+</Component>
+<Component ID="RR17_DASH_AFCS_DecalSheetNew_028" Node="DecalSheetNew.028">
+  <UseTemplate Name="ASOBO_GT_Material_Emissive_Code">
+    <EMISSIVE_CODE>(L:C17_AFCS_PNL_BACKLIGHT, percent) 0 max 100 min 100 / (A:CIRCUIT ON:65,bool) *</EMISSIVE_CODE>
+    <DONT_OVERRIDE_BASE_EMISSIVE>True</DONT_OVERRIDE_BASE_EMISSIVE>
+  </UseTemplate>
+</Component>
+<Component ID="RR17_DASH_AFCS_DecalSheetNew_029" Node="DecalSheetNew.029">
+  <UseTemplate Name="ASOBO_GT_Material_Emissive_Code">
+    <EMISSIVE_CODE>(L:C17_AFCS_PNL_BACKLIGHT, percent) 0 max 100 min 100 / (A:CIRCUIT ON:65,bool) *</EMISSIVE_CODE>
+    <DONT_OVERRIDE_BASE_EMISSIVE>True</DONT_OVERRIDE_BASE_EMISSIVE>
+  </UseTemplate>
+</Component>
+<Component ID="RR17_DASH_AFCS_DecalSheetNew_030" Node="DecalSheetNew.030">
+  <UseTemplate Name="ASOBO_GT_Material_Emissive_Code">
+    <EMISSIVE_CODE>(L:C17_AFCS_PNL_BACKLIGHT, percent) 0 max 100 min 100 / (A:CIRCUIT ON:65,bool) *</EMISSIVE_CODE>
+    <DONT_OVERRIDE_BASE_EMISSIVE>True</DONT_OVERRIDE_BASE_EMISSIVE>
+  </UseTemplate>
+</Component>
+<Component ID="RR17_DASH_AFCS_DecalSheetNew_041" Node="DecalSheetNew.041">
+  <UseTemplate Name="ASOBO_GT_Material_Emissive_Code">
+    <EMISSIVE_CODE>(L:C17_AFCS_PNL_BACKLIGHT, percent) 0 max 100 min 100 / (A:CIRCUIT ON:65,bool) *</EMISSIVE_CODE>
+    <DONT_OVERRIDE_BASE_EMISSIVE>True</DONT_OVERRIDE_BASE_EMISSIVE>
+  </UseTemplate>
+</Component>
+<Component ID="RR17_DASH_AFCS_DecalSheetNew_042" Node="DecalSheetNew.042">
+  <UseTemplate Name="ASOBO_GT_Material_Emissive_Code">
+    <EMISSIVE_CODE>(L:C17_AFCS_PNL_BACKLIGHT, percent) 0 max 100 min 100 / (A:CIRCUIT ON:65,bool) *</EMISSIVE_CODE>
+    <DONT_OVERRIDE_BASE_EMISSIVE>True</DONT_OVERRIDE_BASE_EMISSIVE>
+  </UseTemplate>
+</Component>
+<Component ID="RR17_DASH_AFCS_DecalSheetNew_043" Node="DecalSheetNew.043">
+  <UseTemplate Name="ASOBO_GT_Material_Emissive_Code">
+    <EMISSIVE_CODE>(L:C17_AFCS_PNL_BACKLIGHT, percent) 0 max 100 min 100 / (A:CIRCUIT ON:65,bool) *</EMISSIVE_CODE>
+    <DONT_OVERRIDE_BASE_EMISSIVE>True</DONT_OVERRIDE_BASE_EMISSIVE>
+  </UseTemplate>
+</Component>
+<Component ID="RR17_DASH_AFCS_DecalSheetNew_044" Node="DecalSheetNew.044">
+  <UseTemplate Name="ASOBO_GT_Material_Emissive_Code">
+    <EMISSIVE_CODE>(L:C17_AFCS_PNL_BACKLIGHT, percent) 0 max 100 min 100 / (A:CIRCUIT ON:65,bool) *</EMISSIVE_CODE>
+    <DONT_OVERRIDE_BASE_EMISSIVE>True</DONT_OVERRIDE_BASE_EMISSIVE>
+  </UseTemplate>
+</Component>
+<Component ID="RR17_DASH_AFCS_DecalSheetNew_045" Node="DecalSheetNew.045">
+  <UseTemplate Name="ASOBO_GT_Material_Emissive_Code">
+    <EMISSIVE_CODE>(L:C17_AFCS_PNL_BACKLIGHT, percent) 0 max 100 min 100 / (A:CIRCUIT ON:65,bool) *</EMISSIVE_CODE>
+    <DONT_OVERRIDE_BASE_EMISSIVE>True</DONT_OVERRIDE_BASE_EMISSIVE>
+  </UseTemplate>
+</Component>
+<Component ID="RR17_DASH_AFCS_DecalSheetNew_047" Node="DecalSheetNew.047">
+  <UseTemplate Name="ASOBO_GT_Material_Emissive_Code">
+    <EMISSIVE_CODE>(L:C17_AFCS_PNL_BACKLIGHT, percent) 0 max 100 min 100 / (A:CIRCUIT ON:65,bool) *</EMISSIVE_CODE>
+    <DONT_OVERRIDE_BASE_EMISSIVE>True</DONT_OVERRIDE_BASE_EMISSIVE>
+  </UseTemplate>
+</Component>
+<Component ID="RR17_DASH_AFCS_DecalSheetNew_048" Node="DecalSheetNew.048">
+  <UseTemplate Name="ASOBO_GT_Material_Emissive_Code">
+    <EMISSIVE_CODE>(L:C17_AFCS_PNL_BACKLIGHT, percent) 0 max 100 min 100 / (A:CIRCUIT ON:65,bool) *</EMISSIVE_CODE>
+    <DONT_OVERRIDE_BASE_EMISSIVE>True</DONT_OVERRIDE_BASE_EMISSIVE>
+  </UseTemplate>
+</Component>
+<Component ID="RR17_DASH_AFCS_DecalSheetNew_050" Node="DecalSheetNew.050">
+  <UseTemplate Name="ASOBO_GT_Material_Emissive_Code">
+    <EMISSIVE_CODE>(L:C17_AFCS_PNL_BACKLIGHT, percent) 0 max 100 min 100 / (A:CIRCUIT ON:65,bool) *</EMISSIVE_CODE>
+    <DONT_OVERRIDE_BASE_EMISSIVE>True</DONT_OVERRIDE_BASE_EMISSIVE>
+  </UseTemplate>
+</Component>
+<Component ID="RR17_DASH_AFCS_DecalSheetNew_051" Node="DecalSheetNew.051">
+  <UseTemplate Name="ASOBO_GT_Material_Emissive_Code">
+    <EMISSIVE_CODE>(L:C17_AFCS_PNL_BACKLIGHT, percent) 0 max 100 min 100 / (A:CIRCUIT ON:65,bool) *</EMISSIVE_CODE>
+    <DONT_OVERRIDE_BASE_EMISSIVE>True</DONT_OVERRIDE_BASE_EMISSIVE>
+  </UseTemplate>
+</Component>
+<Component ID="RR17_DASH_AFCS_DecalSheetNew_052" Node="DecalSheetNew.052">
+  <UseTemplate Name="ASOBO_GT_Material_Emissive_Code">
+    <EMISSIVE_CODE>(L:C17_AFCS_PNL_BACKLIGHT, percent) 0 max 100 min 100 / (A:CIRCUIT ON:65,bool) *</EMISSIVE_CODE>
+    <DONT_OVERRIDE_BASE_EMISSIVE>True</DONT_OVERRIDE_BASE_EMISSIVE>
+  </UseTemplate>
+</Component>
+<Component ID="RR17_DASH_AFCS_DecalSheetNew_053" Node="DecalSheetNew.053">
+  <UseTemplate Name="ASOBO_GT_Material_Emissive_Code">
+    <EMISSIVE_CODE>(L:C17_AFCS_PNL_BACKLIGHT, percent) 0 max 100 min 100 / (A:CIRCUIT ON:65,bool) *</EMISSIVE_CODE>
+    <DONT_OVERRIDE_BASE_EMISSIVE>True</DONT_OVERRIDE_BASE_EMISSIVE>
+  </UseTemplate>
+</Component>
+<Component ID="RR17_DASH_AFCS_DecalSheetNew_054" Node="DecalSheetNew.054">
+  <UseTemplate Name="ASOBO_GT_Material_Emissive_Code">
+    <EMISSIVE_CODE>(L:C17_AFCS_PNL_BACKLIGHT, percent) 0 max 100 min 100 / (A:CIRCUIT ON:65,bool) *</EMISSIVE_CODE>
+    <DONT_OVERRIDE_BASE_EMISSIVE>True</DONT_OVERRIDE_BASE_EMISSIVE>
+  </UseTemplate>
+</Component>
+<Component ID="RR17_DASH_AFCS_DecalSheetNew_055" Node="DecalSheetNew.055">
+  <UseTemplate Name="ASOBO_GT_Material_Emissive_Code">
+    <EMISSIVE_CODE>(L:C17_AFCS_PNL_BACKLIGHT, percent) 0 max 100 min 100 / (A:CIRCUIT ON:65,bool) *</EMISSIVE_CODE>
+    <DONT_OVERRIDE_BASE_EMISSIVE>True</DONT_OVERRIDE_BASE_EMISSIVE>
+  </UseTemplate>
+</Component>
+<Component ID="RR17_DASH_AFCS_DecalSheetNew_056" Node="DecalSheetNew.056">
+  <UseTemplate Name="ASOBO_GT_Material_Emissive_Code">
+    <EMISSIVE_CODE>(L:C17_AFCS_PNL_BACKLIGHT, percent) 0 max 100 min 100 / (A:CIRCUIT ON:65,bool) *</EMISSIVE_CODE>
+    <DONT_OVERRIDE_BASE_EMISSIVE>True</DONT_OVERRIDE_BASE_EMISSIVE>
+  </UseTemplate>
+</Component>
+<Component ID="RR17_DASH_AFCS_DecalSheetNew_057" Node="DecalSheetNew.057">
+  <UseTemplate Name="ASOBO_GT_Material_Emissive_Code">
+    <EMISSIVE_CODE>(L:C17_AFCS_PNL_BACKLIGHT, percent) 0 max 100 min 100 / (A:CIRCUIT ON:65,bool) *</EMISSIVE_CODE>
+    <DONT_OVERRIDE_BASE_EMISSIVE>True</DONT_OVERRIDE_BASE_EMISSIVE>
+  </UseTemplate>
+</Component>
+<Component ID="RR17_DASH_AFCS_DecalSheetNew_058" Node="DecalSheetNew.058">
+  <UseTemplate Name="ASOBO_GT_Material_Emissive_Code">
+    <EMISSIVE_CODE>(L:C17_AFCS_PNL_BACKLIGHT, percent) 0 max 100 min 100 / (A:CIRCUIT ON:65,bool) *</EMISSIVE_CODE>
+    <DONT_OVERRIDE_BASE_EMISSIVE>True</DONT_OVERRIDE_BASE_EMISSIVE>
+  </UseTemplate>
+</Component>
+<Component ID="RR17_DASH_AFCS_DecalSheetNew_059" Node="DecalSheetNew.059">
+  <UseTemplate Name="ASOBO_GT_Material_Emissive_Code">
+    <EMISSIVE_CODE>(L:C17_AFCS_PNL_BACKLIGHT, percent) 0 max 100 min 100 / (A:CIRCUIT ON:65,bool) *</EMISSIVE_CODE>
+    <DONT_OVERRIDE_BASE_EMISSIVE>True</DONT_OVERRIDE_BASE_EMISSIVE>
+  </UseTemplate>
+</Component>
+<Component ID="RR17_DASH_AFCS_AFCS_PNL_BACKLIGHT" Node="AFCS_PNL_BACKLIGHT">
+  <UseTemplate Name="ASOBO_GT_Material_Emissive_Code">
+    <EMISSIVE_CODE>(L:C17_AFCS_PNL_BACKLIGHT, percent) 0 max 100 min 100 / (A:CIRCUIT ON:65,bool) *</EMISSIVE_CODE>
+    <DONT_OVERRIDE_BASE_EMISSIVE>True</DONT_OVERRIDE_BASE_EMISSIVE>
+  </UseTemplate>
+</Component>
+<Component ID="RR17_DASH_AFCS_AFCS_PNL_BACKLIGHT_001" Node="AFCS_PNL_BACKLIGHT.001">
+  <UseTemplate Name="ASOBO_GT_Material_Emissive_Code">
+    <EMISSIVE_CODE>(L:C17_AFCS_PNL_BACKLIGHT, percent) 0 max 100 min 100 / (A:CIRCUIT ON:65,bool) *</EMISSIVE_CODE>
+    <DONT_OVERRIDE_BASE_EMISSIVE>True</DONT_OVERRIDE_BASE_EMISSIVE>
+  </UseTemplate>
+</Component>
+<Component ID="RR17_DASH_AFCS_DecalSheetNew_011" Node="DecalSheetNew.011">
+  <UseTemplate Name="ASOBO_GT_Material_Emissive_Code">
+    <EMISSIVE_CODE>(L:C17_AFCS_PNL_BACKLIGHT, percent) 0 max 100 min 100 / (A:CIRCUIT ON:65,bool) *</EMISSIVE_CODE>
+    <DONT_OVERRIDE_BASE_EMISSIVE>True</DONT_OVERRIDE_BASE_EMISSIVE>
+  </UseTemplate>
+</Component>
+<Component ID="RR17_DASH_AFCS_DecalSheetNew_012" Node="DecalSheetNew.012">
+  <UseTemplate Name="ASOBO_GT_Material_Emissive_Code">
+    <EMISSIVE_CODE>(L:C17_AFCS_PNL_BACKLIGHT, percent) 0 max 100 min 100 / (A:CIRCUIT ON:65,bool) *</EMISSIVE_CODE>
+    <DONT_OVERRIDE_BASE_EMISSIVE>True</DONT_OVERRIDE_BASE_EMISSIVE>
+  </UseTemplate>
+</Component>
+<Component ID="RR17_DASH_AFCS_DecalSheetNew_015" Node="DecalSheetNew.015">
+  <UseTemplate Name="ASOBO_GT_Material_Emissive_Code">
+    <EMISSIVE_CODE>(L:C17_AFCS_PNL_BACKLIGHT, percent) 0 max 100 min 100 / (A:CIRCUIT ON:65,bool) *</EMISSIVE_CODE>
+    <DONT_OVERRIDE_BASE_EMISSIVE>True</DONT_OVERRIDE_BASE_EMISSIVE>
+  </UseTemplate>
+</Component>
+<Component ID="RR17_DASH_AFCS_DecalSheetNew_016" Node="DecalSheetNew.016">
+  <UseTemplate Name="ASOBO_GT_Material_Emissive_Code">
+    <EMISSIVE_CODE>(L:C17_AFCS_PNL_BACKLIGHT, percent) 0 max 100 min 100 / (A:CIRCUIT ON:65,bool) *</EMISSIVE_CODE>
+    <DONT_OVERRIDE_BASE_EMISSIVE>True</DONT_OVERRIDE_BASE_EMISSIVE>
+  </UseTemplate>
+</Component>
+<Component ID="RR17_DASH_AFCS_DecalSheetNew_017" Node="DecalSheetNew.017">
+  <UseTemplate Name="ASOBO_GT_Material_Emissive_Code">
+    <EMISSIVE_CODE>(L:C17_AFCS_PNL_BACKLIGHT, percent) 0 max 100 min 100 / (A:CIRCUIT ON:65,bool) *</EMISSIVE_CODE>
+    <DONT_OVERRIDE_BASE_EMISSIVE>True</DONT_OVERRIDE_BASE_EMISSIVE>
+  </UseTemplate>
+</Component>
+<Component ID="RR17_DASH_AFCS_DecalSheetNew_018" Node="DecalSheetNew.018">
+  <UseTemplate Name="ASOBO_GT_Material_Emissive_Code">
+    <EMISSIVE_CODE>(L:C17_AFCS_PNL_BACKLIGHT, percent) 0 max 100 min 100 / (A:CIRCUIT ON:65,bool) *</EMISSIVE_CODE>
+    <DONT_OVERRIDE_BASE_EMISSIVE>True</DONT_OVERRIDE_BASE_EMISSIVE>
+  </UseTemplate>
+</Component>
+<Component ID="RR17_DASH_AFCS_Cube_312" Node="Cube.312">
+  <UseTemplate Name="ASOBO_GT_Material_Emissive_Code">
+    <EMISSIVE_CODE>(L:C17_AFCS_PNL_BACKLIGHT, percent) 0 max 100 min 100 / (A:CIRCUIT ON:65,bool) *</EMISSIVE_CODE>
+    <DONT_OVERRIDE_BASE_EMISSIVE>True</DONT_OVERRIDE_BASE_EMISSIVE>
+  </UseTemplate>
+</Component>
+<Component ID="RR17_DASH_AFCS_Cube_323" Node="Cube.323">
+  <UseTemplate Name="ASOBO_GT_Material_Emissive_Code">
+    <EMISSIVE_CODE>(L:C17_AFCS_PNL_BACKLIGHT, percent) 0 max 100 min 100 / (A:CIRCUIT ON:65,bool) *</EMISSIVE_CODE>
+    <DONT_OVERRIDE_BASE_EMISSIVE>True</DONT_OVERRIDE_BASE_EMISSIVE>
+  </UseTemplate>
+</Component>
+<Component ID="RR17_DASH_AFCS_Cube_381" Node="Cube.381">
+  <UseTemplate Name="ASOBO_GT_Material_Emissive_Code">
+    <EMISSIVE_CODE>(L:C17_AFCS_PNL_BACKLIGHT, percent) 0 max 100 min 100 / (A:CIRCUIT ON:65,bool) *</EMISSIVE_CODE>
+    <DONT_OVERRIDE_BASE_EMISSIVE>True</DONT_OVERRIDE_BASE_EMISSIVE>
+  </UseTemplate>
+</Component>
+<Component ID="RR17_DASH_AFCS_Cube_346" Node="Cube.346">
+  <UseTemplate Name="ASOBO_GT_Material_Emissive_Code">
+    <EMISSIVE_CODE>(L:C17_AFCS_PNL_BACKLIGHT, percent) 0 max 100 min 100 / (A:CIRCUIT ON:65,bool) *</EMISSIVE_CODE>
+    <DONT_OVERRIDE_BASE_EMISSIVE>True</DONT_OVERRIDE_BASE_EMISSIVE>
+  </UseTemplate>
+</Component>
+<Component ID="RR17_DASH_AFCS_Cube_407" Node="Cube.407">
+  <UseTemplate Name="ASOBO_GT_Material_Emissive_Code">
+    <EMISSIVE_CODE>(L:C17_AFCS_PNL_BACKLIGHT, percent) 0 max 100 min 100 / (A:CIRCUIT ON:65,bool) *</EMISSIVE_CODE>
+    <DONT_OVERRIDE_BASE_EMISSIVE>True</DONT_OVERRIDE_BASE_EMISSIVE>
+  </UseTemplate>
+</Component>
+<Component ID="RR17_DASH_AFCS_Cube_412" Node="Cube.412">
+  <UseTemplate Name="ASOBO_GT_Material_Emissive_Code">
+    <EMISSIVE_CODE>(L:C17_AFCS_PNL_BACKLIGHT, percent) 0 max 100 min 100 / (A:CIRCUIT ON:65,bool) *</EMISSIVE_CODE>
+    <DONT_OVERRIDE_BASE_EMISSIVE>True</DONT_OVERRIDE_BASE_EMISSIVE>
+  </UseTemplate>
+</Component>
+<Component ID="RR17_DASH_AFCS_Cube_434" Node="Cube.434">
+  <UseTemplate Name="ASOBO_GT_Material_Emissive_Code">
+    <EMISSIVE_CODE>(L:C17_AFCS_PNL_BACKLIGHT, percent) 0 max 100 min 100 / (A:CIRCUIT ON:65,bool) *</EMISSIVE_CODE>
+    <DONT_OVERRIDE_BASE_EMISSIVE>True</DONT_OVERRIDE_BASE_EMISSIVE>
+  </UseTemplate>
+</Component>
+<Component ID="RR17_DASH_AFCS_Cube_420" Node="Cube.420">
+  <UseTemplate Name="ASOBO_GT_Material_Emissive_Code">
+    <EMISSIVE_CODE>(L:C17_AFCS_PNL_BACKLIGHT, percent) 0 max 100 min 100 / (A:CIRCUIT ON:65,bool) *</EMISSIVE_CODE>
+    <DONT_OVERRIDE_BASE_EMISSIVE>True</DONT_OVERRIDE_BASE_EMISSIVE>
+  </UseTemplate>
+</Component>
+<Component ID="RR17_DASH_AFCS_Cube_428" Node="Cube.428">
+  <UseTemplate Name="ASOBO_GT_Material_Emissive_Code">
+    <EMISSIVE_CODE>(L:C17_AFCS_PNL_BACKLIGHT, percent) 0 max 100 min 100 / (A:CIRCUIT ON:65,bool) *</EMISSIVE_CODE>
+    <DONT_OVERRIDE_BASE_EMISSIVE>True</DONT_OVERRIDE_BASE_EMISSIVE>
+  </UseTemplate>
+</Component>
+<Component ID="RR17_DASH_AFCS_Cube_410" Node="Cube.410">
+  <UseTemplate Name="ASOBO_GT_Material_Emissive_Code">
+    <EMISSIVE_CODE>(L:C17_AFCS_PNL_BACKLIGHT, percent) 0 max 100 min 100 / (A:CIRCUIT ON:65,bool) *</EMISSIVE_CODE>
+    <DONT_OVERRIDE_BASE_EMISSIVE>True</DONT_OVERRIDE_BASE_EMISSIVE>
+  </UseTemplate>
+</Component>
+<Component ID="RR17_DASH_AFCS_Cube_443" Node="Cube.443">
+  <UseTemplate Name="ASOBO_GT_Material_Emissive_Code">
+    <EMISSIVE_CODE>(L:C17_AFCS_PNL_BACKLIGHT, percent) 0 max 100 min 100 / (A:CIRCUIT ON:65,bool) *</EMISSIVE_CODE>
+    <DONT_OVERRIDE_BASE_EMISSIVE>True</DONT_OVERRIDE_BASE_EMISSIVE>
+  </UseTemplate>
+</Component>
+<Component ID="RR17_DASH_AFCS_Cube_449" Node="Cube.449">
+  <UseTemplate Name="ASOBO_GT_Material_Emissive_Code">
+    <EMISSIVE_CODE>(L:C17_AFCS_PNL_BACKLIGHT, percent) 0 max 100 min 100 / (A:CIRCUIT ON:65,bool) *</EMISSIVE_CODE>
+    <DONT_OVERRIDE_BASE_EMISSIVE>True</DONT_OVERRIDE_BASE_EMISSIVE>
+  </UseTemplate>
+</Component>
+<Component ID="RR17_DASH_AFCS_Cube_451" Node="Cube.451">
+  <UseTemplate Name="ASOBO_GT_Material_Emissive_Code">
+    <EMISSIVE_CODE>(L:C17_AFCS_PNL_BACKLIGHT, percent) 0 max 100 min 100 / (A:CIRCUIT ON:65,bool) *</EMISSIVE_CODE>
+    <DONT_OVERRIDE_BASE_EMISSIVE>True</DONT_OVERRIDE_BASE_EMISSIVE>
+  </UseTemplate>
+</Component>
+<Component ID="RR17_DASH_AFCS_Cube_453" Node="Cube.453">
+  <UseTemplate Name="ASOBO_GT_Material_Emissive_Code">
+    <EMISSIVE_CODE>(L:C17_AFCS_PNL_BACKLIGHT, percent) 0 max 100 min 100 / (A:CIRCUIT ON:65,bool) *</EMISSIVE_CODE>
+    <DONT_OVERRIDE_BASE_EMISSIVE>True</DONT_OVERRIDE_BASE_EMISSIVE>
+  </UseTemplate>
+</Component>
+<Component ID="RR17_DASH_AFCS_Cube_458" Node="Cube.458">
+  <UseTemplate Name="ASOBO_GT_Material_Emissive_Code">
+    <EMISSIVE_CODE>(L:C17_AFCS_PNL_BACKLIGHT, percent) 0 max 100 min 100 / (A:CIRCUIT ON:65,bool) *</EMISSIVE_CODE>
+    <DONT_OVERRIDE_BASE_EMISSIVE>True</DONT_OVERRIDE_BASE_EMISSIVE>
+  </UseTemplate>
+</Component>
+<Component ID="RR17_DASH_AFCS_Cube_460" Node="Cube.460">
+  <UseTemplate Name="ASOBO_GT_Material_Emissive_Code">
+    <EMISSIVE_CODE>(L:C17_AFCS_PNL_BACKLIGHT, percent) 0 max 100 min 100 / (A:CIRCUIT ON:65,bool) *</EMISSIVE_CODE>
+    <DONT_OVERRIDE_BASE_EMISSIVE>True</DONT_OVERRIDE_BASE_EMISSIVE>
+  </UseTemplate>
+</Component>
+<Component ID="RR17_DASH_AFCS_Cube_390" Node="Cube.390">
+  <UseTemplate Name="ASOBO_GT_Material_Emissive_Code">
+    <EMISSIVE_CODE>(L:C17_AFCS_PNL_BACKLIGHT, percent) 0 max 100 min 100 / (A:CIRCUIT ON:65,bool) *</EMISSIVE_CODE>
+    <DONT_OVERRIDE_BASE_EMISSIVE>True</DONT_OVERRIDE_BASE_EMISSIVE>
+  </UseTemplate>
+</Component>
+<Component ID="RR17_DASH_AFCS_Cube_441" Node="Cube.441">
+  <UseTemplate Name="ASOBO_GT_Material_Emissive_Code">
+    <EMISSIVE_CODE>(L:C17_AFCS_PNL_BACKLIGHT, percent) 0 max 100 min 100 / (A:CIRCUIT ON:65,bool) *</EMISSIVE_CODE>
+    <DONT_OVERRIDE_BASE_EMISSIVE>True</DONT_OVERRIDE_BASE_EMISSIVE>
+  </UseTemplate>
+</Component>
+<Component ID="RR17_DASH_AFCS_Cube_442" Node="Cube.442">
+  <UseTemplate Name="ASOBO_GT_Material_Emissive_Code">
+    <EMISSIVE_CODE>(L:C17_AFCS_PNL_BACKLIGHT, percent) 0 max 100 min 100 / (A:CIRCUIT ON:65,bool) *</EMISSIVE_CODE>
+    <DONT_OVERRIDE_BASE_EMISSIVE>True</DONT_OVERRIDE_BASE_EMISSIVE>
+  </UseTemplate>
+</Component>
+<Component ID="RR17_DASH_AFCS_Cube_405" Node="Cube.405">
+  <UseTemplate Name="ASOBO_GT_Material_Emissive_Code">
+    <EMISSIVE_CODE>(L:C17_AFCS_PNL_BACKLIGHT, percent) 0 max 100 min 100 / (A:CIRCUIT ON:65,bool) *</EMISSIVE_CODE>
+    <DONT_OVERRIDE_BASE_EMISSIVE>True</DONT_OVERRIDE_BASE_EMISSIVE>
+  </UseTemplate>
+</Component>
+<Component ID="RR17_DASH_AFCS_Cube_016" Node="Cube.016">
+  <UseTemplate Name="ASOBO_GT_Material_Emissive_Code">
+    <EMISSIVE_CODE>(L:C17_AFCS_PNL_BACKLIGHT, percent) 0 max 100 min 100 / (A:CIRCUIT ON:65,bool) *</EMISSIVE_CODE>
+    <DONT_OVERRIDE_BASE_EMISSIVE>True</DONT_OVERRIDE_BASE_EMISSIVE>
+  </UseTemplate>
+</Component>
+<Component ID="RR17_DASH_AFCS_Cube_424" Node="Cube.424">
+  <UseTemplate Name="ASOBO_GT_Material_Emissive_Code">
+    <EMISSIVE_CODE>(L:C17_AFCS_PNL_BACKLIGHT, percent) 0 max 100 min 100 / (A:CIRCUIT ON:65,bool) *</EMISSIVE_CODE>
+    <DONT_OVERRIDE_BASE_EMISSIVE>True</DONT_OVERRIDE_BASE_EMISSIVE>
+  </UseTemplate>
+</Component>
+<Component ID="RR17_DASH_AFCS_Cube_107" Node="Cube.107">
+  <UseTemplate Name="ASOBO_GT_Material_Emissive_Code">
+    <EMISSIVE_CODE>(L:C17_AFCS_PNL_BACKLIGHT, percent) 0 max 100 min 100 / (A:CIRCUIT ON:65,bool) *</EMISSIVE_CODE>
+    <DONT_OVERRIDE_BASE_EMISSIVE>True</DONT_OVERRIDE_BASE_EMISSIVE>
+  </UseTemplate>
+</Component>
+<Component ID="RR17_DASH_AFCS_Cube_116" Node="Cube.116">
+  <UseTemplate Name="ASOBO_GT_Material_Emissive_Code">
+    <EMISSIVE_CODE>(L:C17_AFCS_PNL_BACKLIGHT, percent) 0 max 100 min 100 / (A:CIRCUIT ON:65,bool) *</EMISSIVE_CODE>
+    <DONT_OVERRIDE_BASE_EMISSIVE>True</DONT_OVERRIDE_BASE_EMISSIVE>
+  </UseTemplate>
+</Component>
+<Component ID="RR17_DASH_AFCS_Cube_122" Node="Cube.122">
+  <UseTemplate Name="ASOBO_GT_Material_Emissive_Code">
+    <EMISSIVE_CODE>(L:C17_AFCS_PNL_BACKLIGHT, percent) 0 max 100 min 100 / (A:CIRCUIT ON:65,bool) *</EMISSIVE_CODE>
+    <DONT_OVERRIDE_BASE_EMISSIVE>True</DONT_OVERRIDE_BASE_EMISSIVE>
+  </UseTemplate>
+</Component>
+<Component ID="RR17_DASH_AFCS_Cube_120" Node="Cube.120">
+  <UseTemplate Name="ASOBO_GT_Material_Emissive_Code">
+    <EMISSIVE_CODE>(L:C17_AFCS_PNL_BACKLIGHT, percent) 0 max 100 min 100 / (A:CIRCUIT ON:65,bool) *</EMISSIVE_CODE>
+    <DONT_OVERRIDE_BASE_EMISSIVE>True</DONT_OVERRIDE_BASE_EMISSIVE>
+  </UseTemplate>
+</Component>
+<Component ID="RR17_DASH_AFCS_Cube_127" Node="Cube.127">
+  <UseTemplate Name="ASOBO_GT_Material_Emissive_Code">
+    <EMISSIVE_CODE>(L:C17_AFCS_PNL_BACKLIGHT, percent) 0 max 100 min 100 / (A:CIRCUIT ON:65,bool) *</EMISSIVE_CODE>
+    <DONT_OVERRIDE_BASE_EMISSIVE>True</DONT_OVERRIDE_BASE_EMISSIVE>
+  </UseTemplate>
+</Component>
+<Component ID="RR17_DASH_AFCS_Cube_168" Node="Cube.168">
+  <UseTemplate Name="ASOBO_GT_Material_Emissive_Code">
+    <EMISSIVE_CODE>(L:C17_AFCS_PNL_BACKLIGHT, percent) 0 max 100 min 100 / (A:CIRCUIT ON:65,bool) *</EMISSIVE_CODE>
+    <DONT_OVERRIDE_BASE_EMISSIVE>True</DONT_OVERRIDE_BASE_EMISSIVE>
+  </UseTemplate>
+</Component>
+<Component ID="RR17_DASH_AFCS_Cube_186" Node="Cube.186">
+  <UseTemplate Name="ASOBO_GT_Material_Emissive_Code">
+    <EMISSIVE_CODE>(L:C17_AFCS_PNL_BACKLIGHT, percent) 0 max 100 min 100 / (A:CIRCUIT ON:65,bool) *</EMISSIVE_CODE>
+    <DONT_OVERRIDE_BASE_EMISSIVE>True</DONT_OVERRIDE_BASE_EMISSIVE>
+  </UseTemplate>
+</Component>
+<Component ID="RR17_DASH_AFCS_Cube_001" Node="Cube.001">
+  <UseTemplate Name="ASOBO_GT_Material_Emissive_Code">
+    <EMISSIVE_CODE>(L:C17_AFCS_PNL_BACKLIGHT, percent) 0 max 100 min 100 / (A:CIRCUIT ON:65,bool) *</EMISSIVE_CODE>
+    <DONT_OVERRIDE_BASE_EMISSIVE>True</DONT_OVERRIDE_BASE_EMISSIVE>
+  </UseTemplate>
+</Component>
+<Component ID="RR17_DASH_AFCS_Cube_182" Node="Cube.182">
+  <UseTemplate Name="ASOBO_GT_Material_Emissive_Code">
+    <EMISSIVE_CODE>(L:C17_AFCS_PNL_BACKLIGHT, percent) 0 max 100 min 100 / (A:CIRCUIT ON:65,bool) *</EMISSIVE_CODE>
+    <DONT_OVERRIDE_BASE_EMISSIVE>True</DONT_OVERRIDE_BASE_EMISSIVE>
+  </UseTemplate>
+</Component>
+<Component ID="RR17_DASH_AFCS_Cube_128" Node="Cube.128">
+  <UseTemplate Name="ASOBO_GT_Material_Emissive_Code">
+    <EMISSIVE_CODE>(L:C17_AFCS_PNL_BACKLIGHT, percent) 0 max 100 min 100 / (A:CIRCUIT ON:65,bool) *</EMISSIVE_CODE>
+    <DONT_OVERRIDE_BASE_EMISSIVE>True</DONT_OVERRIDE_BASE_EMISSIVE>
+  </UseTemplate>
+</Component>
+<Component ID="RR17_DASH_AFCS_Cube_190" Node="Cube.190">
+  <UseTemplate Name="ASOBO_GT_Material_Emissive_Code">
+    <EMISSIVE_CODE>(L:C17_AFCS_PNL_BACKLIGHT, percent) 0 max 100 min 100 / (A:CIRCUIT ON:65,bool) *</EMISSIVE_CODE>
+    <DONT_OVERRIDE_BASE_EMISSIVE>True</DONT_OVERRIDE_BASE_EMISSIVE>
+  </UseTemplate>
+</Component>
+<Component ID="RR17_DASH_AFCS_Cube_191" Node="Cube.191">
+  <UseTemplate Name="ASOBO_GT_Material_Emissive_Code">
+    <EMISSIVE_CODE>(L:C17_AFCS_PNL_BACKLIGHT, percent) 0 max 100 min 100 / (A:CIRCUIT ON:65,bool) *</EMISSIVE_CODE>
+    <DONT_OVERRIDE_BASE_EMISSIVE>True</DONT_OVERRIDE_BASE_EMISSIVE>
+  </UseTemplate>
+</Component>
+<Component ID="RR17_DASH_AFCS_Cube_193" Node="Cube.193">
+  <UseTemplate Name="ASOBO_GT_Material_Emissive_Code">
+    <EMISSIVE_CODE>(L:C17_AFCS_PNL_BACKLIGHT, percent) 0 max 100 min 100 / (A:CIRCUIT ON:65,bool) *</EMISSIVE_CODE>
+    <DONT_OVERRIDE_BASE_EMISSIVE>True</DONT_OVERRIDE_BASE_EMISSIVE>
+  </UseTemplate>
+</Component>
+<Component ID="RR17_DASH_AFCS_Cube_194" Node="Cube.194">
+  <UseTemplate Name="ASOBO_GT_Material_Emissive_Code">
+    <EMISSIVE_CODE>(L:C17_AFCS_PNL_BACKLIGHT, percent) 0 max 100 min 100 / (A:CIRCUIT ON:65,bool) *</EMISSIVE_CODE>
+    <DONT_OVERRIDE_BASE_EMISSIVE>True</DONT_OVERRIDE_BASE_EMISSIVE>
+  </UseTemplate>
+</Component>
+<Component ID="RR17_DASH_AFCS_Cube_197" Node="Cube.197">
+  <UseTemplate Name="ASOBO_GT_Material_Emissive_Code">
+    <EMISSIVE_CODE>(L:C17_AFCS_PNL_BACKLIGHT, percent) 0 max 100 min 100 / (A:CIRCUIT ON:65,bool) *</EMISSIVE_CODE>
+    <DONT_OVERRIDE_BASE_EMISSIVE>True</DONT_OVERRIDE_BASE_EMISSIVE>
+  </UseTemplate>
+</Component>
+<Component ID="RR17_DASH_AFCS_Cube_198" Node="Cube.198">
+  <UseTemplate Name="ASOBO_GT_Material_Emissive_Code">
+    <EMISSIVE_CODE>(L:C17_AFCS_PNL_BACKLIGHT, percent) 0 max 100 min 100 / (A:CIRCUIT ON:65,bool) *</EMISSIVE_CODE>
+    <DONT_OVERRIDE_BASE_EMISSIVE>True</DONT_OVERRIDE_BASE_EMISSIVE>
+  </UseTemplate>
+</Component>
+<Component ID="RR17_DASH_AFCS_Cube_124" Node="Cube.124">
+  <UseTemplate Name="ASOBO_GT_Material_Emissive_Code">
+    <EMISSIVE_CODE>(L:C17_AFCS_PNL_BACKLIGHT, percent) 0 max 100 min 100 / (A:CIRCUIT ON:65,bool) *</EMISSIVE_CODE>
+    <DONT_OVERRIDE_BASE_EMISSIVE>True</DONT_OVERRIDE_BASE_EMISSIVE>
+  </UseTemplate>
+</Component>
+<Component ID="RR17_DASH_AFCS_Cube_209" Node="Cube.209">
+  <UseTemplate Name="ASOBO_GT_Material_Emissive_Code">
+    <EMISSIVE_CODE>(L:C17_AFCS_PNL_BACKLIGHT, percent) 0 max 100 min 100 / (A:CIRCUIT ON:65,bool) *</EMISSIVE_CODE>
+    <DONT_OVERRIDE_BASE_EMISSIVE>True</DONT_OVERRIDE_BASE_EMISSIVE>
+  </UseTemplate>
+</Component>
+<Component ID="RR17_DASH_AFCS_Cube_210" Node="Cube.210">
+  <UseTemplate Name="ASOBO_GT_Material_Emissive_Code">
+    <EMISSIVE_CODE>(L:C17_AFCS_PNL_BACKLIGHT, percent) 0 max 100 min 100 / (A:CIRCUIT ON:65,bool) *</EMISSIVE_CODE>
+    <DONT_OVERRIDE_BASE_EMISSIVE>True</DONT_OVERRIDE_BASE_EMISSIVE>
+  </UseTemplate>
+</Component>
+<Component ID="RR17_DASH_AFCS_Cube_125" Node="Cube.125">
+  <UseTemplate Name="ASOBO_GT_Material_Emissive_Code">
+    <EMISSIVE_CODE>(L:C17_AFCS_PNL_BACKLIGHT, percent) 0 max 100 min 100 / (A:CIRCUIT ON:65,bool) *</EMISSIVE_CODE>
+    <DONT_OVERRIDE_BASE_EMISSIVE>True</DONT_OVERRIDE_BASE_EMISSIVE>
+  </UseTemplate>
+</Component>
+<Component ID="RR17_DASH_AFCS_Cube_176" Node="Cube.176">
+  <UseTemplate Name="ASOBO_GT_Material_Emissive_Code">
+    <EMISSIVE_CODE>(L:C17_AFCS_PNL_BACKLIGHT, percent) 0 max 100 min 100 / (A:CIRCUIT ON:65,bool) *</EMISSIVE_CODE>
+    <DONT_OVERRIDE_BASE_EMISSIVE>True</DONT_OVERRIDE_BASE_EMISSIVE>
+  </UseTemplate>
+</Component>
+<Component ID="RR17_DASH_AFCS_Cube_180" Node="Cube.180">
+  <UseTemplate Name="ASOBO_GT_Material_Emissive_Code">
+    <EMISSIVE_CODE>(L:C17_AFCS_PNL_BACKLIGHT, percent) 0 max 100 min 100 / (A:CIRCUIT ON:65,bool) *</EMISSIVE_CODE>
+    <DONT_OVERRIDE_BASE_EMISSIVE>True</DONT_OVERRIDE_BASE_EMISSIVE>
+  </UseTemplate>
+</Component>
+<Component ID="RR17_DASH_AFCS_DecalSheetNew_021" Node="DecalSheetNew.021">
+  <UseTemplate Name="ASOBO_GT_Material_Emissive_Code">
+    <EMISSIVE_CODE>(L:C17_AFCS_PNL_BACKLIGHT, percent) 0 max 100 min 100 / (A:CIRCUIT ON:65,bool) *</EMISSIVE_CODE>
+    <DONT_OVERRIDE_BASE_EMISSIVE>True</DONT_OVERRIDE_BASE_EMISSIVE>
+  </UseTemplate>
+</Component>
+<Component ID="RR17_DASH_AFCS_DecalSheetNew_031" Node="DecalSheetNew.031">
+  <UseTemplate Name="ASOBO_GT_Material_Emissive_Code">
+    <EMISSIVE_CODE>(L:C17_AFCS_PNL_BACKLIGHT, percent) 0 max 100 min 100 / (A:CIRCUIT ON:65,bool) *</EMISSIVE_CODE>
+    <DONT_OVERRIDE_BASE_EMISSIVE>True</DONT_OVERRIDE_BASE_EMISSIVE>
+  </UseTemplate>
+</Component>
+<Component ID="RR17_DASH_AFCS_DecalSheetNew_032" Node="DecalSheetNew.032">
+  <UseTemplate Name="ASOBO_GT_Material_Emissive_Code">
+    <EMISSIVE_CODE>(L:C17_AFCS_PNL_BACKLIGHT, percent) 0 max 100 min 100 / (A:CIRCUIT ON:65,bool) *</EMISSIVE_CODE>
+    <DONT_OVERRIDE_BASE_EMISSIVE>True</DONT_OVERRIDE_BASE_EMISSIVE>
+  </UseTemplate>
+</Component>
+<Component ID="RR17_DASH_AFCS_DecalSheetNew_033" Node="DecalSheetNew.033">
+  <UseTemplate Name="ASOBO_GT_Material_Emissive_Code">
+    <EMISSIVE_CODE>(L:C17_AFCS_PNL_BACKLIGHT, percent) 0 max 100 min 100 / (A:CIRCUIT ON:65,bool) *</EMISSIVE_CODE>
+    <DONT_OVERRIDE_BASE_EMISSIVE>True</DONT_OVERRIDE_BASE_EMISSIVE>
+  </UseTemplate>
+</Component>
+<Component ID="RR17_DASH_AFCS_DecalSheetNew_034" Node="DecalSheetNew.034">
+  <UseTemplate Name="ASOBO_GT_Material_Emissive_Code">
+    <EMISSIVE_CODE>(L:C17_AFCS_PNL_BACKLIGHT, percent) 0 max 100 min 100 / (A:CIRCUIT ON:65,bool) *</EMISSIVE_CODE>
+    <DONT_OVERRIDE_BASE_EMISSIVE>True</DONT_OVERRIDE_BASE_EMISSIVE>
+  </UseTemplate>
+</Component>
+<Component ID="RR17_DASH_AFCS_DecalSheetNew_035" Node="DecalSheetNew.035">
+  <UseTemplate Name="ASOBO_GT_Material_Emissive_Code">
+    <EMISSIVE_CODE>(L:C17_AFCS_PNL_BACKLIGHT, percent) 0 max 100 min 100 / (A:CIRCUIT ON:65,bool) *</EMISSIVE_CODE>
+    <DONT_OVERRIDE_BASE_EMISSIVE>True</DONT_OVERRIDE_BASE_EMISSIVE>
+  </UseTemplate>
+</Component>
+<Component ID="RR17_DASH_AFCS_DecalSheetNew_036" Node="DecalSheetNew.036">
+  <UseTemplate Name="ASOBO_GT_Material_Emissive_Code">
+    <EMISSIVE_CODE>(L:C17_AFCS_PNL_BACKLIGHT, percent) 0 max 100 min 100 / (A:CIRCUIT ON:65,bool) *</EMISSIVE_CODE>
+    <DONT_OVERRIDE_BASE_EMISSIVE>True</DONT_OVERRIDE_BASE_EMISSIVE>
+  </UseTemplate>
+</Component>
+<Component ID="RR17_DASH_AFCS_DecalSheetNew_037" Node="DecalSheetNew.037">
+  <UseTemplate Name="ASOBO_GT_Material_Emissive_Code">
+    <EMISSIVE_CODE>(L:C17_AFCS_PNL_BACKLIGHT, percent) 0 max 100 min 100 / (A:CIRCUIT ON:65,bool) *</EMISSIVE_CODE>
+    <DONT_OVERRIDE_BASE_EMISSIVE>True</DONT_OVERRIDE_BASE_EMISSIVE>
+  </UseTemplate>
+</Component>
+<Component ID="RR17_DASH_AFCS_DecalSheetNew_023" Node="DecalSheetNew.023">
+  <UseTemplate Name="ASOBO_GT_Material_Emissive_Code">
+    <EMISSIVE_CODE>(L:C17_AFCS_PNL_BACKLIGHT, percent) 0 max 100 min 100 / (A:CIRCUIT ON:65,bool) *</EMISSIVE_CODE>
+    <DONT_OVERRIDE_BASE_EMISSIVE>True</DONT_OVERRIDE_BASE_EMISSIVE>
+  </UseTemplate>
+</Component>
+<Component ID="RR17_DASH_AFCS_ControlsPFD_003" Node="ControlsPFD.003">
+  <UseTemplate Name="ASOBO_GT_Material_Emissive_Code">
+    <EMISSIVE_CODE>(L:C17_AFCS_PNL_BACKLIGHT, percent) 0 max 100 min 100 / (A:CIRCUIT ON:65,bool) *</EMISSIVE_CODE>
+    <DONT_OVERRIDE_BASE_EMISSIVE>True</DONT_OVERRIDE_BASE_EMISSIVE>
+  </UseTemplate>
+</Component>
+<Component ID="RR17_DASH_AFCS_ButtonsPFD_006" Node="ButtonsPFD.006">
+  <UseTemplate Name="ASOBO_GT_Material_Emissive_Code">
+    <EMISSIVE_CODE>(L:C17_AFCS_PNL_BACKLIGHT, percent) 0 max 100 min 100 / (A:CIRCUIT ON:65,bool) *</EMISSIVE_CODE>
+    <DONT_OVERRIDE_BASE_EMISSIVE>True</DONT_OVERRIDE_BASE_EMISSIVE>
+  </UseTemplate>
+</Component>
+<Component ID="RR17_DASH_AFCS_ButtonsPFD_007" Node="ButtonsPFD.007">
+  <UseTemplate Name="ASOBO_GT_Material_Emissive_Code">
+    <EMISSIVE_CODE>(L:C17_AFCS_PNL_BACKLIGHT, percent) 0 max 100 min 100 / (A:CIRCUIT ON:65,bool) *</EMISSIVE_CODE>
+    <DONT_OVERRIDE_BASE_EMISSIVE>True</DONT_OVERRIDE_BASE_EMISSIVE>
+  </UseTemplate>
+</Component>
+<Component ID="RR17_DASH_AFCS_ButtonsPFD_008" Node="ButtonsPFD.008">
+  <UseTemplate Name="ASOBO_GT_Material_Emissive_Code">
+    <EMISSIVE_CODE>(L:C17_AFCS_PNL_BACKLIGHT, percent) 0 max 100 min 100 / (A:CIRCUIT ON:65,bool) *</EMISSIVE_CODE>
+    <DONT_OVERRIDE_BASE_EMISSIVE>True</DONT_OVERRIDE_BASE_EMISSIVE>
+  </UseTemplate>
+</Component>
+<Component ID="RR17_DASH_AFCS_ButtonsPFD_009" Node="ButtonsPFD.009">
+  <UseTemplate Name="ASOBO_GT_Material_Emissive_Code">
+    <EMISSIVE_CODE>(L:C17_AFCS_PNL_BACKLIGHT, percent) 0 max 100 min 100 / (A:CIRCUIT ON:65,bool) *</EMISSIVE_CODE>
+    <DONT_OVERRIDE_BASE_EMISSIVE>True</DONT_OVERRIDE_BASE_EMISSIVE>
+  </UseTemplate>
+</Component>
+<Component ID="RR17_DASH_AFCS_ButtonsPFD_010" Node="ButtonsPFD.010">
+  <UseTemplate Name="ASOBO_GT_Material_Emissive_Code">
+    <EMISSIVE_CODE>(L:C17_AFCS_PNL_BACKLIGHT, percent) 0 max 100 min 100 / (A:CIRCUIT ON:65,bool) *</EMISSIVE_CODE>
+    <DONT_OVERRIDE_BASE_EMISSIVE>True</DONT_OVERRIDE_BASE_EMISSIVE>
+  </UseTemplate>
+</Component>
+<Component ID="RR17_DASH_AFCS_DecalSheetNew_024" Node="DecalSheetNew.024">
+  <UseTemplate Name="ASOBO_GT_Material_Emissive_Code">
+    <EMISSIVE_CODE>(L:C17_AFCS_PNL_BACKLIGHT, percent) 0 max 100 min 100 / (A:CIRCUIT ON:65,bool) *</EMISSIVE_CODE>
+    <DONT_OVERRIDE_BASE_EMISSIVE>True</DONT_OVERRIDE_BASE_EMISSIVE>
+  </UseTemplate>
+</Component>
+<Component ID="RR17_DASH_AFCS_ControlsPFD_005" Node="ControlsPFD.005">
+  <UseTemplate Name="ASOBO_GT_Material_Emissive_Code">
+    <EMISSIVE_CODE>(L:C17_AFCS_PNL_BACKLIGHT, percent) 0 max 100 min 100 / (A:CIRCUIT ON:65,bool) *</EMISSIVE_CODE>
+    <DONT_OVERRIDE_BASE_EMISSIVE>True</DONT_OVERRIDE_BASE_EMISSIVE>
+  </UseTemplate>
+</Component>
+<Component ID="RR17_DASH_AFCS_ButtonsPFD_011" Node="ButtonsPFD.011">
+  <UseTemplate Name="ASOBO_GT_Material_Emissive_Code">
+    <EMISSIVE_CODE>(L:C17_AFCS_PNL_BACKLIGHT, percent) 0 max 100 min 100 / (A:CIRCUIT ON:65,bool) *</EMISSIVE_CODE>
+    <DONT_OVERRIDE_BASE_EMISSIVE>True</DONT_OVERRIDE_BASE_EMISSIVE>
+  </UseTemplate>
+</Component>
+<Component ID="RR17_DASH_AFCS_ButtonsPFD_012" Node="ButtonsPFD.012">
+  <UseTemplate Name="ASOBO_GT_Material_Emissive_Code">
+    <EMISSIVE_CODE>(L:C17_AFCS_PNL_BACKLIGHT, percent) 0 max 100 min 100 / (A:CIRCUIT ON:65,bool) *</EMISSIVE_CODE>
+    <DONT_OVERRIDE_BASE_EMISSIVE>True</DONT_OVERRIDE_BASE_EMISSIVE>
+  </UseTemplate>
+</Component>
+<Component ID="RR17_DASH_AFCS_ButtonsPFD_013" Node="ButtonsPFD.013">
+  <UseTemplate Name="ASOBO_GT_Material_Emissive_Code">
+    <EMISSIVE_CODE>(L:C17_AFCS_PNL_BACKLIGHT, percent) 0 max 100 min 100 / (A:CIRCUIT ON:65,bool) *</EMISSIVE_CODE>
+    <DONT_OVERRIDE_BASE_EMISSIVE>True</DONT_OVERRIDE_BASE_EMISSIVE>
+  </UseTemplate>
+</Component>
+<Component ID="RR17_DASH_AFCS_ButtonsPFD_014" Node="ButtonsPFD.014">
+  <UseTemplate Name="ASOBO_GT_Material_Emissive_Code">
+    <EMISSIVE_CODE>(L:C17_AFCS_PNL_BACKLIGHT, percent) 0 max 100 min 100 / (A:CIRCUIT ON:65,bool) *</EMISSIVE_CODE>
+    <DONT_OVERRIDE_BASE_EMISSIVE>True</DONT_OVERRIDE_BASE_EMISSIVE>
+  </UseTemplate>
+</Component>
+<Component ID="RR17_DASH_AFCS_ButtonsPFD_015" Node="ButtonsPFD.015">
+  <UseTemplate Name="ASOBO_GT_Material_Emissive_Code">
+    <EMISSIVE_CODE>(L:C17_AFCS_PNL_BACKLIGHT, percent) 0 max 100 min 100 / (A:CIRCUIT ON:65,bool) *</EMISSIVE_CODE>
+    <DONT_OVERRIDE_BASE_EMISSIVE>True</DONT_OVERRIDE_BASE_EMISSIVE>
+  </UseTemplate>
+</Component>
+<Component ID="RR17_DASH_PILOT_DecalSheetNew_014" Node="DecalSheetNew.014">
+  <UseTemplate Name="ASOBO_GT_Material_Emissive_Code">
+    <EMISSIVE_CODE>(L:C17_PILOT_PNL_BACKLIGHT, percent) 0 max 100 min 100 / (A:CIRCUIT ON:65,bool) *</EMISSIVE_CODE>
+    <DONT_OVERRIDE_BASE_EMISSIVE>True</DONT_OVERRIDE_BASE_EMISSIVE>
+  </UseTemplate>
+</Component>
+<Component ID="RR17_DASH_PILOT_DecalSheetNew_020" Node="DecalSheetNew.020">
+  <UseTemplate Name="ASOBO_GT_Material_Emissive_Code">
+    <EMISSIVE_CODE>(L:C17_PILOT_PNL_BACKLIGHT, percent) 0 max 100 min 100 / (A:CIRCUIT ON:65,bool) *</EMISSIVE_CODE>
+    <DONT_OVERRIDE_BASE_EMISSIVE>True</DONT_OVERRIDE_BASE_EMISSIVE>
+  </UseTemplate>
+</Component>
+<Component ID="RR17_DASH_PILOT_DecalSheetNew_062" Node="DecalSheetNew.062">
+  <UseTemplate Name="ASOBO_GT_Material_Emissive_Code">
+    <EMISSIVE_CODE>(L:C17_PILOT_PNL_BACKLIGHT, percent) 0 max 100 min 100 / (A:CIRCUIT ON:65,bool) *</EMISSIVE_CODE>
+    <DONT_OVERRIDE_BASE_EMISSIVE>True</DONT_OVERRIDE_BASE_EMISSIVE>
+  </UseTemplate>
+</Component>
+<Component ID="RR17_DASH_PILOT_DecalSheetNew_022" Node="DecalSheetNew.022">
+  <UseTemplate Name="ASOBO_GT_Material_Emissive_Code">
+    <EMISSIVE_CODE>(L:C17_PILOT_PNL_BACKLIGHT, percent) 0 max 100 min 100 / (A:CIRCUIT ON:65,bool) *</EMISSIVE_CODE>
+    <DONT_OVERRIDE_BASE_EMISSIVE>True</DONT_OVERRIDE_BASE_EMISSIVE>
+  </UseTemplate>
+</Component>
+<Component ID="RR17_DASH_PILOT_ControlsPFD_001" Node="ControlsPFD.001">
+  <UseTemplate Name="ASOBO_GT_Material_Emissive_Code">
+    <EMISSIVE_CODE>(L:C17_PILOT_PNL_BACKLIGHT, percent) 0 max 100 min 100 / (A:CIRCUIT ON:65,bool) *</EMISSIVE_CODE>
+    <DONT_OVERRIDE_BASE_EMISSIVE>True</DONT_OVERRIDE_BASE_EMISSIVE>
+  </UseTemplate>
+</Component>
+<Component ID="RR17_DASH_PILOT_ButtonsPFD_001" Node="ButtonsPFD.001">
+  <UseTemplate Name="ASOBO_GT_Material_Emissive_Code">
+    <EMISSIVE_CODE>(L:C17_PILOT_PNL_BACKLIGHT, percent) 0 max 100 min 100 / (A:CIRCUIT ON:65,bool) *</EMISSIVE_CODE>
+    <DONT_OVERRIDE_BASE_EMISSIVE>True</DONT_OVERRIDE_BASE_EMISSIVE>
+  </UseTemplate>
+</Component>
+<Component ID="RR17_DASH_PILOT_ButtonsPFD_002" Node="ButtonsPFD.002">
+  <UseTemplate Name="ASOBO_GT_Material_Emissive_Code">
+    <EMISSIVE_CODE>(L:C17_PILOT_PNL_BACKLIGHT, percent) 0 max 100 min 100 / (A:CIRCUIT ON:65,bool) *</EMISSIVE_CODE>
+    <DONT_OVERRIDE_BASE_EMISSIVE>True</DONT_OVERRIDE_BASE_EMISSIVE>
+  </UseTemplate>
+</Component>
+<Component ID="RR17_DASH_PILOT_ButtonsPFD_003" Node="ButtonsPFD.003">
+  <UseTemplate Name="ASOBO_GT_Material_Emissive_Code">
+    <EMISSIVE_CODE>(L:C17_PILOT_PNL_BACKLIGHT, percent) 0 max 100 min 100 / (A:CIRCUIT ON:65,bool) *</EMISSIVE_CODE>
+    <DONT_OVERRIDE_BASE_EMISSIVE>True</DONT_OVERRIDE_BASE_EMISSIVE>
+  </UseTemplate>
+</Component>
+<Component ID="RR17_DASH_PILOT_ButtonsPFD_004" Node="ButtonsPFD.004">
+  <UseTemplate Name="ASOBO_GT_Material_Emissive_Code">
+    <EMISSIVE_CODE>(L:C17_PILOT_PNL_BACKLIGHT, percent) 0 max 100 min 100 / (A:CIRCUIT ON:65,bool) *</EMISSIVE_CODE>
+    <DONT_OVERRIDE_BASE_EMISSIVE>True</DONT_OVERRIDE_BASE_EMISSIVE>
+  </UseTemplate>
+</Component>
+<Component ID="RR17_DASH_PILOT_ButtonsPFD_005" Node="ButtonsPFD.005">
+  <UseTemplate Name="ASOBO_GT_Material_Emissive_Code">
+    <EMISSIVE_CODE>(L:C17_PILOT_PNL_BACKLIGHT, percent) 0 max 100 min 100 / (A:CIRCUIT ON:65,bool) *</EMISSIVE_CODE>
+    <DONT_OVERRIDE_BASE_EMISSIVE>True</DONT_OVERRIDE_BASE_EMISSIVE>
+  </UseTemplate>
+</Component>
+<Component ID="RR17_DASH_COPILOT_DecalSheetNew_019" Node="DecalSheetNew.019">
+  <UseTemplate Name="ASOBO_GT_Material_Emissive_Code">
+    <EMISSIVE_CODE>(L:C17_COPILOT_PNL_BACKLIGHT, percent) 0 max 100 min 100 / (A:CIRCUIT ON:65,bool) *</EMISSIVE_CODE>
+    <DONT_OVERRIDE_BASE_EMISSIVE>True</DONT_OVERRIDE_BASE_EMISSIVE>
+  </UseTemplate>
+</Component>
+<Component ID="RR17_DASH_COPILOT_DecalSheetNew_038" Node="DecalSheetNew.038">
+  <UseTemplate Name="ASOBO_GT_Material_Emissive_Code">
+    <EMISSIVE_CODE>(L:C17_COPILOT_PNL_BACKLIGHT, percent) 0 max 100 min 100 / (A:CIRCUIT ON:65,bool) *</EMISSIVE_CODE>
+    <DONT_OVERRIDE_BASE_EMISSIVE>True</DONT_OVERRIDE_BASE_EMISSIVE>
+  </UseTemplate>
+</Component>
+<Component ID="RR17_DASH_COPILOT_DecalSheetNew_040" Node="DecalSheetNew.040">
+  <UseTemplate Name="ASOBO_GT_Material_Emissive_Code">
+    <EMISSIVE_CODE>(L:C17_COPILOT_PNL_BACKLIGHT, percent) 0 max 100 min 100 / (A:CIRCUIT ON:65,bool) *</EMISSIVE_CODE>
+    <DONT_OVERRIDE_BASE_EMISSIVE>True</DONT_OVERRIDE_BASE_EMISSIVE>
+  </UseTemplate>
+</Component>
+<Component ID="RR17_DASH_COPILOT_DecalSheetNew_025" Node="DecalSheetNew.025">
+  <UseTemplate Name="ASOBO_GT_Material_Emissive_Code">
+    <EMISSIVE_CODE>(L:C17_COPILOT_PNL_BACKLIGHT, percent) 0 max 100 min 100 / (A:CIRCUIT ON:65,bool) *</EMISSIVE_CODE>
+    <DONT_OVERRIDE_BASE_EMISSIVE>True</DONT_OVERRIDE_BASE_EMISSIVE>
+  </UseTemplate>
+</Component>
+<Component ID="RR17_DASH_COPILOT_ControlsPFD_007" Node="ControlsPFD.007">
+  <UseTemplate Name="ASOBO_GT_Material_Emissive_Code">
+    <EMISSIVE_CODE>(L:C17_COPILOT_PNL_BACKLIGHT, percent) 0 max 100 min 100 / (A:CIRCUIT ON:65,bool) *</EMISSIVE_CODE>
+    <DONT_OVERRIDE_BASE_EMISSIVE>True</DONT_OVERRIDE_BASE_EMISSIVE>
+  </UseTemplate>
+</Component>
+<Component ID="RR17_DASH_COPILOT_ButtonsPFD_016" Node="ButtonsPFD.016">
+  <UseTemplate Name="ASOBO_GT_Material_Emissive_Code">
+    <EMISSIVE_CODE>(L:C17_COPILOT_PNL_BACKLIGHT, percent) 0 max 100 min 100 / (A:CIRCUIT ON:65,bool) *</EMISSIVE_CODE>
+    <DONT_OVERRIDE_BASE_EMISSIVE>True</DONT_OVERRIDE_BASE_EMISSIVE>
+  </UseTemplate>
+</Component>
+<Component ID="RR17_DASH_COPILOT_ButtonsPFD_017" Node="ButtonsPFD.017">
+  <UseTemplate Name="ASOBO_GT_Material_Emissive_Code">
+    <EMISSIVE_CODE>(L:C17_COPILOT_PNL_BACKLIGHT, percent) 0 max 100 min 100 / (A:CIRCUIT ON:65,bool) *</EMISSIVE_CODE>
+    <DONT_OVERRIDE_BASE_EMISSIVE>True</DONT_OVERRIDE_BASE_EMISSIVE>
+  </UseTemplate>
+</Component>
+<Component ID="RR17_DASH_COPILOT_ButtonsPFD_018" Node="ButtonsPFD.018">
+  <UseTemplate Name="ASOBO_GT_Material_Emissive_Code">
+    <EMISSIVE_CODE>(L:C17_COPILOT_PNL_BACKLIGHT, percent) 0 max 100 min 100 / (A:CIRCUIT ON:65,bool) *</EMISSIVE_CODE>
+    <DONT_OVERRIDE_BASE_EMISSIVE>True</DONT_OVERRIDE_BASE_EMISSIVE>
+  </UseTemplate>
+</Component>
+<Component ID="RR17_DASH_COPILOT_ButtonsPFD_019" Node="ButtonsPFD.019">
+  <UseTemplate Name="ASOBO_GT_Material_Emissive_Code">
+    <EMISSIVE_CODE>(L:C17_COPILOT_PNL_BACKLIGHT, percent) 0 max 100 min 100 / (A:CIRCUIT ON:65,bool) *</EMISSIVE_CODE>
+    <DONT_OVERRIDE_BASE_EMISSIVE>True</DONT_OVERRIDE_BASE_EMISSIVE>
+  </UseTemplate>
+</Component>
+<Component ID="RR17_DASH_COPILOT_ButtonsPFD_020" Node="ButtonsPFD.020">
+  <UseTemplate Name="ASOBO_GT_Material_Emissive_Code">
+    <EMISSIVE_CODE>(L:C17_COPILOT_PNL_BACKLIGHT, percent) 0 max 100 min 100 / (A:CIRCUIT ON:65,bool) *</EMISSIVE_CODE>
+    <DONT_OVERRIDE_BASE_EMISSIVE>True</DONT_OVERRIDE_BASE_EMISSIVE>
+  </UseTemplate>
+</Component>
+<Component ID="RR17_DASH_OH_OH_DECAL_TEST" Node="OH DECAL TEST">
+  <UseTemplate Name="ASOBO_GT_Material_Emissive_Code">
+    <EMISSIVE_CODE>(L:C17_OH_PNL_BACKLIGHT, percent) 0 max 100 min 100 / (A:CIRCUIT ON:65,bool) *</EMISSIVE_CODE>
+    <DONT_OVERRIDE_BASE_EMISSIVE>True</DONT_OVERRIDE_BASE_EMISSIVE>
+  </UseTemplate>
+</Component>
+<Component ID="RR17_DASH_OH_Decal_buttons_001" Node="Decal_buttons.001">
+  <UseTemplate Name="ASOBO_GT_Material_Emissive_Code">
+    <EMISSIVE_CODE>(L:C17_OH_PNL_BACKLIGHT, percent) 0 max 100 min 100 / (A:CIRCUIT ON:65,bool) *</EMISSIVE_CODE>
+    <DONT_OVERRIDE_BASE_EMISSIVE>True</DONT_OVERRIDE_BASE_EMISSIVE>
+  </UseTemplate>
+</Component>
+<Component ID="RR17_DASH_OH_Decal_buttons_002" Node="Decal_buttons.002">
+  <UseTemplate Name="ASOBO_GT_Material_Emissive_Code">
+    <EMISSIVE_CODE>(L:C17_OH_PNL_BACKLIGHT, percent) 0 max 100 min 100 / (A:CIRCUIT ON:65,bool) *</EMISSIVE_CODE>
+    <DONT_OVERRIDE_BASE_EMISSIVE>True</DONT_OVERRIDE_BASE_EMISSIVE>
+  </UseTemplate>
+</Component>
+<Component ID="RR17_DASH_OH_Decal_buttons_003" Node="Decal_buttons.003">
+  <UseTemplate Name="ASOBO_GT_Material_Emissive_Code">
+    <EMISSIVE_CODE>(L:C17_OH_PNL_BACKLIGHT, percent) 0 max 100 min 100 / (A:CIRCUIT ON:65,bool) *</EMISSIVE_CODE>
+    <DONT_OVERRIDE_BASE_EMISSIVE>True</DONT_OVERRIDE_BASE_EMISSIVE>
+  </UseTemplate>
+</Component>
+<Component ID="RR17_DASH_OH_Decal_buttons_004" Node="Decal_buttons.004">
+  <UseTemplate Name="ASOBO_GT_Material_Emissive_Code">
+    <EMISSIVE_CODE>(L:C17_OH_PNL_BACKLIGHT, percent) 0 max 100 min 100 / (A:CIRCUIT ON:65,bool) *</EMISSIVE_CODE>
+    <DONT_OVERRIDE_BASE_EMISSIVE>True</DONT_OVERRIDE_BASE_EMISSIVE>
+  </UseTemplate>
+</Component>
+<Component ID="RR17_DASH_OH_Decal_buttons_005" Node="Decal_buttons.005">
+  <UseTemplate Name="ASOBO_GT_Material_Emissive_Code">
+    <EMISSIVE_CODE>(L:C17_OH_PNL_BACKLIGHT, percent) 0 max 100 min 100 / (A:CIRCUIT ON:65,bool) *</EMISSIVE_CODE>
+    <DONT_OVERRIDE_BASE_EMISSIVE>True</DONT_OVERRIDE_BASE_EMISSIVE>
+  </UseTemplate>
+</Component>
+<Component ID="RR17_DASH_OH_Decal_buttons_006" Node="Decal_buttons.006">
+  <UseTemplate Name="ASOBO_GT_Material_Emissive_Code">
+    <EMISSIVE_CODE>(L:C17_OH_PNL_BACKLIGHT, percent) 0 max 100 min 100 / (A:CIRCUIT ON:65,bool) *</EMISSIVE_CODE>
+    <DONT_OVERRIDE_BASE_EMISSIVE>True</DONT_OVERRIDE_BASE_EMISSIVE>
+  </UseTemplate>
+</Component>
+<!-- /RR17 dashboard lettering -->
 <Component ID="INTERIOR_LIGHTING" >
 
 <Component ID="Switch_TStorm_NVG" Node="Switch_TStorm_NVG">
@@ -4297,11 +5037,29 @@
     <ANIM_LENGTH>100</ANIM_LENGTH>
     <ANIM_CODE>(L:RR17_CAT_II, Bool) ! 100 *</ANIM_CODE>
   </UseTemplate>
+  <UseTemplate Name="ASOBO_GT_Interaction_LeftSingle_Code">
+    <TOOLTIPID>CAT I / CAT II</TOOLTIPID>
+    <TOOLTIP_TITLE>CAT I / CAT II</TOOLTIP_TITLE>
+    <HIGHLIGHT_NODE_ID>Switch_CPIT_EPC_FLOOD.016</HIGHLIGHT_NODE_ID>
+    <CURSOR>Hand</CURSOR>
+    <LEFT_SINGLE_CODE>
+      (L:RR17_CAT_II, Bool) ! (&gt;L:RR17_CAT_II, Bool)
+      1 (&gt;L:RR17_CAT_TARGET, number)
+      (L:RR17_CAT_CLICKS, number) 1 + 65536 % (&gt;L:RR17_CAT_CLICKS, number)
+    </LEFT_SINGLE_CODE>
+  </UseTemplate>
 </Component>
 <Component ID="RR17_CAT_SELECTOR" Node="RR17_CAT_SELECTOR">
   <UseTemplate Name="ASOBO_GT_Interaction_LeftSingle_Code">
     <TOOLTIPID>CAT I / CAT II</TOOLTIPID>
-    <LEFT_SINGLE_CODE>(L:RR17_CAT_II, Bool) ! (&gt;L:RR17_CAT_II, Bool)</LEFT_SINGLE_CODE>
+    <TOOLTIP_TITLE>CAT I / CAT II</TOOLTIP_TITLE>
+    <HIGHLIGHT_NODE_ID>Switch_CPIT_EPC_FLOOD.016</HIGHLIGHT_NODE_ID>
+    <CURSOR>Hand</CURSOR>
+    <LEFT_SINGLE_CODE>
+      (L:RR17_CAT_II, Bool) ! (&gt;L:RR17_CAT_II, Bool)
+      2 (&gt;L:RR17_CAT_TARGET, number)
+      (L:RR17_CAT_CLICKS, number) 1 + 65536 % (&gt;L:RR17_CAT_CLICKS, number)
+    </LEFT_SINGLE_CODE>
   </UseTemplate>
 </Component>
 <!-- /RR17 approach category -->
@@ -4944,13 +5702,6 @@
 <Name>PILOT_PNL_BACKLIGHT</Name>
 <Materials> <Emissive> <Parameter>
 <Code>(L:C17_PILOT_PNL_BACKLIGHT, percent) 200 / (A:CIRCUIT ON:65,bool) *</Code> 
-</Parameter> </Emissive> </Materials>
-</PartInfo>
-<Animation name="COPILOT_PNL_BACKLIGHT" guid="810b6411-b622-412f-ab10-699ce4af556d" length="1" type="Sim" typeParam="AutoPlay" />
-<PartInfo>
-<Name>COPILOT_PNL_BACKLIGHT</Name>
-<Materials> <Emissive> <Parameter>
-<Code>(L:C17_COPILOT_PNL_BACKLIGHT, percent) 200 / (A:CIRCUIT ON:65,bool) *</Code> 
 </Parameter> </Emissive> </Materials>
 </PartInfo>
 

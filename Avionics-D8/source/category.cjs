@@ -3,22 +3,24 @@ const assert = require('node:assert/strict');
 
 const hit = 'RR17_CAT_SELECTOR';
 
-// Fixed sibling of the lever. The exposed sweep is +/-9.5 mm laterally
-// and extends 27.8 mm from the mount. The panel collision ends at 10.91 mm.
-// Reuse an existing closed box so Delta's packed vertex/index buffers stay intact.
+// The moving metal lever is the primary target. Give the area immediately
+// behind it a flat target just in front of the 10.91 mm panel collision.
+// Reuse the rocker plane's centered vertices and existing packed buffers.
 function clickArea(g, mount, lever) {
-  const box = g.meshes.find((m) => m.name === 'C-17_Globemaster_Lod1_obj.32510');
-  assert.equal(box?.primitives.length, 1, 'Expected CAT target box');
-  const p = box.primitives[0];
+  const plane = g.meshes.find((m) => m.name === 'Cube.062');
+  assert.equal(plane?.primitives.length, 1, 'Expected rocker plane');
+  const p = plane.primitives[0];
   const a = g.accessors[p.attributes.POSITION];
-  assert.equal(p.extras.ASOBO_primitive.PrimitiveCount, 12);
-  assert.equal(a.count, 24);
+  assert.equal(p.extras.ASOBO_primitive.PrimitiveCount, 2);
+  assert.equal(a.count, 4);
+  assert(a.min.every((v, k) => Math.abs(v + a.max[k]) < 1e-7));
+  assert(a.max[1] < 1e-7);
   const hidden = g.materials.findIndex((m) => m.name === 'Invis');
   assert(g.materials[hidden]?.extensions.ASOBO_material_invisible);
   const mesh = { name: hit, primitives: [{ ...p, material: hidden }] };
-  const scale = [0.013, 0.018, 0.022].map((length, k) => length / (a.max[k] - a.min[k]));
+  const scale = [0.009 / a.max[0], 1, 0.011 / a.max[2]];
   assert(scale.every((s) => Number.isFinite(s) && s > 0));
-  const translation = [0, 0.020, 0].map((v, k) => v - scale[k] * (a.max[k] + a.min[k]) / 2);
+  const translation = [0, 0.0125, 0];
   const meshes = g.meshes.filter((m) => m.name === hit);
   const targets = g.nodes.filter((n) => n.name === hit || n.extensions?.ASOBO_unique_id?.id === hit);
   const target = {
@@ -26,12 +28,29 @@ function clickArea(g, mount, lever) {
     extensions: { ASOBO_unique_id: { id: hit } }, scale, translation,
   };
   if (meshes.length || targets.length) {
-    assert.deepEqual(meshes, [mesh], 'Existing CAT target mesh');
-    assert.deepEqual(targets, [target], 'Existing CAT target node');
+    // Upgrade only the exact 515c072 box. Keep the original indices so
+    // every unrelated node, animation and mesh still points to the same data.
+    const upgrade = meshes[0]?.primitives[0].extras.ASOBO_primitive.PrimitiveCount === 12;
+    if (upgrade) {
+      const box = g.meshes.find((m) => m.name === 'C-17_Globemaster_Lod1_obj.32510').primitives[0];
+      const bounds = g.accessors[box.attributes.POSITION];
+      const scale = [0.013, 0.018, 0.022].map((width, i) => width / (bounds.max[i] - bounds.min[i]));
+      const translation = [0, 0.020, 0].map((v, i) => v - scale[i] * (bounds.max[i] + bounds.min[i]) / 2);
+      assert.deepEqual(meshes, [{ name: hit, primitives: [{ ...box, material: hidden }] }], 'Existing CAT target mesh');
+      assert.deepEqual(targets, [{ ...target, scale, translation }], 'Existing CAT target node');
+    } else {
+      assert.deepEqual(meshes, [mesh], 'Existing CAT target mesh');
+      assert.deepEqual(targets, [target], 'Existing CAT target node');
+    }
     const index = g.nodes.indexOf(targets[0]);
     assert.deepEqual(mount.children, [lever, index]);
     assert.deepEqual(g.nodes.filter((n) => n.children?.includes(index)), [mount]);
     assert(!g.animations.some((anim) => anim.channels.some((c) => c.target.node === index)));
+    assert.deepEqual(g.nodes.filter((n) => n.mesh === target.mesh), targets);
+    if (upgrade) {
+      g.meshes[target.mesh] = mesh;
+      g.nodes[index] = target;
+    }
     return;
   }
   assert.deepEqual(mount.children, [lever]);
@@ -94,9 +113,7 @@ module.exports = function category(g, xml) {
     '</UseTemplate>',
     '<!-- /RR17 approach category -->',
   ].join(nl);
-  // The SDK routes LeftSingle (Legacy) and Lock through the same action.
-  // Keep animation separate so the click area never moves with the lever.
-  const block = [
+  const proxyOnly = [
     '<!-- RR17 approach category -->',
     '<Component ID="RR17_CAT_LEVER" Node="' + id + '">',
     '  <UseTemplate Name="ASOBO_GT_Anim_Code">',
@@ -113,11 +130,41 @@ module.exports = function category(g, xml) {
     '</Component>',
     '<!-- /RR17 approach category -->',
   ].join(nl);
+  // LeftSingle and Lock share one action. Only the picked surface receives
+  // a click. Highlight the lever even for clicks on the fixed surround.
+  const interaction = (surface) => [
+    '  <UseTemplate Name="ASOBO_GT_Interaction_LeftSingle_Code">',
+    '    <TOOLTIPID>CAT I / CAT II</TOOLTIPID>',
+    '    <TOOLTIP_TITLE>CAT I / CAT II</TOOLTIP_TITLE>',
+    '    <HIGHLIGHT_NODE_ID>' + id + '</HIGHLIGHT_NODE_ID>',
+    '    <CURSOR>Hand</CURSOR>',
+    '    <LEFT_SINGLE_CODE>',
+    '      (L:RR17_CAT_II, Bool) ! (&gt;L:RR17_CAT_II, Bool)',
+    '      ' + surface + ' (&gt;L:RR17_CAT_TARGET, number)',
+    '      (L:RR17_CAT_CLICKS, number) 1 + 65536 % (&gt;L:RR17_CAT_CLICKS, number)',
+    '    </LEFT_SINGLE_CODE>',
+    '  </UseTemplate>',
+  ];
+  const block = [
+    '<!-- RR17 approach category -->',
+    '<Component ID="RR17_CAT_LEVER" Node="' + id + '">',
+    '  <UseTemplate Name="ASOBO_GT_Anim_Code">',
+    '    <ANIM_NAME>' + id + '</ANIM_NAME>',
+    '    <ANIM_LENGTH>100</ANIM_LENGTH>',
+    '    <ANIM_CODE>(L:RR17_CAT_II, Bool) ! 100 *</ANIM_CODE>',
+    '  </UseTemplate>',
+    ...interaction(1),
+    '</Component>',
+    '<Component ID="' + hit + '" Node="' + hit + '">',
+    ...interaction(2),
+    '</Component>',
+    '<!-- /RR17 approach category -->',
+  ].join(nl);
   const anchor = /<UseTemplate Name="GENERIC_Toggle_Switch_Template">\s*<ANIM>[^<]*<\/ANIM>\s*<NODE_ID>Switch_Pilot_ID<\/NODE_ID>/g;
   one(xml.match(anchor) || [], 'pilot selector anchor');
   // Migrate only the exact earlier binding. Fail closed on an edited or
   // duplicate handler instead of installing a second toggle.
-  xml = xml.replace(previous, block);
+  xml = xml.replace(previous, block).replace(proxyOnly, block);
   const rest = xml.replace(block, '');
   assert(![id, hit, 'RR17_CAT_LEVER', 'RR17 approach category'].some((s) => rest.includes(s)) &&
     !/(?:&gt;|>)L:RR17_CAT_II\b/i.test(rest), 'Existing CAT binding');

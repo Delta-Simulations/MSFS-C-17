@@ -35,6 +35,8 @@ run('ils-check');
 run('wacap');
 run('overhead');
 run('lighting');
+run('dashboard-materials');
+run('dashboard');
 run('afcs-readout');
 run('center-button');
 run('center-layers');

@@ -37,13 +37,15 @@ const mount = g.nodes.find((n) => n.name === 'PILOT ID.002');
 assert.deepEqual(mount.children, [nodeIndex, targetIndex]);
 assert.equal(target.extensions.ASOBO_unique_id.id, hit);
 assert(!g.animations.some((a) => a.channels.some((c) => c.target.node === targetIndex)));
-const box = g.meshes[target.mesh].primitives[0];
-assert(g.materials[box.material].extensions.ASOBO_material_invisible);
-const pos = g.accessors[box.attributes.POSITION];
+const plane = g.meshes[target.mesh].primitives[0];
+assert(g.materials[plane.material].extensions.ASOBO_material_invisible);
+assert.equal(plane.extras.ASOBO_primitive.PrimitiveCount, 2);
+const pos = g.accessors[plane.attributes.POSITION];
 const local = (v) => v.map((n, k) => n * target.scale[k] + target.translation[k]);
 const low = local(pos.min), high = local(pos.max);
-assert(low.every((n,k) => Math.abs(n - [-0.0065, 0.011, -0.011][k]) < 1e-7));
-assert(high.every((n,k) => Math.abs(n - [0.0065, 0.029, 0.011][k]) < 1e-7));
+assert(low.every((n,k) => Math.abs(n - [-0.009, 0.0125, -0.011][k]) < 1e-7));
+assert(high.every((n,k) => Math.abs(n - [0.009, 0.0125, 0.011][k]) < 1e-7));
+assert(low[1] > 0.01091, 'Target must sit in front of the panel collision');
 assert(xml.replace(re, '') === bare);
 const rebuilt = category(JSON.parse(before), bare);
 assert(rebuilt.xml === xml);
@@ -63,6 +65,24 @@ const old = JSON.parse(before);
 old.animations.push(clip);
 const migrated = category(old, xml.replace(re, legacy));
 assert(migrated.xml === xml && JSON.stringify(old) === JSON.stringify(rebuilt.g));
+// Check migration from the previous invisible, boxed click area, too.
+const prior = JSON.parse(JSON.stringify(g));
+const original = prior.meshes.find((m) => m.name === 'C-17_Globemaster_Lod1_obj.32510').primitives[0];
+const bounds = prior.accessors[original.attributes.POSITION];
+prior.meshes[target.mesh].primitives[0] = { ...original, material: plane.material };
+const scale = [0.013, 0.018, 0.022].map((v, i) => v / (bounds.max[i] - bounds.min[i]));
+prior.nodes[targetIndex].scale = scale;
+prior.nodes[targetIndex].translation = [0, 0.020, 0].map((v,i) => v - scale[i] * (bounds.min[i] + bounds.max[i]) / 2);
+const nl = xml.includes('\r\n') ? '\r\n' : '\n';
+const proxy = xml.match(re)[0].split('  <UseTemplate Name="ASOBO_GT_Interaction_LeftSingle_Code">')[0] +
+  ['</Component>', '<Component ID="' + hit + '" Node="' + hit + '">',
+   '  <UseTemplate Name="ASOBO_GT_Interaction_LeftSingle_Code">',
+   '    <TOOLTIPID>CAT I / CAT II</TOOLTIPID>',
+   '    <LEFT_SINGLE_CODE>(L:RR17_CAT_II, Bool) ! (&gt;L:RR17_CAT_II, Bool)</LEFT_SINGLE_CODE>',
+   '  </UseTemplate>', '</Component>', '<!-- /RR17 approach category -->', ''].join(nl);
+assert.equal(category(prior, xml.replace(re, proxy)).xml, xml);
+assert.deepEqual(prior.nodes[targetIndex], target);
+assert.deepEqual(prior.meshes[target.mesh], g.meshes[target.mesh]);
 const snapshot = JSON.stringify(g);
 assert(category(g, xml).xml === xml);
 assert(JSON.stringify(g) === snapshot);
@@ -84,12 +104,24 @@ assert(block.includes('<Component ID="RR17_CAT_LEVER" Node="' + id + '">'));
 assert(block.includes('<ANIM_NAME>' + id + '</ANIM_NAME>'));
 assert(block.includes('<Component ID="' + hit + '" Node="' + hit + '">'));
 assert(block.includes('<UseTemplate Name="ASOBO_GT_Interaction_LeftSingle_Code">'));
-assert.equal(block.match(/&gt;L:RR17_CAT_II/g).length, 1);
+assert.equal(block.match(/&gt;L:RR17_CAT_II/g).length, 2);
 assert(!block.includes('M:Event') && !block.includes('GENERIC_Toggle') && !block.includes('Switch_AP'));
 assert(!block.includes('K:') && !block.includes('H:'));
-const control = block.match(/<LEFT_SINGLE_CODE>(.*?)<\/LEFT_SINGLE_CODE>/)[1];
+const controls = Array.from(block.matchAll(/<Component ID="([^"]+)" Node="([^"]+)">([\s\S]*?)<\/Component>/g));
+assert.deepEqual(controls.map((c) => c[2]), [id, hit]);
+for (const [i, interaction] of controls.entries()) {
+  const code = interaction[3];
+  assert.equal(code.match(/<UseTemplate Name="ASOBO_GT_Interaction_LeftSingle_Code">/g)?.length, 1);
+  assert(code.includes('<TOOLTIP_TITLE>CAT I / CAT II</TOOLTIP_TITLE>'));
+  assert(code.includes('<HIGHLIGHT_NODE_ID>' + id + '</HIGHLIGHT_NODE_ID>'));
+  const lines = code.match(/<LEFT_SINGLE_CODE>([\s\S]*?)<\/LEFT_SINGLE_CODE>/)[1].trim().split(/\s*\r?\n\s*/);
+  assert.deepEqual(lines, [
+    '(L:RR17_CAT_II, Bool) ! (&gt;L:RR17_CAT_II, Bool)',
+    (i + 1) + ' (&gt;L:RR17_CAT_TARGET, number)',
+    '(L:RR17_CAT_CLICKS, number) 1 + 65536 % (&gt;L:RR17_CAT_CLICKS, number)',
+  ]);
+}
 const animation = block.match(/<ANIM_CODE>(.*?)<\/ANIM_CODE>/)[1];
-assert.equal(control, '(L:RR17_CAT_II, Bool) ! (&gt;L:RR17_CAT_II, Bool)');
 assert.equal(animation, '(L:RR17_CAT_II, Bool) ! 100 *');
 
 // Optional read-only orientation check against the owner's Delta cockpit buffer.
@@ -105,9 +137,9 @@ if (process.argv[2]) {
       return [0, 4, 8].map((offset) => data.readFloatLE(base + offset));
     });
   }
-  const corners = vertices(box).map(local);
-  assert.equal(new Set(corners.map((p) => p.join(','))).size, 8);
-  assert(corners.every((p) => p.every((v,k) => v === low[k] || v === high[k])));
+  const corners = vertices(plane).map(local);
+  assert.equal(new Set(corners.map((p) => p.join(','))).size, 4);
+  assert(corners.every((p) => p.every((v,k) => Math.min(Math.abs(v-low[k]), Math.abs(v-high[k])) < 1e-7)));
   const lever = g.nodes[nodeIndex];
   const pts = vertices(g.meshes[lever.mesh].primitives[0]);
   const [tx, ty, tz] = lever.translation;
@@ -129,12 +161,12 @@ if (process.argv[2]) {
     let covered = 0;
     for (const [px, py, pz] of pts) {
       const vertex = [tx + px, ty + py * cos - pz * sin, tz + py * sin + pz * cos];
-      if (vertex[1] < 0.011) continue; // inside the mount
-      assert(vertex.every((v,k) => v >= low[k] && v <= high[k]), 'Exposed lever at frame ' + i);
+      if (vertex[1] <= high[1]) continue; // Behind the flat secondary target.
+      assert([0,2].every((k) => vertex[k] >= low[k] && vertex[k] <= high[k]), 'Lever footprint at frame ' + i);
       covered++;
     }
     assert(covered > 0);
   }
-  console.log('OFFLINE ONLY - CAT I left and CAT II right with click coverage across 101 animation samples');
+  console.log('OFFLINE ONLY - CAT I left and CAT II right, lever ahead of backing in all 101 frames');
 }
 console.log('OFFLINE ONLY - SDK Lock/Legacy template, isolated local signal, migration and repeat generation');
