@@ -2,6 +2,14 @@
 
 A file hash confirms the installation on disk. A runtime check is still needed for overlapping gauges because a loaded Community package can lose a file conflict.
 
+## Cargo playback and panel labels
+
+**Offline checks passed. In-sim verification is pending for this draft.** The gauge drives the native 530-frame sequence using simulation time. With the PALLET preset, both stations start at 12,000 lb. A valid release starts the ramp at eight keys per second. The first pair clears at 1.00 second and the last at 4.75 seconds, with 0.375 seconds between pairs. The clip then advances at 24 keys per second. The gauge debits 10,000 lb per station once at key 48, about 5.17 seconds after release. The tablet treats the remaining 2,000 lb on each station as empty. The aircraft animation ends at about 25.25 seconds.
+
+The optional [MSFS 2024 cargo module](world-cargo/README.md) handles independent loads. Both aircraft detail levels hide the corresponding native crate and canopy at each exit when the module is active. With the module absent, the aircraft's original animation still plays. Independent objects can continue descending after that animation ends.
+
+For an in-sim check use a ground-loaded PALLET, then wait until the AIRDROP ramp has finished opening in flight. In manual mode use the red control to arm, then READY/DROGUE and JUMP/REL. Watch from behind in the external view. Confirm that the pallets leave in sequence, the canopies open and remain visible past four seconds, the bay stays empty and a single drop appears in CDU RECALL. Also check the two AFCS tooltips. The lower-left PNL knob controls the lettering and the upper DISP knob controls the readouts.
+
 ## Original six review items
 
 | Item | Evidence | Remaining work |
@@ -26,4 +34,4 @@ A file hash confirms the installation on disk. A runtime check is still needed f
 
 Reproduce the reported autopilot roll in a controlled offline simulator session. Investigate departure drift separately. Verify actual course tracking before testing coupled CAT I or II approaches. Automatic flare, touchdown and rollout are unimplemented. Investigate GPU device removals separately from the access violation seen on the KMIA flight. The reports do not identify a specific package as the cause.
 
-The reflective part with two crosshairs is the fixed head-alignment mirror. The standby compass is on a separate hinge. **OFFLINE ONLY** for the four clear starter lenses. With cockpit power, verify each handle lights amber only for its own active starter or during the common lamp test. The Charleston variation does not add inlet water or dust effects. Cargo animation work remains paused.
+The reflective part with two crosshairs is the fixed head-alignment mirror. The standby compass is on a separate hinge. **OFFLINE ONLY** for the four translucent amber starter lenses. Check the darker outer glass, thin gold bevel and brighter center in daylight and at night. With cockpit power, verify each handle lights amber only for its own active starter or during the common lamp test. The Charleston variation does not add inlet water or dust effects.

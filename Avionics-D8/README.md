@@ -4,6 +4,10 @@ Experimental overlay for the installed Delta Simulations C-17 **4.7.0**. Use onl
 
 **OFFLINE ONLY** - The common readout now uses the same power circuit as the overhead display material. Check the parking brake message in the center window, the standby engine panel, total fuel, radio and AFCS windows in the powered cockpit. The pedestal legend tint also needs a day and night check.
 
+## Current proposal
+
+Read the [change summary and test plan](PROPOSAL.md) before building. The [independent cargo module](world-cargo/README.md) and [wheel and gear bay tools](landing-gear/README.md) are separate projects. The cockpit installer expects a compatible Delta 4.7.0 exterior. Use an unmodified copy for review. It will reject a replaced exterior binary. Keep the gear work in its own output folder.
+
 ## Charleston 3.3
 
 The [paint build](paint-8k/README.md) and the [personal audio build](sound-pack/README.md) are separate from the D8 cockpit installer. The repository includes source and tests. It excludes private recordings and the assembled personal packages. See [verification and open issues](STATUS.md) before testing.
@@ -29,7 +33,7 @@ Download the Avionics-D8 folder, including the assets, overlay and source subfol
 
 Use `--exterior-audio` on the check and install commands to opt in to extra exterior engine sound. Subsequent updates preserve an enabled sound layer. A backup is created before installation.
 
-To verify an existing installation without changing it, run the command below. This compares all 46 overlay files and locally assembled cockpit, readout and exterior files byte for byte and checks the layout entries and sizes. The `--check` option assembles the files in memory. Installation builds RR17Cockpit.bin and RR17Exterior.gltf with RR17Exterior.bin from the local aircraft, keeping the stock model files intact. Allow at least 105 MB for the generated files plus backup space. To regenerate the two supplied exterior texture assets from source, use Microsoft DirectXTex texconv on PATH and run `node build-exterior.cjs`.
+To verify an existing installation without changing it, run the command below. This compares all 47 overlay files and locally assembled cockpit, readout and exterior files byte for byte and checks the layout entries and sizes. The `--check` option assembles the files in memory. Installation builds RR17Cockpit.bin and RR17Exterior.gltf with RR17Exterior.bin from the local aircraft, retaining the stock binary buffers. The installer updates C17int_LOD01.gltf to give both interior detail levels the same cargo cutoff. Allow at least 105 MB for the generated files plus backup space. The four engine starter handles share a translucent amber cover, a separate center window and a thin bevel. The private reflector and bulb maps are included under `source/starter-glass/`. To regenerate them with Microsoft DirectXTex on PATH, run `node source/starter-glass/build.cjs`. The cockpit model, RR17Cockpit.bin and both maps must be deployed together. To regenerate the two supplied exterior texture assets from source, use Microsoft DirectXTex texconv on PATH and run `node build-exterior.cjs`.
 
     node install.cjs "D:\Community\deltasimulations-c17" --verify
 
@@ -65,6 +69,11 @@ The profile adapts the legacy facility and route interfaces for WTLine. Use SIM 
 OFFLINE ONLY for the revised importer. The tablet loads H1Routes.js and shares the CDU parser. Direct routes may include intermediate airports. For a procedure flight, choose Check on CDU, then open IDX page 2 and select TABLET. Press EXEC to validate and submit the complete route. CHECK PROC remains available for reviewing the runway and transitions beforehand. The CDU checks the route words against simulator navdata even when the log has no intermediate coordinates. Unknown or ambiguous facilities block execution. Named segments identify the planned inbound procedure or airway. The FMS calculates the active path after execution.
 
 ## Test
+
+The offline suite runs from the repository root with Node 24, TypeScript 4.1.6 and Rollup 2.80.0. Set `RR17_COCKPIT_PACKAGE` to the aircraft package folder containing the D8 cockpit if you also want the display and native cargo track tests. Leave it unset to run without MSFS files. Run `npm run test:d8`. The WASM and gear builders have separate checks.
+
+### In the simulator
+
 1. Open FIX or DATABASE → SEARCH. Enter an airport, intersection, VOR or NDB at L1. Check the region and coordinates before selecting a duplicate. ADD DRAFT at R5 appends the result to the local draft.
 2. Enter KMIA to KMCO with PBI as the intermediate point. REVIEW and EXEC. Check AVIONICS MATCH, the shared active plan and the ND. Draft changes remain local until execution.
 3. For an airway, enter VIA/EXIT in draft LEGS or use the right key beside an entry fix. After a SID the first VIA/EXIT can start at the departure exit. Use DEP/ARR for procedures. Availability depends on simulator data.
@@ -74,11 +83,16 @@ OFFLINE ONLY for the revised importer. The tablet loads H1Routes.js and shares t
 
 **OFFLINE ONLY** — The hidden RR17_D5 instrument runs one SDK TrafficInstrument and TCAS II on a separate bus, including with an empty flight plan. All four displays read the same output. In flight, select PPI for TFC or ND for MAP. Hollow and filled diamonds indicate other and proximate aircraft. An amber circle indicates a TA. A red square indicates an RA. The text gives the SDK command, relative height in hundreds of feet, and an arrow for a climb or descent of at least 500 ft/min. Ground mode suppresses traffic. The display sends no commands to the autopilot. TFC WAIT means a fresh traffic sample is missing. A current empty report is valid. TCAS now uses the simulator environment clock (E:ABSOLUTE TIME).
 
-**OFFLINE ONLY** — WXR and MAP retain range rings and WX ON when weather is selected. A wait or fault indication means that a simulator image is still missing. WX ON alone does not confirm precipitation. The PFD and ND use the selected NAV receiver. ENG shows the Delta EPR target when set. The normal ENG timer covers the current display session. An asterisk marks Delta's oil quantity estimate.
+**Offline checks** cover all four MFDs. On the AFCS panel, each RA/BA pushbutton is below F/D and left of DCLT. It changes the primary altitude scale for that seat. The MIN SET reference is separate (flight manual Figures 1-190 and 1-193).
+
+- WX AUTO indicates the normal gain detent. HIGH and LOW select WX MAN. RDR TEST on full-screen weather radar has a magenta center sector. Actual precipitation requires an MSFS radar image. The gain palette can change its appearance. Tilt is an indication only. The native feed does not identify predicted windshear or turbulence. An unavailable radar selected on MAP shows RDR FAIL. Clear skies alone do not trigger a failure.
+- ENG and EXP use Delta EPR data and the forward rating schedule, with yellow above the limit and green at or below it on normal ENG. The cyan throttle chevrons use a forward lever approximation. The add-on has no reverse EPR schedule. Engine timers continue when a powered display changes pages. Power loss resets the timer. An asterisk marks the oil estimate.
+- SKE shows available heading, drift, wind, range rings, primary plan and TCAS traffic. The CDU reports NO LINK and the page reports NO SKE DATA without formation data. TCAS contacts remain distinct from formation members.
+- UNABLE RNP requires an active GPS mission and a fresh pair of positive navigation accuracy readings. The base add-on does not provide this pair. An optional source can supply L:RR17_D1_5_RNP_NM and ANP_NM with ACC_HI and ACC_LO under the same prefix (Unix milliseconds divided into millions and remainder). Stale data and inactive missions suppress the annunciation.
 
 **OFFLINE ONLY** - ENG cycles between four EPR bars, expanded engine data and twelve oil gauges. Expanded ENG puts EPR above N1 and fuel flow below EGT. On CFG, move one control and return it to neutral. Its white travel limits should appear on the deflected side and clear at neutral. Green bars follow measured travel. The two brake readings use the MSFS 2024 left and right temperature channels in degrees Celsius.
 
-**NOT BUILT** - SKE formation data, individual wheel temperatures, MSFS 2020 brake temperatures and an independent flap index. Missing or invalid brake data cannot produce a temperature reading.
+**Brake and flap indications** use side-level temperatures when available. Dashes denote unavailable wheel measurements. Individual values require L:RR17_BRAKE_LEFT_1_K through LEFT_6_K and the corresponding RIGHT channels in Kelvin. MSFS 2020 has no native side temperatures. The DLC cue is estimated from flap and spoiler indications and flight state. The selected index uses the cockpit flap index control.
 
 ## Cockpit checks
 
@@ -121,7 +135,7 @@ Offline tests include mixed facility lookup and preserving the active plan durin
 
 ## D8 navigation and terrain revision
 
-**Normal terrain colors** follow TO 1C-17A-1, Figure 1-220A, page 1-552B (Change 12). Compare each land elevation with the aircraft's altitude. The display uses the nearer band at a shared boundary. This applies to forward MAP, centered MAP and PPI terrain. Runway and tactical modes have different criteria and are not simulated here.
+**Normal terrain colors** follow TO 1C-17A-1, Figure 1-220A, page 1-552B (Change 12). Compare each land elevation with the aircraft's altitude. The display uses the nearer band at a shared boundary. This applies to forward MAP, centered MAP and PPI terrain. On the ground, the simulator uses the runway-level colors below. Tactical mode and automatic approach transitions are outside this implementation.
 
 | Terrain relative to aircraft | Display |
 | --- | --- |
@@ -132,11 +146,15 @@ Offline tests include mixed facility lookup and preserving the active plan durin
 | More than 1,000 through 2,000 ft below | Dark green |
 | More than 2,000 ft below | Blank |
 
+**Ground terrain** uses the runway-level palette while MSFS reports weight on wheels. The cyan TAWS RWY label appears on forward MAP, centered MAP and PPI. Flat ground stays dark. Terrain 300–499 ft above the aircraft is dark green, 500–699 ft is light green, 700–1,000 ft is yellow, 1,001–2,000 ft is orange and higher terrain is red. Normal colors return at liftoff. This simulator shortcut does not model the full runway selection logic in flight. CHART keeps its MSL colors.
+
+**WX** uses only native radar returns. After the simulator replaces a map surface, the display reapplies the current sweep, colors and position. The first visible rain threshold is 0.1 mm/h at NORM, 0.055 at HIGH and 0.9 at LOW. The CDU MAP page cycles gain at L6. The precipitation state at the aircraft supplies no information about where to draw distant echoes.
+
 From FLT PLN DRAFT, enter FROM and TO. Select DEP/ARR at L4. L1 lists departures, R1 lists arrivals and R2 lists approaches. Choose the runway and transition when prompted. Use DEL on a selection to clear it. A field with no corresponding published procedures shows a message. Return to FLT PLN, enter enroute fixes on LEGS and press EXEC. REVIEW is optional. Confirm AVIONICS MATCH. The FMS owns the complete plan. EXEC leaves AP engagement unchanged. Unsupported native EFB procedures are rejected to prevent a partial load. If an active plan already exists, open DRAFT first to build a new route. Keep GPS LOAD for legacy direct plans.
 
 The FMS sends the active waypoint and remaining distance to the displays. FOLLOW rejects a conflicting simulator identifier. If the identifier is empty, it requires an active GPS override, matching leg coordinates, desired track, distance and the current plan revision. The airborne, AP master and approach checks still apply. An approach selection loads lateral procedure data. It does not tune ILS or guarantee localizer or glideslope capture. Vertical guidance remains limited.
 
-ND MAP and PPI terrain use the native aircraft reference with simulated elevation bands. The TAWS view is a visual aid in MSFS only. Predictive terrain alerts and obstacle data are NOT BUILT. CHART uses a full-screen north-up map referenced to mean sea level (TERR MSL). The simulator can reuse one native texture while moving the map. Rebinding is reserved for missing, failed or invalid resources. Bitmap images still have a freshness timeout. The tablet samples position on its own 500 ms redraw and alternates canvas surfaces. Neither change requires an external terrain key.
+ND MAP and PPI terrain use the native aircraft reference with simulated elevation bands. The TAWS view is a visual aid in MSFS only. The display masks terrain beyond 160 NM. The MSFS feed does not provide predictive terrain warnings or a per-cell missing-data mask. PPI PLN enables active route legs and matched waypoint information. CHART uses a full-screen north-up map referenced to mean sea level (TERR MSL). The simulator can reuse one native texture while moving the map. Rebinding is reserved for missing, failed or invalid resources. Bitmap images still have a freshness timeout. The tablet samples position on its own 500 ms redraw and alternates canvas surfaces. Neither change requires an external terrain key.
 
 ### D8 display and guidance checks
 
@@ -170,3 +188,9 @@ The test airports and procedures use synthetic fixtures. The live simulator supp
 - [GPS synchronizer](https://github.com/microsoft/msfs-avionics-mirror/blob/main/src/sdk/autopilot/GpsSynchronizer.ts)
 - [Native Bing component](https://github.com/microsoft/msfs-avionics-mirror/blob/v1/src/sdk/components/bing/BingComponent.tsx)
 - [Map projection and rotation](https://github.com/microsoft/msfs-avionics-mirror/blob/v1/src/sdk/components/map/layers/MapBingLayer.tsx)
+
+### Optional ground references
+
+GRP on ND MAP or CHART enables the local vertical obstruction layer at 80 NM and below. DATA adds obstacle class and elevation in feet MSL. DCLT suppresses the layer. This uses the FE corridor in the flight manual on page 1-495 and limits the display to 125 nearby obstructions before decluttering. It has no effect on TAWS thresholds, alerts or aircraft controls. A missing file or an area with no nearby database tiles shows NO DATA VO. Coverage within each tile may be incomplete.
+
+The static source is the [FAA Digital Obstacle File](https://aeronav.faa.gov/Obst_Data/DOF_261122.zip) dated November 22, 2026. The U.S. subset contains 643,346 records. This simulator snapshot is unsuitable for real navigation. Run `python Avionics-D8/source/build-obstacles.py DOF_261122.zip VO.js` to reproduce the local data file. For a custom package build, put the result at `html_ui/Pages/VCockpit/Instruments/C17/RR17_D1/VO.js` and include it in that package's layout. The cockpit installer leaves this optional database out.
