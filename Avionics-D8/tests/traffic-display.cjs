@@ -20,7 +20,7 @@ for (let i = 0; i < 4; i++) {
   });
 }
 data.primary = 'Descend';
-function draw(page, device, visible, video = 'WX') {
+function draw(page, device, visible, video = 'WX', groundTerrain = false) {
   const file = path.join(
     __dirname,
     '../overlay/html_ui/Pages/VCockpit/Instruments/C17/RR17_D1/MFD' + device + '.js'
@@ -59,7 +59,7 @@ function draw(page, device, visible, video = 'WX') {
     mem: {},
     route: { points: [] },
     near: () => [],
-    layers: { visible, video, status: visible ? 'IMAGE' : 'WAIT', update() {} },
+    layers: { visible, video, groundTerrain, status: visible ? 'IMAGE' : 'WAIT', update() {} },
   });
   gauge.rrDraw(true);
   assert(!gauge.error, gauge.error);
@@ -77,6 +77,10 @@ async function test() {
   await interrupted;
   for (const get of readers) assert.equal(get(read, t + 1).primary, 'Climb');
   for (let i = 1; i <= 4; i++) {
+    // The farthest test target is over five miles away. Use the 16 kft interval.
+    const key='L:RR17_'+(i<=2?'P':'CP')+'_';
+    values.set(key+'RING',4);
+    values.set(key+'TFC_POS',1);
     for (const page of [8, 2, 11]) {
       await write(data, Date.now());
       const { text, calls } = draw(page, i, true);
@@ -113,22 +117,22 @@ async function test() {
       for (const page of [10, 2]) {
         const { text, calls } = draw(page, i, visible);
         assert(
-          text.some((s) => s.includes('WX ON')),
+          text.some((s) => s.includes('WX AUTO')),
           text.join('|')
         );
         if (page === 2) {
           assert(calls.some(c => c[0]==='arc' && c[1]===400 && c[2]===445 && c[3]===178 && c[5]-c[4]===2*Math.PI));
           assert(calls.some(c => c[0]==='arc' && c[2]===445 && c[3]===356 && Math.abs(c[5]-c[4]-2*Math.PI/3)<1e-6));
-          if (visible) assert(text.includes('WX ON   120 DEG'));
+          if (visible) assert(text.includes('WX AUTO   120 DEG'));
         } else for (let ring = 1; ring <= 4; ring++)
-          assert(calls.some(c => c[0]==='arc' && c[3]===ring*590/4), 'WXR range ring ' + ring);
+          assert(calls.some(c => c[0]==='arc' && c[3]===ring*700/4), 'WXR range ring ' + ring);
       }
     for (const video of ['TERR', 'WX']) {
       for (const visible of [true, false]) {
         const center = draw(11, i, visible, video);
         assert(center.text.includes('20 NM') && center.text.includes('TCAS TA/RA'));
         assert(
-          center.text.some((s) => s.includes(video === 'WX' ? 'WX ON' : visible ? 'TAWS' : 'TERR WAIT'))
+          center.text.some((s) => s.includes(video === 'WX' ? 'WX AUTO' : visible ? 'TAWS' : 'TERR WAIT'))
         );
         for (let ring = 1; ring <= 5; ring++)
           assert(
@@ -159,11 +163,36 @@ async function test() {
     const terrain = draw(10, i, true, 'TERR');
     assert(terrain.text.includes('TAWS') && terrain.text.includes('TERR REL'));
     assert(terrain.calls.some((c) => c[0] === 'arc' && c[1] === 400 && c[2] === 610 && c[3] === 515));
-    assert(!terrain.text.some((t) => t.includes('WX ON')));
+    assert(!terrain.text.some((t) => t.includes('WX AUTO')));
     assert(draw(10, i, false, 'TERR').text.includes('TERR WAIT'));
     assert(draw(2, i, true, 'TERR').text.includes('TAWS'));
+    for (const page of [2, 10, 11]) {
+      assert(draw(page, i, true, 'TERR', true).text.includes('TAWS RWY'));
+      assert(!draw(page, i, true, 'WX').text.includes('TAWS RWY'));
+    }
+    for (const [pos,y] of [[0,664],[1,375],[2,90]]) {
+      values.set(key+'TFC_POS',pos);
+      const scope=draw(8,i,false);
+      assert(scope.calls.some(c=>c[0]==='translate' && c[1]===400 && c[2]===y));
+      assert(scope.text.includes('16 KFT/DIV'));
+    }
+    values.set(key+'MCP_TEST',1);
+    const grid=draw(2,i,true);
+    assert.deepEqual(grid.calls.filter(c=>c[0]==='arc').map(c=>c[3]),[60,180,300]);
+    values.set(key+'MCP_TEST',0);
+    values.set('L:RR17_WX_TEST',1);
+    const bands=draw(10,i,false);
+    assert(bands.text.includes('RDR TEST')&&!bands.text.includes('WX AUTO'));
+    assert(bands.calls.some(c=>c[0]==='arc' && c[3]===525 && Math.abs(c[5]-c[4]-Math.PI/3)<1e-6),
+      'WX TEST has the 60 degree middle sector');
+    values.set('L:RR17_WX_TEST',0);
+    values.set('L:RR17_WX_PANEL',1);
+    assert(draw(10,i,false).text.includes('RDR OFF'));
+    assert(draw(2,i,false).text.includes('RDR FAIL'));
+    assert(!draw(2,i,false,'TERR').text.includes('RDR FAIL'));
+    values.set('L:RR17_WX_PANEL',0);
     const ske = draw(9, i, false);
-    assert(ske.text.includes('NOT BUILT'));
+    assert(ske.text.includes('NO SKE DATA'));
   }
   console.log(
     'OFFLINE ONLY - four compiled MFDs, atomic traffic frames, forward and centered MAP and TFC alerts, arrows, ground suppression, clear WXR / MAP ranges, full CHART, TAWS, SKE'

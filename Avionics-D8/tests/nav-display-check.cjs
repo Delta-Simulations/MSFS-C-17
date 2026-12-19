@@ -212,12 +212,15 @@ for (const side of ['P', 'CP']) {
     );
     assert(frame.boxes.some(([x, y, w]) => x + w / 2 === 400 && y === 19));
     assert.equal(frame.find('M').c, mapWhite);
-    for (const s of ['355', 'DA 37R', 'GS 200', 'GPS MSN', 'T 032', 'D 9.5 NM', 'T 0:02']) {
+    for (const s of ['355', 'DA 37R', 'GS 200']) {
       assert.equal(frame.find(s)?.c, mapGreen, s);
     }
+    // A fresh FMS leg with a mismatched native GPS must never label measured track as course.
+    for (const s of ['GPS MSN', 'C ---', 'D 9.5', '0:02']) assert.equal(frame.find(s)?.c, mapWhite, s);
+    assert(!frame.find('T 032'));
     assert.equal(frame.find('TCAS TA/RA').c, '#65e7ff');
     assert(frame.find('TCAS TA/RA').x > 700 && frame.find('TCAS TA/RA').y < 65);
-    assert(!frame.find('OTHER') && !frame.find('D 922.0 NM'));
+    assert(!frame.find('OTHER') && !frame.find('D 922.0'));
     for (let i = 1; i <= 4; i++) {
       const radius = i * 119;
       assert(frame.circles.some(([x, y, r, c]) => x === 400 && y === 565 && r === radius && c === mapWhite));
@@ -257,20 +260,28 @@ const photo = drawMap(2, {
   'L:RR17_D1_5_NEXTDIST': 78.2, 'AMBIENT WIND VELOCITY':75, 'AMBIENT WIND DIRECTION':0,
   'SIM ON GROUND':0,
 });
-for (const s of ['277', '24', 'W', '30', '40', '80', '120', '75', 'T 0:12', 'D 78.2 NM']) assert(photo.find(s),s);
+for (const s of ['277', '24', 'W', '30', '40', '80', '120', '75', '0:12', 'D 78.2']) assert(photo.find(s),s);
 assert.equal(photo.find('40').y,565);
 assert.equal(photo.find('80').y,565);
 assert(photo.find('120').y < 400);
 const seconds = drawMap(2, {'L:RR17_D1_5_NEXTDIST':2.5});
-assert.equal(seconds.find('T 0M45').c, '#ffd654');
-assert(seconds.boxes.some(([x,y]) => x===702 && y===720));
+assert.equal(seconds.find('0M45').c, '#ffd654');
+assert(seconds.boxes.some(([x,y]) => x===699 && y===719));
 assert(!drawMap(2,{'AMBIENT WIND VELOCITY':75, 'AMBIENT WIND DIRECTION':0, 'SIM ON GROUND':1}).find('75'));
 assert(!drawMap(2,{'AMBIENT WIND VELOCITY':3, 'AMBIENT WIND DIRECTION':0, 'SIM ON GROUND':0}).texts.some(t=>t.y===632));
 const stale = drawMap(2, { 'L:RR17_D1_5_BEATHI': 0 });
 assert(!stale.texts.some(t=>t.y===734));
 assert(stale.find('D ---') && !stale.find('OTHER'));
+const matched = drawMap(2, {
+  'GPS WP NEXT ID': 'FONIK', 'GPS WP DESIRED TRACK': 212, 'AUTOPILOT NAV1 LOCK': 1,
+  'L:RR17_D1_5_NEXTDIST': 2, 'HSI CDI NEEDLE': 30
+});
+for (const s of ['C 212', 'D 2.0', 'GPS MSN', 'T']) assert.equal(matched.find(s)?.c, mapGreen, s);
+assert.equal(matched.find('0M36')?.c, '#ffd654');
+assert(!matched.find('D 922.0'));
+assert(matched.moves.some(([x,y]) => x === 400 && y === 731));
 const nativeGps = drawMap(2, { 'L:RR17_D1_5_BEATHI': 0, 'L:RR17_D1_5_GUIDE': 0 });
-assert(nativeGps.find('OTHER') && nativeGps.find('D 922.0 NM'));
+assert(nativeGps.find('OTHER') && nativeGps.find('D 922.0'));
 const navRadio = drawMap(2, {
   'GPS DRIVES NAV1': 0,
   'AUTOPILOT NAV SELECTED': 2,
@@ -280,18 +291,19 @@ const navRadio = drawMap(2, {
   'NAV DME:2': 6.2,
   'NAV IDENT:2': 'IMCO',
 });
-assert(navRadio.find('LOC 2') && navRadio.find('IMCO') && navRadio.find('D 6.2 NM'));
-assert(!navRadio.find('GPS MSN') && !navRadio.find('D 9.5 NM'));
+assert(navRadio.find('LOC 2') && navRadio.find('IMCO') && navRadio.find('D 6.2'));
+assert(!navRadio.find('GPS MSN') && !navRadio.find('D 9.5'));
 const idle = drawMap(2, { 'VELOCITY WORLD X': 0, 'VELOCITY WORLD Z': 0, 'SIM ON GROUND': 1 });
-for (const s of ['GS 0', 'DA ---', 'T ---', 'TFC STBY']) assert(idle.find(s), s);
+for (const s of ['GS 0', 'DA ---', 'C ---', 'TFC STBY']) assert(idle.find(s), s);
 assert(!idle.find('TCAS TA/RA'));
+assert(idle.texts.some((t) => t.y === 734 && t.s === '---'));
 const wait = drawMap(
   2,
   { 'L:RR17_D1_5_BEATHI': 0, 'GPS IS ACTIVE WAY POINT': 0, 'VELOCITY WORLD X': NaN },
   [],
   'WAIT'
 );
-for (const s of ['GS ---', 'DA ---', 'T ---', 'D ---', 'TFC WAIT']) assert(wait.find(s), s);
+for (const s of ['GS ---', 'DA ---', 'C ---', 'D ---', 'TFC WAIT']) assert(wait.find(s), s);
 assert(!wait.find('GPS MSN') && !wait.find('TCAS TA/RA'));
 assert(drawMap(2, { 'PLANE LATITUDE': 100 }).find('TFC POS'));
 assert(drawMap(2, { 'L:RR17_D1_5_NEXTDIST': -1 }).find('D ---'));
@@ -299,3 +311,73 @@ assert(drawMap(2, { 'L:RR17_D1_5_GUIDE': 0 }).find('MSN'));
 console.log(
   'OFFLINE ONLY - MAP scales, route labels, velocity, matched distances and actual TCAS frame state'
 );
+
+
+// TO 1C-17A-1, Figs. 1-196/198. Record both canvas geometry and colors.
+const vor = {
+  'GPS DRIVES NAV1': 0,
+  'AUTOPILOT NAV SELECTED': 1,
+  'AUTOPILOT NAV1 LOCK': 1,
+  'NAV HAS NAV:1': 1,
+  'NAV HAS DME:1': 1,
+  'NAV DME:1': 999.9,
+  'NAV OBS:1': 135,
+  'NAV RADIAL:1': 355,
+  'NAV TOFROM:1': 2,
+  'NAV CDI:1': 35,
+  'NAV IDENT:1': 'CHS',
+  'GPS GROUND SPEED': 438,
+  'GPS GROUND MAGNETIC TRACK': 46,
+  'PLANE HEADING DEGREES MAGNETIC': 45,
+  'PLANE HEADING DEGREES TRUE': 53,
+  'AMBIENT WIND VELOCITY': 7,
+  'AMBIENT WIND DIRECTION': 53,
+  'SIM ON GROUND': 0,
+};
+const compass = drawMap(1, vor);
+for (const s of ['N', '03', '06', 'E', '12', '15', 'S', '21', '24', 'W', '30', '33', 'DIST', 'CRS'])
+  assert.equal(compass.find(s)?.c, mapWhite, s);
+for (const s of ['045', '135', '999.9', 'C 135', 'D 999.9', 'DA 1R', 'GS 438', '7'])
+  assert.equal(compass.find(s)?.c, mapGreen, s);
+assert.equal(compass.find('FROM')?.c, '#26e9ff');
+assert(compass.circles.some(([x,y,r]) => x === 400 && y === 362 && r === 272));
+assert.equal(compass.circles.filter(([x,y,r]) => y === 0 && r === 6).length, 4);
+assert(!compass.moves.some(([x,y]) => x === 400 && y === 731), 'no MAP edge CDI in COMPASS');
+assert(compass.strokes.some(([c]) => c === '#26e9ff'), 'bearing pointer');
+assert(compass.strokes.some(([c]) => c === '#ff51fa'), 'course arrow');
+const unselected = drawMap(1, { ...vor, 'AUTOPILOT NAV1 LOCK': 0, [pilot]: 1,
+  'L:RR17_P_HDG_REF': 1, 'NAV DME:1': 1000, 'NAV TOFROM:1': 1 });
+assert(unselected.find('053') && unselected.find('143') && unselected.find('TO'));
+assert.equal(unselected.find('C 143')?.c, mapWhite);
+assert.equal(unselected.find('D 1000.0')?.c, mapWhite);
+assert(unselected.find('---'), 'upper DME limited to 999.9');
+const noSignal = drawMap(1, { ...vor, 'NAV HAS NAV:1': 0, 'NAV HAS DME:1': 0 });
+assert(!noSignal.find('FROM') && !noSignal.find('CHS'));
+assert(noSignal.find('D ---') && noSignal.find('C ---'));
+assert(!noSignal.strokes.some(([c]) => c === '#26e9ff' || c === '#ff51fa'));
+assert(noSignal.boxes.some(([, , w, h]) => w === 28 && h === 20), 'striped CDI failure flag');
+const ils = drawMap(1, { ...vor, 'NAV HAS LOCALIZER:1': 1, 'NAV HAS GLIDE SLOPE:1': 1, 'NAV GSI:1': -40 });
+assert(ils.moves.some(([x,y]) => x === 754 && y === 389));
+assert(!ils.strokes.some(([c]) => c === '#26e9ff'), 'no VOR bearing from LOC radial');
+const msn = drawMap(1, { 'GPS WP NEXT ID': 'FONIK', 'GPS WP DESIRED TRACK': 212, 'GPS GROUND SPEED': 200,
+  'L:RR17_D1_5_NEXTDIST': 2, 'AUTOPILOT NAV1 LOCK': 1 });
+assert(msn.find('C 212') && msn.find('0M36'));
+assert(!msn.find('DIST') && !msn.find('CRS'), 'radio-specific boxes blank on mission');
+for (const mode of [1,2,11]) {
+  const a=Date.now();
+  const live={ 'L:RR17_D1_5_ACC_HI':Math.floor(a/1e6),'L:RR17_D1_5_ACC_LO':a%1e6,
+    'L:RR17_D1_5_ANP_NM':0.4,'L:RR17_D1_5_RNP_NM':0.3 };
+  assert(drawMap(mode,live).find('UNABLE RNP'));
+  assert(!drawMap(mode,{...live,'L:RR17_D1_5_ANP_NM':0.3}).find('UNABLE RNP'));
+  assert(!drawMap(mode,{...live,'L:RR17_D1_5_ACC_HI':0}).find('UNABLE RNP'));
+  assert(!drawMap(mode).find('UNABLE RNP'));
+}
+for (const secs of [59, 60, 120, 121, 72000]) {
+  const frame = drawMap(2, { 'L:RR17_D1_5_NEXTDIST': 200 * secs / 3600 });
+  const box = frame.boxes.some(([x,y]) => x === 699 && y === 719);
+  assert.equal(box, secs < 60);
+  const ete = frame.texts.find((t) => t.y === 734 && t.x === 760);
+  if (secs < 72000) assert.equal(ete?.c, secs <= 120 ? '#ffd654' : mapWhite);
+  else assert(!ete, 'suppress out of range ETE');
+}
+console.log('OFFLINE ONLY - compass, bearing, selected course, TO/FROM, edge deviations, DME and ETE limits');

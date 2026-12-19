@@ -11,17 +11,31 @@ function closed(){
 assert.equal(fs.statSync(dest('SimObjects/Airplanes/C17/model/C17int.bin')).size,82805512);
 const layout=JSON.parse(fs.readFileSync(dest('layout.json'),'utf8'),(k,v,c)=>k==='date'?JSON.rawJSON(c.source):v);
 const files=fs.readdirSync(src,{recursive:true,withFileTypes:true}).filter(f=>f.isFile()).map(f=>path.relative(src,path.join(f.parentPath,f.name)).replaceAll('\\','/'));
-assert.equal(files.length,46);
+assert.equal(files.length,47);
+assert(files.includes('SimObjects/Airplanes/C17/Panel/SYS/C17-SYS-AIRDROP.xml'));
 assert(targets.every(p=>files.includes(p)),'Missing simulator profile gauges');
 const auxiliary=require('./source/auxiliary.cjs');
 const model='SimObjects/Airplanes/C17/model/';
 const localBuffer=model+auxiliary.uri;
 const gltf=JSON.parse(fs.readFileSync(path.join(src,model+'C17int.gltf'),'utf8'));
-const panelBuffer=auxiliary.remap(gltf,fs.readFileSync(dest(model+'C17int.bin')));
+const stock=fs.readFileSync(dest(model+'C17int.bin'));
+const native={...gltf,buffers:[{...gltf.buffers[0],byteLength:stock.length}]};
+const displayBuffer=require('./source/display-tester.cjs').buffer(gltf,auxiliary.remap(native,stock));
+const panelBuffer=require('./source/starter-lenses.cjs').buffer(gltf,displayBuffer);
+assert.equal(panelBuffer.length,gltf.buffers[0].byteLength);
 const readout=require('./source/readout.cjs');
 const localReadout=readout.render(fs.readFileSync(dest(readout.original),'utf8'));
 assert(fs.readFileSync(path.join(src,'SimObjects/Airplanes/C17/Panel/panel.cfg'),'utf8').includes('C17/READOUT/RR17.html,'));
-const local=new Map([[localBuffer,panelBuffer],[readout.generated,localReadout]]);
+const local=new Map([[localBuffer,panelBuffer],[readout.generated,localReadout],
+ ...require('./source/starter-lenses.cjs').textures()]);
+// C17INT.xml also references the lower detail interior. Keep its pallet and
+// chute cutoff in sync when MSFS changes model during a release.
+const secondary=model+'C17int_LOD01.gltf';
+local.set(secondary,require('./world-cargo/stage-native103.cjs').secondary(
+ JSON.parse(fs.readFileSync(dest(secondary),'utf8').replace(/^\uFEFF/,'')),
+ fs.readFileSync(dest(model+'C17int_LOD01.bin')),
+ fs.readFileSync(path.join(src,model+'C17INT.xml'),'utf8')
+));
 require('./source/exterior.cjs')(root,local);
 const audio=require('./source/exterior-audio.cjs')(root,local,args.includes('--exterior-audio'));
 files.push(...local.keys());

@@ -1,5 +1,6 @@
 import type { Side, SimRead } from '../shared/Types';
 import type { TrafficFrame, TrafficTarget } from '../shared/TrafficLink';
+import { scope } from './Cockpit';
 import { rrProject } from './Projection';
 import { rrVideo, wxMap } from './Controls';
 
@@ -107,13 +108,16 @@ export function drawTraffic(
     g.restore();
     return;
   }
-  const range = [5, 10, 20, 40, 80, 160, 320][read('L:RR17_' + side + '_RANGE', 'enum')] || 20;
-  const wx = mode === 2 && rrVideo(mode, read, side) === 'WX';
-  const radius = centered ? 292 : wx ? wxMap.radius : map ? 476 : 296,
-    cy = centered ? 380 : wx ? wxMap.y : map ? 565 : 375;
+  const tf=scope(read,side),aft=mode===2&&read('L:RR17_'+side+'_MAP_POS','number')===2;
+  const range = !map?tf.range:[5, 10, 20, 40, 80, 160, 320][read('L:RR17_' + side + '_RANGE', 'enum')] || 20;
+  const wx = !aft && mode === 2 && rrVideo(mode, read, side) === 'WX';
+  const radius = centered ? 292 : wx ? wxMap.radius : map ? 476 : tf.r,
+    cy = centered ? 380 : aft?155:wx ? wxMap.y : map ? 565 : tf.y;
   g.save();
   g.beginPath();
-  if (map && !centered) g.rect(15, 90, 770, 541);
+  if(!map)g.rect(12,75,776,615);
+  else if(aft)g.rect(15,155,770,476);
+  else if (map && !centered) g.rect(15, 90, 770, 541);
   else g.arc(400, cy, radius + 2, 0, Math.PI * 2);
   g.clip();
   // Render the SDK's higher alert levels last, so ordinary traffic cannot obscure them.

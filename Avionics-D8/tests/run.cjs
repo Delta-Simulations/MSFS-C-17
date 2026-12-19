@@ -26,6 +26,20 @@ run('marker-check');
 run('approach-check');
 run('afcs-controls');
 run('category');
+run('cockpit-links');
+if (process.env.RR17_COCKPIT_PACKAGE) {
+  run('display-tester');
+  run('airdrop-motion');
+} else {
+  console.log('SKIP installed cockpit display and native cargo track checks. Set RR17_COCKPIT_PACKAGE to a D8 aircraft folder.');
+}
+run('mcp-extra');
+run('weather-knobs');
+run('map-options');
+run('flap-index');
+run('cdu-airdrop');
+run('airdrop-sync');
+run('airdrop-release');
 run('compass');
 run('cdu-color');
 run('unit-bindings');
@@ -65,6 +79,11 @@ run('display-check');
 run('tcas-check');
 run('traffic-display');
 run('systems-check');
+run('eng-format');
+run('cfg-format');
+run('station-format');
+run('wx-format');
+run('taws-format');
 run('motion-check');
 run('descent-check');
 run('offline');

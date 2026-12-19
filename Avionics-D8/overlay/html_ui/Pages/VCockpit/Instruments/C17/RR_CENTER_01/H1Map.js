@@ -3,7 +3,7 @@
 
     // D1, ordinary sim navigation. C-17 FM figures 1-196 and 1-198.
     // A short-lived committed slot prevents a partially updated route drawing as direct.
-    function rrReadRoute(read, mem, now) {
+    function rrReadRoute(read, mem, now, secondary) {
         const stamp = (k, name) => {
             const hi = read(k + name + 'HI', 'number'), lo = read(k + name, 'number');
             return Number.isInteger(hi) && hi > 0 && Number.isInteger(lo) && lo >= 0 && lo < 1000000
@@ -12,7 +12,9 @@
         };
         let latest = 0, prefix = '', source = 0;
         for (let i = 1; i <= 5; i++) {
-            const k = 'L:RR17_D1_' + i + '_', beat = stamp(k, 'BEAT');
+            if (secondary && (i === 5 || i % 2 !== (secondary === 'P' ? 1 : 0)))
+                continue;
+            const k = (secondary ? 'L:RR17_SEC_' : 'L:RR17_D1_') + i + '_', beat = stamp(k, 'BEAT');
             if (!beat || beat < now - 6000 || beat > now + 5000)
                 continue;
             const serial = stamp(k, 'SERIAL');

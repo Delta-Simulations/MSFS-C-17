@@ -129,29 +129,29 @@
           <ANIM_NAME_CLR>btn_CDU1_CLR</ANIM_NAME_CLR>
           <NODE_ID_DIV>btn_CDU1_divide</NODE_ID_DIV>
           <ANIM_NAME_DIV>btn_CDU1_DIVIDE</ANIM_NAME_DIV>
-          <NODE_ID_L1>btn_CDU1_L_1</NODE_ID_L1>
+          <NODE_ID_L1>RR17_UNUSED_1_L1</NODE_ID_L1>
           <ANIM_NAME_L1>btn_CDU1_L_1</ANIM_NAME_L1>
-          <NODE_ID_L2>btn_CDU1_L_2</NODE_ID_L2>
+          <NODE_ID_L2>RR17_UNUSED_1_L2</NODE_ID_L2>
           <ANIM_NAME_L2>btn_CDU1_L_2</ANIM_NAME_L2>
-          <NODE_ID_L3>btn_CDU1_L_3</NODE_ID_L3>
+          <NODE_ID_L3>RR17_UNUSED_1_L3</NODE_ID_L3>
           <ANIM_NAME_L3>btn_CDU1_L_3</ANIM_NAME_L3>
-          <NODE_ID_L4>btn_CDU1_L_4</NODE_ID_L4>
+          <NODE_ID_L4>RR17_UNUSED_1_L4</NODE_ID_L4>
           <ANIM_NAME_L4>btn_CDU1_L_4</ANIM_NAME_L4>
-          <NODE_ID_L5>btn_CDU1_L_5</NODE_ID_L5>
+          <NODE_ID_L5>RR17_UNUSED_1_L5</NODE_ID_L5>
           <ANIM_NAME_L5>btn_CDU1_L_5</ANIM_NAME_L5>
-          <NODE_ID_L6>btn_CDU1_L_6</NODE_ID_L6>
+          <NODE_ID_L6>RR17_UNUSED_1_L6</NODE_ID_L6>
           <ANIM_NAME_L6>btn_CDU1_L_6</ANIM_NAME_L6>
-          <NODE_ID_R1>btn_CDU1_R_1</NODE_ID_R1>
+          <NODE_ID_R1>RR17_UNUSED_1_R1</NODE_ID_R1>
           <ANIM_NAME_R1>btn_CDU1_R_1</ANIM_NAME_R1>
-          <NODE_ID_R2>btn_CDU1_R_2</NODE_ID_R2>
+          <NODE_ID_R2>RR17_UNUSED_1_R2</NODE_ID_R2>
           <ANIM_NAME_R2>btn_CDU1_R_2</ANIM_NAME_R2>
-          <NODE_ID_R3>btn_CDU1_R_3</NODE_ID_R3>
+          <NODE_ID_R3>RR17_UNUSED_1_R3</NODE_ID_R3>
           <ANIM_NAME_R3>btn_CDU1_R_3</ANIM_NAME_R3>
-          <NODE_ID_R4>btn_CDU1_R_4</NODE_ID_R4>
+          <NODE_ID_R4>RR17_UNUSED_1_R4</NODE_ID_R4>
           <ANIM_NAME_R4>btn_CDU1_R_4</ANIM_NAME_R4>
-          <NODE_ID_R5>btn_CDU1_R_5</NODE_ID_R5>
+          <NODE_ID_R5>RR17_UNUSED_1_R5</NODE_ID_R5>
           <ANIM_NAME_R5>btn_CDU1_R_5</ANIM_NAME_R5>
-          <NODE_ID_R6>btn_CDU1_R_6</NODE_ID_R6>
+          <NODE_ID_R6>RR17_UNUSED_1_R6</NODE_ID_R6>
           <ANIM_NAME_R6>btn_CDU1_R_6</ANIM_NAME_R6>
           <NODE_ID_A>btn_CDU1_a</NODE_ID_A>
           <ANIM_NAME_A>btn_CDU1_A</ANIM_NAME_A>
@@ -285,29 +285,29 @@
           <ANIM_NAME_CLR>btn_CDU2_CLR</ANIM_NAME_CLR>
           <NODE_ID_DIV>btn_CDU2_divide</NODE_ID_DIV>
           <ANIM_NAME_DIV>btn_CDU2_DIVIDE</ANIM_NAME_DIV>
-          <NODE_ID_L1>btn_CDU1_L_1.003</NODE_ID_L1>
+          <NODE_ID_L1>RR17_UNUSED_2_L1</NODE_ID_L1>
           <ANIM_NAME_L1>btn_CDU2_L_1</ANIM_NAME_L1>
-          <NODE_ID_L2>btn_CDU1_L_2.003</NODE_ID_L2>
+          <NODE_ID_L2>RR17_UNUSED_2_L2</NODE_ID_L2>
           <ANIM_NAME_L2>btn_CDU2_L_2</ANIM_NAME_L2>
-          <NODE_ID_L3>btn_CDU1_L_3.003</NODE_ID_L3>
+          <NODE_ID_L3>RR17_UNUSED_2_L3</NODE_ID_L3>
           <ANIM_NAME_L3>btn_CDU2_L_3</ANIM_NAME_L3>
-          <NODE_ID_L4>btn_CDU1_L_4.003</NODE_ID_L4>
+          <NODE_ID_L4>RR17_UNUSED_2_L4</NODE_ID_L4>
           <ANIM_NAME_L4>btn_CDU2_L_4</ANIM_NAME_L4>
-          <NODE_ID_L5>btn_CDU1_L_5.003</NODE_ID_L5>
+          <NODE_ID_L5>RR17_UNUSED_2_L5</NODE_ID_L5>
           <ANIM_NAME_L5>btn_CDU2_L_5</ANIM_NAME_L5>
-          <NODE_ID_L6>btn_CDU1_L_6.003</NODE_ID_L6>
+          <NODE_ID_L6>RR17_UNUSED_2_L6</NODE_ID_L6>
           <ANIM_NAME_L6>btn_CDU2_L_6</ANIM_NAME_L6>
-          <NODE_ID_R1>btn_CDU1_R_1.003</NODE_ID_R1>
+          <NODE_ID_R1>RR17_UNUSED_2_R1</NODE_ID_R1>
           <ANIM_NAME_R1>btn_CDU2_R_1</ANIM_NAME_R1>
-          <NODE_ID_R2>btn_CDU1_R_2.003</NODE_ID_R2>
+          <NODE_ID_R2>RR17_UNUSED_2_R2</NODE_ID_R2>
           <ANIM_NAME_R2>btn_CDU2_R_2</ANIM_NAME_R2>
-          <NODE_ID_R3>btn_CDU1_R_3.003</NODE_ID_R3>
+          <NODE_ID_R3>RR17_UNUSED_2_R3</NODE_ID_R3>
           <ANIM_NAME_R3>btn_CDU2_R_3</ANIM_NAME_R3>
-          <NODE_ID_R4>btn_CDU1_R_4.003</NODE_ID_R4>
+          <NODE_ID_R4>RR17_UNUSED_2_R4</NODE_ID_R4>
           <ANIM_NAME_R4>btn_CDU2_R_4</ANIM_NAME_R4>
-          <NODE_ID_R5>btn_CDU1_R_5.003</NODE_ID_R5>
+          <NODE_ID_R5>RR17_UNUSED_2_R5</NODE_ID_R5>
           <ANIM_NAME_R5>btn_CDU2_R_5</ANIM_NAME_R5>
-          <NODE_ID_R6>btn_CDU1_R_6.003</NODE_ID_R6>
+          <NODE_ID_R6>RR17_UNUSED_2_R6</NODE_ID_R6>
           <ANIM_NAME_R6>btn_CDU2_R_6</ANIM_NAME_R6>
           <NODE_ID_A>btn_CDU2_a</NODE_ID_A>
           <ANIM_NAME_A>btn_CDU2_A</ANIM_NAME_A>
@@ -758,18 +758,12 @@
     </UseTemplate>
 
 <UseTemplate Name="DELTASIM_PushButton_Template">
-  <NODE_ID>BUTTON_FIRE_TEST_A</NODE_ID>
-  <TOOLTIPID>TEST FIRE ALERTING SYS A</TOOLTIPID>
-  <LEFT_SINGLE_CODE>
-    (L:C17_FIRE_ANNUN_TEST, bool) ! (&gt;L:C17_FIRE_ANNUN_TEST, bool)
-  </LEFT_SINGLE_CODE>
+  <NODE_ID>BUTTON_FIRE_TEST_A</NODE_ID><TOOLTIPID>Fire test A - press both for handles</TOOLTIPID>
+  <LEFT_SINGLE_CODE>(P:Absolute time,seconds) 6 + (&gt;L:RR17_TEST_A_UNTIL,seconds)</LEFT_SINGLE_CODE>
 </UseTemplate>
 <UseTemplate Name="DELTASIM_PushButton_Template">
-  <NODE_ID>BUTTON_FIRE_TEST_B</NODE_ID>
-  <TOOLTIPID>TEST FIRE ALERTING SYS B</TOOLTIPID>
-  <LEFT_SINGLE_CODE>
-    (L:C17_FIRE_ANNUN_TEST, bool) ! (&gt;L:C17_FIRE_ANNUN_TEST, bool)
-  </LEFT_SINGLE_CODE>
+  <NODE_ID>BUTTON_FIRE_TEST_B</NODE_ID><TOOLTIPID>Fire test B - press both for handles</TOOLTIPID>
+  <LEFT_SINGLE_CODE>(P:Absolute time,seconds) 6 + (&gt;L:RR17_TEST_B_UNTIL,seconds)</LEFT_SINGLE_CODE>
 </UseTemplate>
 
 <UseTemplate Name="DELTASIM_PushButton_Template">
@@ -826,15 +820,14 @@
   <CW_ANIMTIP>HUD BRT</CW_ANIMTIP>
   <CCW_ANIMTIP>HUD BRT</CCW_ANIMTIP>
 </UseTemplate>
-<UseTemplate Name="GENERIC_Toggle_Switch_Template">
-  <ANIM>(L:C17_HUD_DISABLE) 100 *</ANIM>
-  <NODE_ID>HUD_TOGGLE</NODE_ID>
-  <TOOLTIPID>MOVE HUD</TOOLTIPID>
-  <INTERACT_CODE>
-    (L:C17_HUD_DISABLE, bool) ! (&gt;L:C17_HUD_DISABLE, bool)
-  </INTERACT_CODE>
-  <ANIM_LAG>50</ANIM_LAG>
-</UseTemplate>
+<Component ID="RR17_HUD_FOLD_P" Node="HUD_TOGGLE">
+ <UseTemplate Name="ASOBO_GT_Anim_Code"><ANIM_NAME>HUD_TOGGLE</ANIM_NAME><ANIM_LENGTH>100</ANIM_LENGTH><ANIM_LAG>50</ANIM_LAG><ANIM_CODE>(L:C17_HUD_DISABLE,bool) 100 *</ANIM_CODE></UseTemplate>
+ <UseTemplate Name="ASOBO_GT_Interaction_LeftSingle_Code"><TOOLTIPID>Pilot HUD - stow / deploy</TOOLTIPID><LEFT_SINGLE_CODE>(L:C17_HUD_DISABLE,bool) ! (&gt;L:C17_HUD_DISABLE,bool)</LEFT_SINGLE_CODE></UseTemplate>
+</Component>
+<Component ID="RR17_HUD_FOLD_CP" Node="HUD_TOGGLE.001">
+ <UseTemplate Name="ASOBO_GT_Anim_Code"><ANIM_NAME>RR17_HUD_CP_FOLD</ANIM_NAME><ANIM_LENGTH>100</ANIM_LENGTH><ANIM_LAG>50</ANIM_LAG><ANIM_CODE>(L:RR17_HUD_CP_STOW,bool) 100 *</ANIM_CODE></UseTemplate>
+ <UseTemplate Name="ASOBO_GT_Interaction_LeftSingle_Code"><TOOLTIPID>Copilot HUD - stow / deploy</TOOLTIPID><LEFT_SINGLE_CODE>(L:RR17_HUD_CP_STOW,bool) ! (&gt;L:RR17_HUD_CP_STOW,bool)</LEFT_SINGLE_CODE></UseTemplate>
+</Component>
 <UseTemplate Name="GENERIC_Toggle_Switch_Template">
   <ANIM>(L:C17_PUSH_FLARES) 100 *</ANIM>
   <NODE_ID>Button_FlareDispense</NODE_ID>
@@ -844,13 +837,7 @@
   </INTERACT_CODE>
   <ANIM_LAG>110</ANIM_LAG>
 </UseTemplate>
-<UseTemplate Name="DELTASIM_PushButton_Template">
-  <NODE_ID>Button_HUD_Test</NODE_ID>
-  <TOOLTIPID>TEST HUD SYMBOLOGY</TOOLTIPID>
-  <LEFT_SINGLE_CODE>
-    (L:C17_HUD_TEST, bool) ! (&gt;L:C17_HUD_TEST, bool)
-  </LEFT_SINGLE_CODE>
-</UseTemplate>
+
 
       <!-- <UseTemplate Name="DELTASIM_PushButton_Template">
   <NODE_ID>PushButton_Stby_Att_Adjust_P_Cage</NODE_ID>
@@ -1156,6 +1143,7 @@
   <CCW_ANIMTIP>DISP BRT</CCW_ANIMTIP>
 </UseTemplate>
   <Component ID="HUDEMIS_P" Node="HUDEMIS">
+    <UseTemplate Name="ASOBO_GT_Visibility"><VISIBILITY_CODE>(L:C17_HUD_DISABLE,bool) !</VISIBILITY_CODE></UseTemplate>
     <UseTemplate Name="ASOBO_GT_Material_Emissive_Code">
       <EMISSIVE_CODE>
       (A:CAMERA STATE, Enum) 2 ==
@@ -1167,6 +1155,7 @@
     </UseTemplate>
   </Component>
   <Component ID="HUDEMIS_CP" Node="HUDEMIS.001">
+    <UseTemplate Name="ASOBO_GT_Visibility"><VISIBILITY_CODE>(L:RR17_HUD_CP_STOW,bool) !</VISIBILITY_CODE></UseTemplate>
     <UseTemplate Name="ASOBO_GT_Material_Emissive_Code">
       <EMISSIVE_CODE>
       (A:CAMERA STATE, Enum) 2 ==
@@ -1249,6 +1238,17 @@
 <EMISSIVE_CODE>1 (A:GLASSCOCKPIT AUTOMATIC BRIGHTNESS, number) +</EMISSIVE_CODE>
 </UseTemplate>
 </Component>
+<!-- RR17 local display tester -->
+<Component ID="RR17_AUX_DISPLAY" Node="Cube.113"><UseTemplate Name="ASOBO_GT_Material_Emissive_Code"><EMISSIVE_CODE>(A:CIRCUIT ON:65,bool) (L:RR17_SCREEN_PWR,number) and 1 (A:GLASSCOCKPIT AUTOMATIC BRIGHTNESS,number) + *</EMISSIVE_CODE></UseTemplate></Component>
+<Component ID="RR17_SCREEN_PWR" Node="RR17_SCREEN_PWR"><UseTemplate Name="ASOBO_GT_Interaction_LeftSingle_Code"><TOOLTIPID>Display power</TOOLTIPID><CURSOR>Hand</CURSOR><LEFT_SINGLE_CODE>(A:CIRCUIT ON:65,bool) if{ (L:RR17_SCREEN_PWR,number) ! (&gt;L:RR17_SCREEN_PWR,number) }</LEFT_SINGLE_CODE></UseTemplate></Component>
+<Component ID="RR17_SCREEN_BRIGHT" Node="RR17_SCREEN_BRIGHT"><UseTemplate Name="ASOBO_GT_Interaction_LeftSingle_Code"><TOOLTIPID>Display brightness</TOOLTIPID><CURSOR>Hand</CURSOR><LEFT_SINGLE_CODE>(A:CIRCUIT ON:65,bool) (L:RR17_SCREEN_PWR,number) and if{ (L:RR17_SCREEN_BRIGHT,number) 1 + 4 % (&gt;L:RR17_SCREEN_BRIGHT,number) }</LEFT_SINGLE_CODE></UseTemplate></Component>
+<Component ID="RR17_SCREEN_UP" Node="RR17_SCREEN_UP"><UseTemplate Name="ASOBO_GT_Interaction_LeftSingle_Code"><TOOLTIPID>Cursor up</TOOLTIPID><CURSOR>Hand</CURSOR><LEFT_SINGLE_CODE>(A:CIRCUIT ON:65,bool) (L:RR17_SCREEN_PWR,number) and if{ (L:RR17_SCREEN_Y,number) 1 - -1 max (&gt;L:RR17_SCREEN_Y,number) }</LEFT_SINGLE_CODE></UseTemplate></Component>
+<Component ID="RR17_SCREEN_LEFT" Node="RR17_SCREEN_LEFT"><UseTemplate Name="ASOBO_GT_Interaction_LeftSingle_Code"><TOOLTIPID>Cursor left</TOOLTIPID><CURSOR>Hand</CURSOR><LEFT_SINGLE_CODE>(A:CIRCUIT ON:65,bool) (L:RR17_SCREEN_PWR,number) and if{ (L:RR17_SCREEN_X,number) 1 - -2 max (&gt;L:RR17_SCREEN_X,number) }</LEFT_SINGLE_CODE></UseTemplate></Component>
+<Component ID="RR17_SCREEN_DOT" Node="RR17_SCREEN_DOT"><UseTemplate Name="ASOBO_GT_Interaction_LeftSingle_Code"><TOOLTIPID>Display test</TOOLTIPID><CURSOR>Hand</CURSOR><LEFT_SINGLE_CODE>(A:CIRCUIT ON:65,bool) (L:RR17_SCREEN_PWR,number) and if{ (L:RR17_SCREEN_TEST,number) ! (&gt;L:RR17_SCREEN_TEST,number) }</LEFT_SINGLE_CODE></UseTemplate></Component>
+<Component ID="RR17_SCREEN_RIGHT" Node="RR17_SCREEN_RIGHT"><UseTemplate Name="ASOBO_GT_Interaction_LeftSingle_Code"><TOOLTIPID>Cursor right</TOOLTIPID><CURSOR>Hand</CURSOR><LEFT_SINGLE_CODE>(A:CIRCUIT ON:65,bool) (L:RR17_SCREEN_PWR,number) and if{ (L:RR17_SCREEN_X,number) 1 + 2 min (&gt;L:RR17_SCREEN_X,number) }</LEFT_SINGLE_CODE></UseTemplate></Component>
+<Component ID="RR17_SCREEN_RESET" Node="RR17_SCREEN_RESET"><UseTemplate Name="ASOBO_GT_Interaction_LeftSingle_Code"><TOOLTIPID>Center and clear</TOOLTIPID><CURSOR>Hand</CURSOR><LEFT_SINGLE_CODE>(A:CIRCUIT ON:65,bool) (L:RR17_SCREEN_PWR,number) and if{ 0 (&gt;L:RR17_SCREEN_X,number) 0 (&gt;L:RR17_SCREEN_Y,number) 0 (&gt;L:RR17_SCREEN_TEST,number) }</LEFT_SINGLE_CODE></UseTemplate></Component>
+<Component ID="RR17_SCREEN_DOWN" Node="RR17_SCREEN_DOWN"><UseTemplate Name="ASOBO_GT_Interaction_LeftSingle_Code"><TOOLTIPID>Cursor down</TOOLTIPID><CURSOR>Hand</CURSOR><LEFT_SINGLE_CODE>(A:CIRCUIT ON:65,bool) (L:RR17_SCREEN_PWR,number) and if{ (L:RR17_SCREEN_Y,number) 1 + 1 min (&gt;L:RR17_SCREEN_Y,number) }</LEFT_SINGLE_CODE></UseTemplate></Component>
+<!-- End RR17 local display tester -->
 <Component ID="Pedestal_Display" Node="Pedestal_Display">
   <UseTemplate Name="ASOBO_GT_Material_Emissive_Code">
 <EMISSIVE_CODE>1 (A:GLASSCOCKPIT AUTOMATIC BRIGHTNESS, number) +</EMISSIVE_CODE>
@@ -1470,6 +1470,82 @@
 <LEFT_SINGLE_CODE>(L:RR17_CLOCK_CP_CTRL,number) 1 + 65536 % (&gt;L:RR17_CLOCK_CP_CTRL,number)</LEFT_SINGLE_CODE>
 </UseTemplate></Component>
 <!-- /RR17 clock controls -->
+<Component ID="RR17_FLAP_INDEX_DEC" Node="RR17_FLAP_INDEX_DEC">
+  <MouseRect>
+    <MOUSEFLAGS>LeftSingle+Wheel</MOUSEFLAGS>
+    <Cursor>Hand</Cursor>
+    <TOOLTIPID>FLAP INDEX DECREASE</TOOLTIPID>
+    <CallbackCode><Code>
+      (M:Event) 'LeftSingle' scmi 0 == if{ (L:RR17_FLAP_INDEX,number) 1 - 0 max 100 min (&gt;L:RR17_FLAP_INDEX,number) }
+      (M:Event) 'WheelUp' scmi 0 == if{ (L:RR17_FLAP_INDEX,number) 1 - 0 max 100 min (&gt;L:RR17_FLAP_INDEX,number) }
+      (M:Event) 'WheelDown' scmi 0 == if{ (L:RR17_FLAP_INDEX,number) 1 + 0 max 100 min (&gt;L:RR17_FLAP_INDEX,number) }
+    </Code></CallbackCode>
+  </MouseRect>
+</Component>
+<Component ID="RR17_FLAP_INDEX_INC" Node="RR17_FLAP_INDEX_INC">
+  <MouseRect>
+    <MOUSEFLAGS>LeftSingle+Wheel</MOUSEFLAGS>
+    <Cursor>Hand</Cursor>
+    <TOOLTIPID>FLAP INDEX INCREASE</TOOLTIPID>
+    <CallbackCode><Code>
+      (M:Event) 'LeftSingle' scmi 0 == if{ (L:RR17_FLAP_INDEX,number) 1 + 0 max 100 min (&gt;L:RR17_FLAP_INDEX,number) }
+      (M:Event) 'WheelUp' scmi 0 == if{ (L:RR17_FLAP_INDEX,number) 1 - 0 max 100 min (&gt;L:RR17_FLAP_INDEX,number) }
+      (M:Event) 'WheelDown' scmi 0 == if{ (L:RR17_FLAP_INDEX,number) 1 + 0 max 100 min (&gt;L:RR17_FLAP_INDEX,number) }
+    </Code></CallbackCode>
+  </MouseRect>
+</Component>
+<!-- RR17 MCP DISPLAY KEYS -->
+<Component ID="RR17_P_MCP_TAC_CRS" Node="RR17_P_SKIP1"><UseTemplate Name="ASOBO_GT_Interaction_LeftSingle_Code"><TOOLTIPID>TAC CRS</TOOLTIPID><LEFT_SINGLE_CODE>(A:CIRCUIT GENERAL PANEL ON,Bool) if{ (L:RR17_P_TAC_CRS,bool) ! (&gt;L:RR17_P_TAC_CRS,bool) }</LEFT_SINGLE_CODE></UseTemplate></Component>
+<Component ID="RR17_P_MCP_PPI_PLN" Node="RR17_P_SKIP2"><UseTemplate Name="ASOBO_GT_Interaction_LeftSingle_Code"><TOOLTIPID>PPI PLN</TOOLTIPID><LEFT_SINGLE_CODE>(A:CIRCUIT GENERAL PANEL ON,Bool) if{ (L:RR17_P_PPI_PLN,bool) ! (&gt;L:RR17_P_PPI_PLN,bool) }</LEFT_SINGLE_CODE></UseTemplate></Component>
+<Component ID="RR17_P_MCP_GRP" Node="RR17_P_SKIP3"><UseTemplate Name="ASOBO_GT_Interaction_LeftSingle_Code"><TOOLTIPID>GRP</TOOLTIPID><LEFT_SINGLE_CODE>(A:CIRCUIT GENERAL PANEL ON,Bool) if{ (L:RR17_P_GRP,bool) ! (&gt;L:RR17_P_GRP,bool) }</LEFT_SINGLE_CODE></UseTemplate></Component>
+<Component ID="RR17_P_MCP_TACT" Node="RR17_P_SKIP4"><UseTemplate Name="ASOBO_GT_Interaction_LeftSingle_Code"><TOOLTIPID>TACT</TOOLTIPID><LEFT_SINGLE_CODE>(A:CIRCUIT GENERAL PANEL ON,Bool) if{ (L:RR17_P_TACT,bool) ! (&gt;L:RR17_P_TACT,bool) }</LEFT_SINGLE_CODE></UseTemplate></Component>
+<Component ID="RR17_P_MCP_SEC_PLN" Node="RR17_P_SEC"><UseTemplate Name="ASOBO_GT_Interaction_LeftSingle_Code"><TOOLTIPID>SEC PLN</TOOLTIPID><LEFT_SINGLE_CODE>(A:CIRCUIT GENERAL PANEL ON,Bool) if{ (L:RR17_P_SEC_PLN,bool) ! (&gt;L:RR17_P_SEC_PLN,bool) }</LEFT_SINGLE_CODE></UseTemplate></Component>
+<Component ID="RR17_P_MCP_BCN" Node="RR17_P_BCN"><UseTemplate Name="ASOBO_GT_Interaction_LeftSingle_Code"><TOOLTIPID>BCN</TOOLTIPID><LEFT_SINGLE_CODE>(A:CIRCUIT GENERAL PANEL ON,Bool) if{ (L:RR17_P_BCN,number) 1 + 4 % (&gt;L:RR17_P_BCN,number) }</LEFT_SINGLE_CODE></UseTemplate></Component>
+<Component ID="RR17_P_MCP_RZ_TAC" Node="RR17_P_RZ_TAC"><UseTemplate Name="ASOBO_GT_Interaction_LeftSingle_Code"><TOOLTIPID>RZ TAC</TOOLTIPID><LEFT_SINGLE_CODE>(A:CIRCUIT GENERAL PANEL ON,Bool) if{ (L:RR17_P_RZ_TAC,bool) ! (&gt;L:RR17_P_RZ_TAC,bool) }</LEFT_SINGLE_CODE></UseTemplate></Component>
+<Component ID="RR17_P_MCP_MAP_POS_UP" Node="RR17_P_MAP_POS_UP"><UseTemplate Name="ASOBO_GT_Interaction_LeftSingle_Code"><TOOLTIPID>MAP POS UP</TOOLTIPID><LEFT_SINGLE_CODE>(A:CIRCUIT GENERAL PANEL ON,Bool) if{ (L:RR17_P_MAP_POS,number) 1 + 2 min (&gt;L:RR17_P_MAP_POS,number) }</LEFT_SINGLE_CODE></UseTemplate></Component>
+<Component ID="RR17_P_MCP_MAP_POS_DOWN" Node="RR17_P_MAP_POS_DOWN"><UseTemplate Name="ASOBO_GT_Interaction_LeftSingle_Code"><TOOLTIPID>MAP POS DOWN</TOOLTIPID><LEFT_SINGLE_CODE>(A:CIRCUIT GENERAL PANEL ON,Bool) if{ (L:RR17_P_MAP_POS,number) 1 - 0 max (&gt;L:RR17_P_MAP_POS,number) }</LEFT_SINGLE_CODE></UseTemplate></Component>
+<Component ID="RR17_P_MCP_TFC_POS_UP" Node="RR17_P_TFC_POS_UP"><UseTemplate Name="ASOBO_GT_Interaction_LeftSingle_Code"><TOOLTIPID>TFC POS UP</TOOLTIPID><LEFT_SINGLE_CODE>(A:CIRCUIT GENERAL PANEL ON,Bool) if{ (L:RR17_P_TFC_POS,number) 1 + 2 min (&gt;L:RR17_P_TFC_POS,number) }</LEFT_SINGLE_CODE></UseTemplate></Component>
+<Component ID="RR17_P_MCP_TFC_POS_DOWN" Node="RR17_P_TFC_POS_DOWN"><UseTemplate Name="ASOBO_GT_Interaction_LeftSingle_Code"><TOOLTIPID>TFC POS DOWN</TOOLTIPID><LEFT_SINGLE_CODE>(A:CIRCUIT GENERAL PANEL ON,Bool) if{ (L:RR17_P_TFC_POS,number) 1 - 0 max (&gt;L:RR17_P_TFC_POS,number) }</LEFT_SINGLE_CODE></UseTemplate></Component>
+<Component ID="RR17_P_MCP_TEST" Node="Button_HUD_Test">
+<UseTemplate Name="ASOBO_GT_MouseRect"><CURSOR>Hand</CURSOR><TOOLTIPID>DISPLAY TEST</TOOLTIPID>
+<MOUSEFLAGS_DEFAULT_IM>LeftSingle+LeftRelease</MOUSEFLAGS_DEFAULT_IM>
+<CALLBACKCODE_DEFAULT_IM>
+(M:Event) 'LeftSingle' scmi 0 == (A:CIRCUIT GENERAL PANEL ON,Bool) and if{ (P:Absolute time,seconds) 12 + (&gt;O:RR17_TIMEOUT,seconds) 1 (&gt;L:RR17_P_MCP_TEST,bool) }
+(M:Event) 'LeftRelease' scmi 0 == if{ 0 (&gt;L:RR17_P_MCP_TEST,bool) }
+</CALLBACKCODE_DEFAULT_IM></UseTemplate>
+<UseTemplate Name="ASOBO_GT_Update"><FREQUENCY>5</FREQUENCY><UPDATE_CODE>(L:RR17_P_MCP_TEST,bool) (P:Absolute time,seconds) (O:RR17_TIMEOUT,seconds) &gt;= (A:CIRCUIT GENERAL PANEL ON,Bool) ! or and if{ 0 (&gt;L:RR17_P_MCP_TEST,bool) }</UPDATE_CODE></UseTemplate></Component>
+<Component ID="RR17_P_HDG_REF" Node="Cylinder.305">
+<UseTemplate Name="ASOBO_GT_Anim_Code"><ANIM_NAME>RR17_P_HDG_REF_ROT</ANIM_NAME><ANIM_CODE>(L:RR17_P_HDG_REF,number) 0 max 2 min 8.3333 * 91.6667 + 100 %</ANIM_CODE><ANIM_LENGTH>100</ANIM_LENGTH><ANIM_LAG>0</ANIM_LAG></UseTemplate>
+<UseTemplate Name="ASOBO_GT_Interaction_WheelLeftSingle_Axis"><AXIS>X</AXIS><TOOLTIPID>HDG REF SEL</TOOLTIPID><POSITIVE_AXIS_CODE>(L:RR17_P_HDG_REF,number) 0 max 2 min 1 + 2 min (&gt;L:RR17_P_HDG_REF,number)</POSITIVE_AXIS_CODE><NEGATIVE_AXIS_CODE>(L:RR17_P_HDG_REF,number) 0 max 2 min 1 - 0 max (&gt;L:RR17_P_HDG_REF,number)</NEGATIVE_AXIS_CODE></UseTemplate></Component>
+<Component ID="RR17_P_RING" Node="Knob_Cpit_Dome_Control.002">
+<UseTemplate Name="ASOBO_GT_Anim_Code"><ANIM_NAME>RR17_P_RING_ROT</ANIM_NAME><ANIM_CODE>(L:RR17_P_RING,number) 0 max 4 min 8.3333 * 74.58 + 100 %</ANIM_CODE><ANIM_LENGTH>100</ANIM_LENGTH><ANIM_LAG>0</ANIM_LAG></UseTemplate>
+<UseTemplate Name="ASOBO_GT_Interaction_WheelLeftSingle_Axis"><AXIS>X</AXIS><TOOLTIPID>PPI RING INTERVAL</TOOLTIPID><POSITIVE_AXIS_CODE>(L:RR17_P_RING,number) 0 max 4 min 1 + 4 min (&gt;L:RR17_P_RING,number)</POSITIVE_AXIS_CODE><NEGATIVE_AXIS_CODE>(L:RR17_P_RING,number) 0 max 4 min 1 - 0 max (&gt;L:RR17_P_RING,number)</NEGATIVE_AXIS_CODE></UseTemplate></Component>
+<Component ID="RR17_CP_MCP_TAC_CRS" Node="RR17_CP_SKIP1"><UseTemplate Name="ASOBO_GT_Interaction_LeftSingle_Code"><TOOLTIPID>TAC CRS</TOOLTIPID><LEFT_SINGLE_CODE>(A:CIRCUIT GENERAL PANEL ON,Bool) if{ (L:RR17_CP_TAC_CRS,bool) ! (&gt;L:RR17_CP_TAC_CRS,bool) }</LEFT_SINGLE_CODE></UseTemplate></Component>
+<Component ID="RR17_CP_MCP_PPI_PLN" Node="RR17_CP_SKIP2"><UseTemplate Name="ASOBO_GT_Interaction_LeftSingle_Code"><TOOLTIPID>PPI PLN</TOOLTIPID><LEFT_SINGLE_CODE>(A:CIRCUIT GENERAL PANEL ON,Bool) if{ (L:RR17_CP_PPI_PLN,bool) ! (&gt;L:RR17_CP_PPI_PLN,bool) }</LEFT_SINGLE_CODE></UseTemplate></Component>
+<Component ID="RR17_CP_MCP_GRP" Node="RR17_CP_SKIP3"><UseTemplate Name="ASOBO_GT_Interaction_LeftSingle_Code"><TOOLTIPID>GRP</TOOLTIPID><LEFT_SINGLE_CODE>(A:CIRCUIT GENERAL PANEL ON,Bool) if{ (L:RR17_CP_GRP,bool) ! (&gt;L:RR17_CP_GRP,bool) }</LEFT_SINGLE_CODE></UseTemplate></Component>
+<Component ID="RR17_CP_MCP_TACT" Node="RR17_CP_SKIP4"><UseTemplate Name="ASOBO_GT_Interaction_LeftSingle_Code"><TOOLTIPID>TACT</TOOLTIPID><LEFT_SINGLE_CODE>(A:CIRCUIT GENERAL PANEL ON,Bool) if{ (L:RR17_CP_TACT,bool) ! (&gt;L:RR17_CP_TACT,bool) }</LEFT_SINGLE_CODE></UseTemplate></Component>
+<Component ID="RR17_CP_MCP_SEC_PLN" Node="RR17_CP_SEC"><UseTemplate Name="ASOBO_GT_Interaction_LeftSingle_Code"><TOOLTIPID>SEC PLN</TOOLTIPID><LEFT_SINGLE_CODE>(A:CIRCUIT GENERAL PANEL ON,Bool) if{ (L:RR17_CP_SEC_PLN,bool) ! (&gt;L:RR17_CP_SEC_PLN,bool) }</LEFT_SINGLE_CODE></UseTemplate></Component>
+<Component ID="RR17_CP_MCP_BCN" Node="RR17_CP_BCN"><UseTemplate Name="ASOBO_GT_Interaction_LeftSingle_Code"><TOOLTIPID>BCN</TOOLTIPID><LEFT_SINGLE_CODE>(A:CIRCUIT GENERAL PANEL ON,Bool) if{ (L:RR17_CP_BCN,number) 1 + 4 % (&gt;L:RR17_CP_BCN,number) }</LEFT_SINGLE_CODE></UseTemplate></Component>
+<Component ID="RR17_CP_MCP_RZ_TAC" Node="RR17_CP_RZ_TAC"><UseTemplate Name="ASOBO_GT_Interaction_LeftSingle_Code"><TOOLTIPID>RZ TAC</TOOLTIPID><LEFT_SINGLE_CODE>(A:CIRCUIT GENERAL PANEL ON,Bool) if{ (L:RR17_CP_RZ_TAC,bool) ! (&gt;L:RR17_CP_RZ_TAC,bool) }</LEFT_SINGLE_CODE></UseTemplate></Component>
+<Component ID="RR17_CP_MCP_MAP_POS_UP" Node="RR17_CP_MAP_POS_UP"><UseTemplate Name="ASOBO_GT_Interaction_LeftSingle_Code"><TOOLTIPID>MAP POS UP</TOOLTIPID><LEFT_SINGLE_CODE>(A:CIRCUIT GENERAL PANEL ON,Bool) if{ (L:RR17_CP_MAP_POS,number) 1 + 2 min (&gt;L:RR17_CP_MAP_POS,number) }</LEFT_SINGLE_CODE></UseTemplate></Component>
+<Component ID="RR17_CP_MCP_MAP_POS_DOWN" Node="RR17_CP_MAP_POS_DOWN"><UseTemplate Name="ASOBO_GT_Interaction_LeftSingle_Code"><TOOLTIPID>MAP POS DOWN</TOOLTIPID><LEFT_SINGLE_CODE>(A:CIRCUIT GENERAL PANEL ON,Bool) if{ (L:RR17_CP_MAP_POS,number) 1 - 0 max (&gt;L:RR17_CP_MAP_POS,number) }</LEFT_SINGLE_CODE></UseTemplate></Component>
+<Component ID="RR17_CP_MCP_TFC_POS_UP" Node="RR17_CP_TFC_POS_UP"><UseTemplate Name="ASOBO_GT_Interaction_LeftSingle_Code"><TOOLTIPID>TFC POS UP</TOOLTIPID><LEFT_SINGLE_CODE>(A:CIRCUIT GENERAL PANEL ON,Bool) if{ (L:RR17_CP_TFC_POS,number) 1 + 2 min (&gt;L:RR17_CP_TFC_POS,number) }</LEFT_SINGLE_CODE></UseTemplate></Component>
+<Component ID="RR17_CP_MCP_TFC_POS_DOWN" Node="RR17_CP_TFC_POS_DOWN"><UseTemplate Name="ASOBO_GT_Interaction_LeftSingle_Code"><TOOLTIPID>TFC POS DOWN</TOOLTIPID><LEFT_SINGLE_CODE>(A:CIRCUIT GENERAL PANEL ON,Bool) if{ (L:RR17_CP_TFC_POS,number) 1 - 0 max (&gt;L:RR17_CP_TFC_POS,number) }</LEFT_SINGLE_CODE></UseTemplate></Component>
+<Component ID="RR17_CP_MCP_TEST" Node="Cube.416">
+<UseTemplate Name="ASOBO_GT_MouseRect"><CURSOR>Hand</CURSOR><TOOLTIPID>DISPLAY TEST</TOOLTIPID>
+<MOUSEFLAGS_DEFAULT_IM>LeftSingle+LeftRelease</MOUSEFLAGS_DEFAULT_IM>
+<CALLBACKCODE_DEFAULT_IM>
+(M:Event) 'LeftSingle' scmi 0 == (A:CIRCUIT GENERAL PANEL ON,Bool) and if{ (P:Absolute time,seconds) 12 + (&gt;O:RR17_TIMEOUT,seconds) 1 (&gt;L:RR17_CP_MCP_TEST,bool) }
+(M:Event) 'LeftRelease' scmi 0 == if{ 0 (&gt;L:RR17_CP_MCP_TEST,bool) }
+</CALLBACKCODE_DEFAULT_IM></UseTemplate>
+<UseTemplate Name="ASOBO_GT_Update"><FREQUENCY>5</FREQUENCY><UPDATE_CODE>(L:RR17_CP_MCP_TEST,bool) (P:Absolute time,seconds) (O:RR17_TIMEOUT,seconds) &gt;= (A:CIRCUIT GENERAL PANEL ON,Bool) ! or and if{ 0 (&gt;L:RR17_CP_MCP_TEST,bool) }</UPDATE_CODE></UseTemplate></Component>
+<Component ID="RR17_CP_HDG_REF" Node="Cylinder.347">
+<UseTemplate Name="ASOBO_GT_Anim_Code"><ANIM_NAME>RR17_CP_HDG_REF_ROT</ANIM_NAME><ANIM_CODE>(L:RR17_CP_HDG_REF,number) 0 max 2 min 8.3333 * 91.6667 + 100 %</ANIM_CODE><ANIM_LENGTH>100</ANIM_LENGTH><ANIM_LAG>0</ANIM_LAG></UseTemplate>
+<UseTemplate Name="ASOBO_GT_Interaction_WheelLeftSingle_Axis"><AXIS>X</AXIS><TOOLTIPID>HDG REF SEL</TOOLTIPID><POSITIVE_AXIS_CODE>(L:RR17_CP_HDG_REF,number) 0 max 2 min 1 + 2 min (&gt;L:RR17_CP_HDG_REF,number)</POSITIVE_AXIS_CODE><NEGATIVE_AXIS_CODE>(L:RR17_CP_HDG_REF,number) 0 max 2 min 1 - 0 max (&gt;L:RR17_CP_HDG_REF,number)</NEGATIVE_AXIS_CODE></UseTemplate></Component>
+<Component ID="RR17_CP_RING" Node="Knob_Cpit_Dome_Control.003">
+<UseTemplate Name="ASOBO_GT_Anim_Code"><ANIM_NAME>RR17_CP_RING_ROT</ANIM_NAME><ANIM_CODE>(L:RR17_CP_RING,number) 0 max 4 min 8.3333 * 74.58 + 100 %</ANIM_CODE><ANIM_LENGTH>100</ANIM_LENGTH><ANIM_LAG>0</ANIM_LAG></UseTemplate>
+<UseTemplate Name="ASOBO_GT_Interaction_WheelLeftSingle_Axis"><AXIS>X</AXIS><TOOLTIPID>PPI RING INTERVAL</TOOLTIPID><POSITIVE_AXIS_CODE>(L:RR17_CP_RING,number) 0 max 4 min 1 + 4 min (&gt;L:RR17_CP_RING,number)</POSITIVE_AXIS_CODE><NEGATIVE_AXIS_CODE>(L:RR17_CP_RING,number) 0 max 4 min 1 - 0 max (&gt;L:RR17_CP_RING,number)</NEGATIVE_AXIS_CODE></UseTemplate></Component>
+<!-- END RR17 MCP DISPLAY KEYS -->
 <Component ID="RR17_D5_1_PPI" Node="PushButton_PFD_1_3">
  <UseTemplate Name="ASOBO_GT_Anim_Code"><ANIM_NAME>PushButton_PFD_1_3</ANIM_NAME><ANIM_LENGTH>100</ANIM_LENGTH><ANIM_LAG>1000</ANIM_LAG><ANIM_CODE>(O:RR17_DOWN,seconds) (P:Absolute time,seconds) &gt; 100 *</ANIM_CODE></UseTemplate>
  <UseTemplate Name="ASOBO_GT_Interaction_LeftSingle_Code"><TOOLTIPID>PPI</TOOLTIPID><LEFT_SINGLE_CODE>(P:Absolute time,seconds) 0.14 + (&gt;O:RR17_DOWN,seconds) (L:RR17_D2_MFD1,number) 9 == if{ 10 (&gt;L:RR17_D2_MFD1,number) (&gt;H:RR17_D2_1_9) } els{ (L:RR17_D2_MFD1,number) 10 == if{ 11 (&gt;L:RR17_D2_MFD1,number) (&gt;H:RR17_D2_1_10) } els{ 9 (&gt;L:RR17_D2_MFD1,number) (&gt;H:RR17_D2_1_8) } }</LEFT_SINGLE_CODE></UseTemplate>
@@ -2888,8 +2964,8 @@
   <ANTICLOCKWISE_CODE>
     (L:C17_AFCS_DISP_BACKLIGHT, percent) 0.1 - 0.1 max (&gt;L:C17_AFCS_DISP_BACKLIGHT, percent)
   </ANTICLOCKWISE_CODE>
-  <CW_ANIMTIP>AFCS PNL BACKLIGHT</CW_ANIMTIP>
-  <CCW_ANIMTIP>AFCS PNL BACKLIGHT</CCW_ANIMTIP>
+  <CW_ANIMTIP>AFCS DISP BACKLIGHT</CW_ANIMTIP>
+  <CCW_ANIMTIP>AFCS DISP BACKLIGHT</CCW_ANIMTIP>
 </UseTemplate>
 <UseTemplate Name="DELTASIM_Finite_Knob_Template">
   <NODE_ID>Knob_CoPilot_PNL_PWR</NODE_ID>
@@ -3666,6 +3742,11 @@
 
 
       <!-- FIRE LOOP PANEL -->
+ <Component ID="RR17_FIRE_TEST_TIMING"><UseTemplate Name="ASOBO_GT_Update"><FREQUENCY>15</FREQUENCY><UPDATE_CODE>
+  (L:RR17_TEST_A_UNTIL,seconds) (P:Absolute time,seconds) - 0 &gt; (L:RR17_TEST_A_UNTIL,seconds) (P:Absolute time,seconds) - 6.1 &lt; and (&gt;L:RR17_LOOP_A,bool)
+  (L:RR17_TEST_B_UNTIL,seconds) (P:Absolute time,seconds) - 0 &gt; (L:RR17_TEST_B_UNTIL,seconds) (P:Absolute time,seconds) - 6.1 &lt; and (&gt;L:RR17_LOOP_B,bool)
+  (L:RR17_LOOP_A,bool) (L:RR17_LOOP_B,bool) and (&gt;L:C17_FIRE_ANNUN_TEST,bool)
+ </UPDATE_CODE></UseTemplate></Component>
 <UseTemplate Name="Korry_Emmis_DELTASIM">
   <NODE_ID>KORRY_APU_FIRE</NODE_ID>
   <TRUECODE>
@@ -3684,35 +3765,35 @@
 <UseTemplate Name="Korry_Emmis_DELTASIM">
   <NODE_ID>KORRY_FIRE_LOOP_ENG1</NODE_ID>
   <TRUECODE>
-    (L:C17_FIRE_ANNUN_TEST, bool) 1 ==
+    (L:RR17_LOOP_A,bool) (L:RR17_LOOP_B,bool) or
     (L:C17_FIRE_ENG1, bool) 1 == or
   </TRUECODE>
 </UseTemplate>
 <UseTemplate Name="Korry_Emmis_DELTASIM">
   <NODE_ID>KORRY_FIRE_LOOP_ENG2</NODE_ID>
   <TRUECODE>
-    (L:C17_FIRE_ANNUN_TEST, bool) 1 ==
+    (L:RR17_LOOP_A,bool) (L:RR17_LOOP_B,bool) or
     (L:C17_FIRE_ENG2, bool) 1 == or
   </TRUECODE>
 </UseTemplate>
 <UseTemplate Name="Korry_Emmis_DELTASIM">
   <NODE_ID>KORRY_FIRE_LOOP_ENG3</NODE_ID>
   <TRUECODE>
-    (L:C17_FIRE_ANNUN_TEST, bool) 1 ==
-    (L:C17_FIRE_ENG2, bool) 1 == or
+    (L:RR17_LOOP_A,bool) (L:RR17_LOOP_B,bool) or
+    (L:C17_FIRE_ENG3, bool) 1 == or
   </TRUECODE>
 </UseTemplate>
 <UseTemplate Name="Korry_Emmis_DELTASIM">
   <NODE_ID>KORRY_FIRE_LOOP_ENG4</NODE_ID>
   <TRUECODE>
-    (L:C17_FIRE_ANNUN_TEST, bool) 1 ==
-    (L:C17_FIRE_ENG2, bool) 1 == or
+    (L:RR17_LOOP_A,bool) (L:RR17_LOOP_B,bool) or
+    (L:C17_FIRE_ENG4, bool) 1 == or
   </TRUECODE>
 </UseTemplate>
 <UseTemplate Name="Korry_Emmis_DELTASIM">
   <NODE_ID>KORRY_FIRE_LOOP_APU</NODE_ID>
   <TRUECODE>
-    (L:C17_FIRE_ANNUN_TEST, bool) 1 ==
+    (L:RR17_LOOP_A,bool) (L:RR17_LOOP_B,bool) or
     (L:C17_FIRE_APU, bool) 1 == or
   </TRUECODE>
 </UseTemplate>
@@ -3737,66 +3818,30 @@
   </UseTemplate>
 
       <!-- FRONT PANEL KORRY -->
-
 <UseTemplate Name="Korry_Emmis_DELTASIM">
   <NODE_ID>Korry_FireAlertEng1</NODE_ID>
-  <INTENSITY>1</INTENSITY>
-  <TRUECODE>
-    (A:ENG ON FIRE:1,BOOL) 1 ==
-  </TRUECODE>
-  <TESTCODE>(L:C17_FIRE_ANNUN_TEST, bool) 1 == or</TESTCODE>
+  <INTENSITY>12</INTENSITY>
+  <TRUECODE>(A:ENG ON FIRE:1,BOOL) (L:C17_ENG1FIRE,bool) or (L:C17_FIRE_ENG1,bool) or</TRUECODE>
+  <TESTCODE>(L:C17_FIRE_ANNUN_TEST,bool) or</TESTCODE>
 </UseTemplate>
 <UseTemplate Name="Korry_Emmis_DELTASIM">
   <NODE_ID>Korry_FireAlertEng2</NODE_ID>
-  <INTENSITY>1</INTENSITY>
-  <TRUECODE>
-    (A:ENG ON FIRE:2,BOOL) 1 ==
-  </TRUECODE>
-  <TESTCODE>(L:C17_FIRE_ANNUN_TEST, bool) 1 == or</TESTCODE>
+  <INTENSITY>12</INTENSITY>
+  <TRUECODE>(A:ENG ON FIRE:2,BOOL) (L:C17_ENG2FIRE,bool) or (L:C17_FIRE_ENG2,bool) or</TRUECODE>
+  <TESTCODE>(L:C17_FIRE_ANNUN_TEST,bool) or</TESTCODE>
 </UseTemplate>
 <UseTemplate Name="Korry_Emmis_DELTASIM">
   <NODE_ID>Korry_FireAlertEng3</NODE_ID>
-  <INTENSITY>1</INTENSITY>
-  <TRUECODE>
-    (A:ENG ON FIRE:3,BOOL) 1 ==
-  </TRUECODE>
-  <TESTCODE>(L:C17_FIRE_ANNUN_TEST, bool) 1 == or</TESTCODE>
+  <INTENSITY>12</INTENSITY>
+  <TRUECODE>(A:ENG ON FIRE:3,BOOL) (L:C17_ENG3FIRE,bool) or (L:C17_FIRE_ENG3,bool) or</TRUECODE>
+  <TESTCODE>(L:C17_FIRE_ANNUN_TEST,bool) or</TESTCODE>
 </UseTemplate>
 <UseTemplate Name="Korry_Emmis_DELTASIM">
   <NODE_ID>Korry_FireAlertEng4</NODE_ID>
-  <INTENSITY>1</INTENSITY>
-  <TRUECODE>
-    (A:ENG ON FIRE:4,BOOL) 1 ==
-  </TRUECODE>
-  <TESTCODE>(L:C17_FIRE_ANNUN_TEST, bool) 1 == or</TESTCODE>
+  <INTENSITY>12</INTENSITY>
+  <TRUECODE>(A:ENG ON FIRE:4,BOOL) (L:C17_ENG4FIRE,bool) or (L:C17_FIRE_ENG4,bool) or</TRUECODE>
+  <TESTCODE>(L:C17_FIRE_ANNUN_TEST,bool) or</TESTCODE>
 </UseTemplate>
-
-
-  <UseTemplate Name="Korry_Emmis_DELTASIM">
-    <NODE_ID>Korry_FireAlertEng1</NODE_ID>
-    <TRUECODE> (L:C17_ENG1FIRE, bool) 1 == </TRUECODE>
-    <TESTCODE>(L:C17_FIRE_ANNUN_TEST, bool) 1 == or</TESTCODE>
-    <INTENSITY>(P:Absolute time,seconds) 0.5 % 0.25 > !</INTENSITY>
-  </UseTemplate>
-  <UseTemplate Name="Korry_Emmis_DELTASIM">
-    <NODE_ID>Korry_FireAlertEng2</NODE_ID>
-    <TRUECODE> (L:C17_ENG2FIRE, bool) 1 == </TRUECODE>
-    <TESTCODE>(L:C17_FIRE_ANNUN_TEST, bool) 1 == or</TESTCODE>
-    <INTENSITY>(P:Absolute time,seconds) 0.5 % 0.25 > !</INTENSITY>
-  </UseTemplate>
-  <UseTemplate Name="Korry_Emmis_DELTASIM">
-    <NODE_ID>Korry_FireAlertEng3</NODE_ID>
-    <TRUECODE> (L:C17_ENG3FIRE, bool) 1 == </TRUECODE>
-    <TESTCODE>(L:C17_FIRE_ANNUN_TEST, bool) 1 == or</TESTCODE>
-    <INTENSITY>(P:Absolute time,seconds) 0.5 % 0.25 > !</INTENSITY>
-  </UseTemplate>
-  <UseTemplate Name="Korry_Emmis_DELTASIM">
-    <NODE_ID>Korry_FireAlertEng4</NODE_ID>
-    <TRUECODE> (L:C17_ENG4FIRE, bool) 1 == </TRUECODE>
-    <TESTCODE>(L:C17_FIRE_ANNUN_TEST, bool) 1 == or</TESTCODE>
-    <INTENSITY>(P:Absolute time,seconds) 0.5 % 0.25 > !</INTENSITY>
-  </UseTemplate>
-
   <UseTemplate Name="GENERIC_Toggle_Switch_Template">
     <ANIM>(L:C17_GEAR_ANNUN_TEST, bool) 100 *</ANIM>
     <NODE_ID>BUTTON_GEAR_ANNUN_TEST</NODE_ID>
@@ -5532,20 +5577,242 @@
         <Component ID="Last_humvee_Pos_Ramp" Node="Main_Anim.006">
           <UseTemplate Name="ASOBO_GT_Visibility">
             <VISIBILITY_CODE>
-              (L:C17_CargoDoor_POS, enum) 50 != (A:LIGHT RECOGNITION:4, bool) and
+              (L:C17_CargoDoor_POS, enum) 50 != (L:RR17_AD_RUNNING, bool) or (L:RR17_AD_VISIBLE, bool) and
             </VISIBILITY_CODE>
           </UseTemplate>
         </Component>
         <Component ID="Last_humvee_Pos" Node="Main_Anim">
           <UseTemplate Name="ASOBO_GT_Visibility">
             <VISIBILITY_CODE>
-              (L:C17_CargoDoor_POS, enum) 50 == (A:LIGHT RECOGNITION:4, bool) and
+              (L:C17_CargoDoor_POS, enum) 50 == (L:RR17_AD_RUNNING, bool) or (L:RR17_AD_VISIBLE, bool) and
             </VISIBILITY_CODE>
           </UseTemplate>
         </Component>
+        <!-- RR17 independent cargo -->
+        <Component ID="RR17_WORLD_01" Node="A22_Pallet">
+          <UseTemplate Name="ASOBO_GT_Visibility">
+            <VISIBILITY_CODE>(L:RR17_AD_VISIBLE, bool) (L:RR17_AD_RUNNING, bool) (L:RR17_WORLD_ACTIVE, number) and (L:RR17_AD_FRAME, number) 8 &gt;= and ! and</VISIBILITY_CODE>
+          </UseTemplate>
+        </Component>
+        <Component ID="RR17_PARACHUTE_01" Node="Parachute">
+          <UseTemplate Name="ASOBO_GT_Visibility">
+            <VISIBILITY_CODE>(L:RR17_AD_VISIBLE, bool) (L:RR17_AD_RUNNING, bool) (L:RR17_WORLD_ACTIVE, number) and (L:RR17_AD_FRAME, number) 8 &gt;= and ! and</VISIBILITY_CODE>
+          </UseTemplate>
+        </Component>
+        <Component ID="RR17_WORLD_02" Node="A22_Pallet.002">
+          <UseTemplate Name="ASOBO_GT_Visibility">
+            <VISIBILITY_CODE>(L:RR17_AD_VISIBLE, bool) (L:RR17_AD_RUNNING, bool) (L:RR17_WORLD_ACTIVE, number) and (L:RR17_AD_FRAME, number) 8 &gt;= and ! and</VISIBILITY_CODE>
+          </UseTemplate>
+        </Component>
+        <Component ID="RR17_PARACHUTE_02" Node="Parachute.001">
+          <UseTemplate Name="ASOBO_GT_Visibility">
+            <VISIBILITY_CODE>(L:RR17_AD_VISIBLE, bool) (L:RR17_AD_RUNNING, bool) (L:RR17_WORLD_ACTIVE, number) and (L:RR17_AD_FRAME, number) 8 &gt;= and ! and</VISIBILITY_CODE>
+          </UseTemplate>
+        </Component>
+        <Component ID="RR17_WORLD_03" Node="A22_Pallet.003">
+          <UseTemplate Name="ASOBO_GT_Visibility">
+            <VISIBILITY_CODE>(L:RR17_AD_VISIBLE, bool) (L:RR17_AD_RUNNING, bool) (L:RR17_WORLD_ACTIVE, number) and (L:RR17_AD_FRAME, number) 11 &gt;= and ! and</VISIBILITY_CODE>
+          </UseTemplate>
+        </Component>
+        <Component ID="RR17_PARACHUTE_03" Node="Parachute.002">
+          <UseTemplate Name="ASOBO_GT_Visibility">
+            <VISIBILITY_CODE>(L:RR17_AD_VISIBLE, bool) (L:RR17_AD_RUNNING, bool) (L:RR17_WORLD_ACTIVE, number) and (L:RR17_AD_FRAME, number) 11 &gt;= and ! and</VISIBILITY_CODE>
+          </UseTemplate>
+        </Component>
+        <Component ID="RR17_WORLD_04" Node="A22_Pallet.004">
+          <UseTemplate Name="ASOBO_GT_Visibility">
+            <VISIBILITY_CODE>(L:RR17_AD_VISIBLE, bool) (L:RR17_AD_RUNNING, bool) (L:RR17_WORLD_ACTIVE, number) and (L:RR17_AD_FRAME, number) 11 &gt;= and ! and</VISIBILITY_CODE>
+          </UseTemplate>
+        </Component>
+        <Component ID="RR17_PARACHUTE_04" Node="Parachute.003">
+          <UseTemplate Name="ASOBO_GT_Visibility">
+            <VISIBILITY_CODE>(L:RR17_AD_VISIBLE, bool) (L:RR17_AD_RUNNING, bool) (L:RR17_WORLD_ACTIVE, number) and (L:RR17_AD_FRAME, number) 11 &gt;= and ! and</VISIBILITY_CODE>
+          </UseTemplate>
+        </Component>
+        <Component ID="RR17_WORLD_05" Node="A22_Pallet.005">
+          <UseTemplate Name="ASOBO_GT_Visibility">
+            <VISIBILITY_CODE>(L:RR17_AD_VISIBLE, bool) (L:RR17_AD_RUNNING, bool) (L:RR17_WORLD_ACTIVE, number) and (L:RR17_AD_FRAME, number) 14 &gt;= and ! and</VISIBILITY_CODE>
+          </UseTemplate>
+        </Component>
+        <Component ID="RR17_PARACHUTE_05" Node="Parachute.004">
+          <UseTemplate Name="ASOBO_GT_Visibility">
+            <VISIBILITY_CODE>(L:RR17_AD_VISIBLE, bool) (L:RR17_AD_RUNNING, bool) (L:RR17_WORLD_ACTIVE, number) and (L:RR17_AD_FRAME, number) 14 &gt;= and ! and</VISIBILITY_CODE>
+          </UseTemplate>
+        </Component>
+        <Component ID="RR17_WORLD_06" Node="A22_Pallet.006">
+          <UseTemplate Name="ASOBO_GT_Visibility">
+            <VISIBILITY_CODE>(L:RR17_AD_VISIBLE, bool) (L:RR17_AD_RUNNING, bool) (L:RR17_WORLD_ACTIVE, number) and (L:RR17_AD_FRAME, number) 14 &gt;= and ! and</VISIBILITY_CODE>
+          </UseTemplate>
+        </Component>
+        <Component ID="RR17_PARACHUTE_06" Node="Parachute.005">
+          <UseTemplate Name="ASOBO_GT_Visibility">
+            <VISIBILITY_CODE>(L:RR17_AD_VISIBLE, bool) (L:RR17_AD_RUNNING, bool) (L:RR17_WORLD_ACTIVE, number) and (L:RR17_AD_FRAME, number) 14 &gt;= and ! and</VISIBILITY_CODE>
+          </UseTemplate>
+        </Component>
+        <Component ID="RR17_WORLD_07" Node="A22_Pallet.007">
+          <UseTemplate Name="ASOBO_GT_Visibility">
+            <VISIBILITY_CODE>(L:RR17_AD_VISIBLE, bool) (L:RR17_AD_RUNNING, bool) (L:RR17_WORLD_ACTIVE, number) and (L:RR17_AD_FRAME, number) 17 &gt;= and ! and</VISIBILITY_CODE>
+          </UseTemplate>
+        </Component>
+        <Component ID="RR17_PARACHUTE_07" Node="Parachute.006">
+          <UseTemplate Name="ASOBO_GT_Visibility">
+            <VISIBILITY_CODE>(L:RR17_AD_VISIBLE, bool) (L:RR17_AD_RUNNING, bool) (L:RR17_WORLD_ACTIVE, number) and (L:RR17_AD_FRAME, number) 17 &gt;= and ! and</VISIBILITY_CODE>
+          </UseTemplate>
+        </Component>
+        <Component ID="RR17_WORLD_08" Node="A22_Pallet.008">
+          <UseTemplate Name="ASOBO_GT_Visibility">
+            <VISIBILITY_CODE>(L:RR17_AD_VISIBLE, bool) (L:RR17_AD_RUNNING, bool) (L:RR17_WORLD_ACTIVE, number) and (L:RR17_AD_FRAME, number) 17 &gt;= and ! and</VISIBILITY_CODE>
+          </UseTemplate>
+        </Component>
+        <Component ID="RR17_PARACHUTE_08" Node="Parachute.007">
+          <UseTemplate Name="ASOBO_GT_Visibility">
+            <VISIBILITY_CODE>(L:RR17_AD_VISIBLE, bool) (L:RR17_AD_RUNNING, bool) (L:RR17_WORLD_ACTIVE, number) and (L:RR17_AD_FRAME, number) 17 &gt;= and ! and</VISIBILITY_CODE>
+          </UseTemplate>
+        </Component>
+        <Component ID="RR17_WORLD_09" Node="A22_Pallet.009">
+          <UseTemplate Name="ASOBO_GT_Visibility">
+            <VISIBILITY_CODE>(L:RR17_AD_VISIBLE, bool) (L:RR17_AD_RUNNING, bool) (L:RR17_WORLD_ACTIVE, number) and (L:RR17_AD_FRAME, number) 20 &gt;= and ! and</VISIBILITY_CODE>
+          </UseTemplate>
+        </Component>
+        <Component ID="RR17_PARACHUTE_09" Node="Parachute.008">
+          <UseTemplate Name="ASOBO_GT_Visibility">
+            <VISIBILITY_CODE>(L:RR17_AD_VISIBLE, bool) (L:RR17_AD_RUNNING, bool) (L:RR17_WORLD_ACTIVE, number) and (L:RR17_AD_FRAME, number) 20 &gt;= and ! and</VISIBILITY_CODE>
+          </UseTemplate>
+        </Component>
+        <Component ID="RR17_WORLD_10" Node="A22_Pallet.010">
+          <UseTemplate Name="ASOBO_GT_Visibility">
+            <VISIBILITY_CODE>(L:RR17_AD_VISIBLE, bool) (L:RR17_AD_RUNNING, bool) (L:RR17_WORLD_ACTIVE, number) and (L:RR17_AD_FRAME, number) 20 &gt;= and ! and</VISIBILITY_CODE>
+          </UseTemplate>
+        </Component>
+        <Component ID="RR17_PARACHUTE_10" Node="Parachute.009">
+          <UseTemplate Name="ASOBO_GT_Visibility">
+            <VISIBILITY_CODE>(L:RR17_AD_VISIBLE, bool) (L:RR17_AD_RUNNING, bool) (L:RR17_WORLD_ACTIVE, number) and (L:RR17_AD_FRAME, number) 20 &gt;= and ! and</VISIBILITY_CODE>
+          </UseTemplate>
+        </Component>
+        <Component ID="RR17_WORLD_11" Node="A22_Pallet.011">
+          <UseTemplate Name="ASOBO_GT_Visibility">
+            <VISIBILITY_CODE>(L:RR17_AD_VISIBLE, bool) (L:RR17_AD_RUNNING, bool) (L:RR17_WORLD_ACTIVE, number) and (L:RR17_AD_FRAME, number) 23 &gt;= and ! and</VISIBILITY_CODE>
+          </UseTemplate>
+        </Component>
+        <Component ID="RR17_PARACHUTE_11" Node="Parachute.010">
+          <UseTemplate Name="ASOBO_GT_Visibility">
+            <VISIBILITY_CODE>(L:RR17_AD_VISIBLE, bool) (L:RR17_AD_RUNNING, bool) (L:RR17_WORLD_ACTIVE, number) and (L:RR17_AD_FRAME, number) 23 &gt;= and ! and</VISIBILITY_CODE>
+          </UseTemplate>
+        </Component>
+        <Component ID="RR17_WORLD_12" Node="A22_Pallet.012">
+          <UseTemplate Name="ASOBO_GT_Visibility">
+            <VISIBILITY_CODE>(L:RR17_AD_VISIBLE, bool) (L:RR17_AD_RUNNING, bool) (L:RR17_WORLD_ACTIVE, number) and (L:RR17_AD_FRAME, number) 23 &gt;= and ! and</VISIBILITY_CODE>
+          </UseTemplate>
+        </Component>
+        <Component ID="RR17_PARACHUTE_12" Node="Parachute.011">
+          <UseTemplate Name="ASOBO_GT_Visibility">
+            <VISIBILITY_CODE>(L:RR17_AD_VISIBLE, bool) (L:RR17_AD_RUNNING, bool) (L:RR17_WORLD_ACTIVE, number) and (L:RR17_AD_FRAME, number) 23 &gt;= and ! and</VISIBILITY_CODE>
+          </UseTemplate>
+        </Component>
+        <Component ID="RR17_WORLD_13" Node="A22_Pallet.013">
+          <UseTemplate Name="ASOBO_GT_Visibility">
+            <VISIBILITY_CODE>(L:RR17_AD_VISIBLE, bool) (L:RR17_AD_RUNNING, bool) (L:RR17_WORLD_ACTIVE, number) and (L:RR17_AD_FRAME, number) 26 &gt;= and ! and</VISIBILITY_CODE>
+          </UseTemplate>
+        </Component>
+        <Component ID="RR17_PARACHUTE_13" Node="Parachute.012">
+          <UseTemplate Name="ASOBO_GT_Visibility">
+            <VISIBILITY_CODE>(L:RR17_AD_VISIBLE, bool) (L:RR17_AD_RUNNING, bool) (L:RR17_WORLD_ACTIVE, number) and (L:RR17_AD_FRAME, number) 26 &gt;= and ! and</VISIBILITY_CODE>
+          </UseTemplate>
+        </Component>
+        <Component ID="RR17_WORLD_14" Node="A22_Pallet.014">
+          <UseTemplate Name="ASOBO_GT_Visibility">
+            <VISIBILITY_CODE>(L:RR17_AD_VISIBLE, bool) (L:RR17_AD_RUNNING, bool) (L:RR17_WORLD_ACTIVE, number) and (L:RR17_AD_FRAME, number) 26 &gt;= and ! and</VISIBILITY_CODE>
+          </UseTemplate>
+        </Component>
+        <Component ID="RR17_PARACHUTE_14" Node="Parachute.013">
+          <UseTemplate Name="ASOBO_GT_Visibility">
+            <VISIBILITY_CODE>(L:RR17_AD_VISIBLE, bool) (L:RR17_AD_RUNNING, bool) (L:RR17_WORLD_ACTIVE, number) and (L:RR17_AD_FRAME, number) 26 &gt;= and ! and</VISIBILITY_CODE>
+          </UseTemplate>
+        </Component>
+        <Component ID="RR17_WORLD_15" Node="A22_Pallet.015">
+          <UseTemplate Name="ASOBO_GT_Visibility">
+            <VISIBILITY_CODE>(L:RR17_AD_VISIBLE, bool) (L:RR17_AD_RUNNING, bool) (L:RR17_WORLD_ACTIVE, number) and (L:RR17_AD_FRAME, number) 29 &gt;= and ! and</VISIBILITY_CODE>
+          </UseTemplate>
+        </Component>
+        <Component ID="RR17_PARACHUTE_15" Node="Parachute.014">
+          <UseTemplate Name="ASOBO_GT_Visibility">
+            <VISIBILITY_CODE>(L:RR17_AD_VISIBLE, bool) (L:RR17_AD_RUNNING, bool) (L:RR17_WORLD_ACTIVE, number) and (L:RR17_AD_FRAME, number) 29 &gt;= and ! and</VISIBILITY_CODE>
+          </UseTemplate>
+        </Component>
+        <Component ID="RR17_WORLD_16" Node="A22_Pallet.016">
+          <UseTemplate Name="ASOBO_GT_Visibility">
+            <VISIBILITY_CODE>(L:RR17_AD_VISIBLE, bool) (L:RR17_AD_RUNNING, bool) (L:RR17_WORLD_ACTIVE, number) and (L:RR17_AD_FRAME, number) 29 &gt;= and ! and</VISIBILITY_CODE>
+          </UseTemplate>
+        </Component>
+        <Component ID="RR17_PARACHUTE_16" Node="Parachute.015">
+          <UseTemplate Name="ASOBO_GT_Visibility">
+            <VISIBILITY_CODE>(L:RR17_AD_VISIBLE, bool) (L:RR17_AD_RUNNING, bool) (L:RR17_WORLD_ACTIVE, number) and (L:RR17_AD_FRAME, number) 29 &gt;= and ! and</VISIBILITY_CODE>
+          </UseTemplate>
+        </Component>
+        <Component ID="RR17_WORLD_17" Node="A22_Pallet.017">
+          <UseTemplate Name="ASOBO_GT_Visibility">
+            <VISIBILITY_CODE>(L:RR17_AD_VISIBLE, bool) (L:RR17_AD_RUNNING, bool) (L:RR17_WORLD_ACTIVE, number) and (L:RR17_AD_FRAME, number) 32 &gt;= and ! and</VISIBILITY_CODE>
+          </UseTemplate>
+        </Component>
+        <Component ID="RR17_PARACHUTE_17" Node="Parachute.016">
+          <UseTemplate Name="ASOBO_GT_Visibility">
+            <VISIBILITY_CODE>(L:RR17_AD_VISIBLE, bool) (L:RR17_AD_RUNNING, bool) (L:RR17_WORLD_ACTIVE, number) and (L:RR17_AD_FRAME, number) 32 &gt;= and ! and</VISIBILITY_CODE>
+          </UseTemplate>
+        </Component>
+        <Component ID="RR17_WORLD_18" Node="A22_Pallet.018">
+          <UseTemplate Name="ASOBO_GT_Visibility">
+            <VISIBILITY_CODE>(L:RR17_AD_VISIBLE, bool) (L:RR17_AD_RUNNING, bool) (L:RR17_WORLD_ACTIVE, number) and (L:RR17_AD_FRAME, number) 32 &gt;= and ! and</VISIBILITY_CODE>
+          </UseTemplate>
+        </Component>
+        <Component ID="RR17_PARACHUTE_18" Node="Parachute.017">
+          <UseTemplate Name="ASOBO_GT_Visibility">
+            <VISIBILITY_CODE>(L:RR17_AD_VISIBLE, bool) (L:RR17_AD_RUNNING, bool) (L:RR17_WORLD_ACTIVE, number) and (L:RR17_AD_FRAME, number) 32 &gt;= and ! and</VISIBILITY_CODE>
+          </UseTemplate>
+        </Component>
+        <Component ID="RR17_WORLD_19" Node="A22_Pallet.019">
+          <UseTemplate Name="ASOBO_GT_Visibility">
+            <VISIBILITY_CODE>(L:RR17_AD_VISIBLE, bool) (L:RR17_AD_RUNNING, bool) (L:RR17_WORLD_ACTIVE, number) and (L:RR17_AD_FRAME, number) 35 &gt;= and ! and</VISIBILITY_CODE>
+          </UseTemplate>
+        </Component>
+        <Component ID="RR17_PARACHUTE_19" Node="Parachute.018">
+          <UseTemplate Name="ASOBO_GT_Visibility">
+            <VISIBILITY_CODE>(L:RR17_AD_VISIBLE, bool) (L:RR17_AD_RUNNING, bool) (L:RR17_WORLD_ACTIVE, number) and (L:RR17_AD_FRAME, number) 35 &gt;= and ! and</VISIBILITY_CODE>
+          </UseTemplate>
+        </Component>
+        <Component ID="RR17_WORLD_20" Node="A22_Pallet.020">
+          <UseTemplate Name="ASOBO_GT_Visibility">
+            <VISIBILITY_CODE>(L:RR17_AD_VISIBLE, bool) (L:RR17_AD_RUNNING, bool) (L:RR17_WORLD_ACTIVE, number) and (L:RR17_AD_FRAME, number) 35 &gt;= and ! and</VISIBILITY_CODE>
+          </UseTemplate>
+        </Component>
+        <Component ID="RR17_PARACHUTE_20" Node="Parachute.019">
+          <UseTemplate Name="ASOBO_GT_Visibility">
+            <VISIBILITY_CODE>(L:RR17_AD_VISIBLE, bool) (L:RR17_AD_RUNNING, bool) (L:RR17_WORLD_ACTIVE, number) and (L:RR17_AD_FRAME, number) 35 &gt;= and ! and</VISIBILITY_CODE>
+          </UseTemplate>
+        </Component>
+        <Component ID="RR17_WORLD_21" Node="A22_Pallet.021">
+          <UseTemplate Name="ASOBO_GT_Visibility">
+            <VISIBILITY_CODE>(L:RR17_AD_VISIBLE, bool) (L:RR17_AD_RUNNING, bool) (L:RR17_WORLD_ACTIVE, number) and (L:RR17_AD_FRAME, number) 38 &gt;= and ! and</VISIBILITY_CODE>
+          </UseTemplate>
+        </Component>
+        <Component ID="RR17_PARACHUTE_21" Node="Parachute.020">
+          <UseTemplate Name="ASOBO_GT_Visibility">
+            <VISIBILITY_CODE>(L:RR17_AD_VISIBLE, bool) (L:RR17_AD_RUNNING, bool) (L:RR17_WORLD_ACTIVE, number) and (L:RR17_AD_FRAME, number) 38 &gt;= and ! and</VISIBILITY_CODE>
+          </UseTemplate>
+        </Component>
+        <Component ID="RR17_WORLD_22" Node="A22_Pallet.022">
+          <UseTemplate Name="ASOBO_GT_Visibility">
+            <VISIBILITY_CODE>(L:RR17_AD_VISIBLE, bool) (L:RR17_AD_RUNNING, bool) (L:RR17_WORLD_ACTIVE, number) and (L:RR17_AD_FRAME, number) 38 &gt;= and ! and</VISIBILITY_CODE>
+          </UseTemplate>
+        </Component>
+        <Component ID="RR17_PARACHUTE_22" Node="Parachute.021">
+          <UseTemplate Name="ASOBO_GT_Visibility">
+            <VISIBILITY_CODE>(L:RR17_AD_VISIBLE, bool) (L:RR17_AD_RUNNING, bool) (L:RR17_WORLD_ACTIVE, number) and (L:RR17_AD_FRAME, number) 38 &gt;= and ! and</VISIBILITY_CODE>
+          </UseTemplate>
+        </Component>
+        <!-- /RR17 independent cargo -->
         <Component ID="Humvee_STA5" Node="Airdrop_Pivot">
           <UseTemplate Name="ASOBO_GT_Visibility">
-            <VISIBILITY_CODE>(A:LIGHT RECOGNITION:4, bool)</VISIBILITY_CODE>
+            <VISIBILITY_CODE>(L:RR17_AD_VISIBLE, bool)</VISIBILITY_CODE>
           </UseTemplate>
         </Component>
 
@@ -5563,6 +5830,31 @@
     <Component ID="RR17_Cube_339" Node="Cube.339"><UseTemplate Name="ASOBO_GT_Interaction_LeftSingle_Code"><TOOLTIPID>INDEX</TOOLTIPID><LEFT_SINGLE_CODE>(&gt;H:RR17_3_INDEX)</LEFT_SINGLE_CODE></UseTemplate></Component>
 <Component ID="RR17_Cube_340" Node="Cube.340"><UseTemplate Name="ASOBO_GT_Interaction_LeftSingle_Code"><TOOLTIPID>SKE</TOOLTIPID><LEFT_SINGLE_CODE>(&gt;H:RR17_3_SKE)</LEFT_SINGLE_CODE></UseTemplate></Component>
     <Component ID="RR17_Cube_341" Node="Cube.341"><UseTemplate Name="ASOBO_GT_Interaction_LeftSingle_Code"><TOOLTIPID>IDX</TOOLTIPID><LEFT_SINGLE_CODE>(&gt;H:RR17_3_IDX)</LEFT_SINGLE_CODE></UseTemplate></Component>
+    <!-- RR17 lower line selects -->
+<Component ID="RR17_LSK_1_L1" Node="btn_CDU1_L_1"><UseTemplate Name="ASOBO_GT_Interaction_LeftSingle_Code"><TOOLTIPID>L1</TOOLTIPID><LEFT_SINGLE_CODE>(&gt;H:RR17_1_L1)</LEFT_SINGLE_CODE></UseTemplate></Component>
+<Component ID="RR17_LSK_1_L2" Node="btn_CDU1_L_2"><UseTemplate Name="ASOBO_GT_Interaction_LeftSingle_Code"><TOOLTIPID>L2</TOOLTIPID><LEFT_SINGLE_CODE>(&gt;H:RR17_1_L2)</LEFT_SINGLE_CODE></UseTemplate></Component>
+<Component ID="RR17_LSK_1_L3" Node="btn_CDU1_L_3"><UseTemplate Name="ASOBO_GT_Interaction_LeftSingle_Code"><TOOLTIPID>L3</TOOLTIPID><LEFT_SINGLE_CODE>(&gt;H:RR17_1_L3)</LEFT_SINGLE_CODE></UseTemplate></Component>
+<Component ID="RR17_LSK_1_L4" Node="btn_CDU1_L_4"><UseTemplate Name="ASOBO_GT_Interaction_LeftSingle_Code"><TOOLTIPID>L4</TOOLTIPID><LEFT_SINGLE_CODE>(&gt;H:RR17_1_L4)</LEFT_SINGLE_CODE></UseTemplate></Component>
+<Component ID="RR17_LSK_1_L5" Node="btn_CDU1_L_5"><UseTemplate Name="ASOBO_GT_Interaction_LeftSingle_Code"><TOOLTIPID>L5</TOOLTIPID><LEFT_SINGLE_CODE>(&gt;H:RR17_1_L5)</LEFT_SINGLE_CODE></UseTemplate></Component>
+<Component ID="RR17_LSK_1_L6" Node="btn_CDU1_L_6"><UseTemplate Name="ASOBO_GT_Interaction_LeftSingle_Code"><TOOLTIPID>L6</TOOLTIPID><LEFT_SINGLE_CODE>(&gt;H:RR17_1_L6)</LEFT_SINGLE_CODE></UseTemplate></Component>
+<Component ID="RR17_LSK_1_R1" Node="btn_CDU1_R_1"><UseTemplate Name="ASOBO_GT_Interaction_LeftSingle_Code"><TOOLTIPID>R1</TOOLTIPID><LEFT_SINGLE_CODE>(&gt;H:RR17_1_R1)</LEFT_SINGLE_CODE></UseTemplate></Component>
+<Component ID="RR17_LSK_1_R2" Node="btn_CDU1_R_2"><UseTemplate Name="ASOBO_GT_Interaction_LeftSingle_Code"><TOOLTIPID>R2</TOOLTIPID><LEFT_SINGLE_CODE>(&gt;H:RR17_1_R2)</LEFT_SINGLE_CODE></UseTemplate></Component>
+<Component ID="RR17_LSK_1_R3" Node="btn_CDU1_R_3"><UseTemplate Name="ASOBO_GT_Interaction_LeftSingle_Code"><TOOLTIPID>R3</TOOLTIPID><LEFT_SINGLE_CODE>(&gt;H:RR17_1_R3)</LEFT_SINGLE_CODE></UseTemplate></Component>
+<Component ID="RR17_LSK_1_R4" Node="btn_CDU1_R_4"><UseTemplate Name="ASOBO_GT_Interaction_LeftSingle_Code"><TOOLTIPID>R4</TOOLTIPID><LEFT_SINGLE_CODE>(&gt;H:RR17_1_R4)</LEFT_SINGLE_CODE></UseTemplate></Component>
+<Component ID="RR17_LSK_1_R5" Node="btn_CDU1_R_5"><UseTemplate Name="ASOBO_GT_Interaction_LeftSingle_Code"><TOOLTIPID>R5</TOOLTIPID><LEFT_SINGLE_CODE>(&gt;H:RR17_1_R5)</LEFT_SINGLE_CODE></UseTemplate></Component>
+<Component ID="RR17_LSK_1_R6" Node="btn_CDU1_R_6"><UseTemplate Name="ASOBO_GT_Interaction_LeftSingle_Code"><TOOLTIPID>R6</TOOLTIPID><LEFT_SINGLE_CODE>(&gt;H:RR17_1_R6)</LEFT_SINGLE_CODE></UseTemplate></Component>
+<Component ID="RR17_LSK_2_L1" Node="btn_CDU1_L_1.003"><UseTemplate Name="ASOBO_GT_Interaction_LeftSingle_Code"><TOOLTIPID>L1</TOOLTIPID><LEFT_SINGLE_CODE>(&gt;H:RR17_2_L1)</LEFT_SINGLE_CODE></UseTemplate></Component>
+<Component ID="RR17_LSK_2_L2" Node="btn_CDU1_L_2.003"><UseTemplate Name="ASOBO_GT_Interaction_LeftSingle_Code"><TOOLTIPID>L2</TOOLTIPID><LEFT_SINGLE_CODE>(&gt;H:RR17_2_L2)</LEFT_SINGLE_CODE></UseTemplate></Component>
+<Component ID="RR17_LSK_2_L3" Node="btn_CDU1_L_3.003"><UseTemplate Name="ASOBO_GT_Interaction_LeftSingle_Code"><TOOLTIPID>L3</TOOLTIPID><LEFT_SINGLE_CODE>(&gt;H:RR17_2_L3)</LEFT_SINGLE_CODE></UseTemplate></Component>
+<Component ID="RR17_LSK_2_L4" Node="btn_CDU1_L_4.003"><UseTemplate Name="ASOBO_GT_Interaction_LeftSingle_Code"><TOOLTIPID>L4</TOOLTIPID><LEFT_SINGLE_CODE>(&gt;H:RR17_2_L4)</LEFT_SINGLE_CODE></UseTemplate></Component>
+<Component ID="RR17_LSK_2_L5" Node="btn_CDU1_L_5.003"><UseTemplate Name="ASOBO_GT_Interaction_LeftSingle_Code"><TOOLTIPID>L5</TOOLTIPID><LEFT_SINGLE_CODE>(&gt;H:RR17_2_L5)</LEFT_SINGLE_CODE></UseTemplate></Component>
+<Component ID="RR17_LSK_2_L6" Node="btn_CDU1_L_6.003"><UseTemplate Name="ASOBO_GT_Interaction_LeftSingle_Code"><TOOLTIPID>L6</TOOLTIPID><LEFT_SINGLE_CODE>(&gt;H:RR17_2_L6)</LEFT_SINGLE_CODE></UseTemplate></Component>
+<Component ID="RR17_LSK_2_R1" Node="btn_CDU1_R_1.003"><UseTemplate Name="ASOBO_GT_Interaction_LeftSingle_Code"><TOOLTIPID>R1</TOOLTIPID><LEFT_SINGLE_CODE>(&gt;H:RR17_2_R1)</LEFT_SINGLE_CODE></UseTemplate></Component>
+<Component ID="RR17_LSK_2_R2" Node="btn_CDU1_R_2.003"><UseTemplate Name="ASOBO_GT_Interaction_LeftSingle_Code"><TOOLTIPID>R2</TOOLTIPID><LEFT_SINGLE_CODE>(&gt;H:RR17_2_R2)</LEFT_SINGLE_CODE></UseTemplate></Component>
+<Component ID="RR17_LSK_2_R3" Node="btn_CDU1_R_3.003"><UseTemplate Name="ASOBO_GT_Interaction_LeftSingle_Code"><TOOLTIPID>R3</TOOLTIPID><LEFT_SINGLE_CODE>(&gt;H:RR17_2_R3)</LEFT_SINGLE_CODE></UseTemplate></Component>
+<Component ID="RR17_LSK_2_R4" Node="btn_CDU1_R_4.003"><UseTemplate Name="ASOBO_GT_Interaction_LeftSingle_Code"><TOOLTIPID>R4</TOOLTIPID><LEFT_SINGLE_CODE>(&gt;H:RR17_2_R4)</LEFT_SINGLE_CODE></UseTemplate></Component>
+<Component ID="RR17_LSK_2_R5" Node="btn_CDU1_R_5.003"><UseTemplate Name="ASOBO_GT_Interaction_LeftSingle_Code"><TOOLTIPID>R5</TOOLTIPID><LEFT_SINGLE_CODE>(&gt;H:RR17_2_R5)</LEFT_SINGLE_CODE></UseTemplate></Component>
+<Component ID="RR17_LSK_2_R6" Node="btn_CDU1_R_6.003"><UseTemplate Name="ASOBO_GT_Interaction_LeftSingle_Code"><TOOLTIPID>R6</TOOLTIPID><LEFT_SINGLE_CODE>(&gt;H:RR17_2_R6)</LEFT_SINGLE_CODE></UseTemplate></Component>
     <Component ID="RR17_btn_CDU1_L_1_002" Node="btn_CDU1_L_1.002"><UseTemplate Name="ASOBO_GT_Interaction_LeftSingle_Code"><TOOLTIPID>L1</TOOLTIPID><LEFT_SINGLE_CODE>(&gt;H:RR17_3_L1)</LEFT_SINGLE_CODE></UseTemplate></Component>
     <Component ID="RR17_btn_CDU1_L_2_002" Node="btn_CDU1_L_2.002"><UseTemplate Name="ASOBO_GT_Interaction_LeftSingle_Code"><TOOLTIPID>L2</TOOLTIPID><LEFT_SINGLE_CODE>(&gt;H:RR17_3_L2)</LEFT_SINGLE_CODE></UseTemplate></Component>
     <Component ID="RR17_btn_CDU1_L_3_002" Node="btn_CDU1_L_3.002"><UseTemplate Name="ASOBO_GT_Interaction_LeftSingle_Code"><TOOLTIPID>L3</TOOLTIPID><LEFT_SINGLE_CODE>(&gt;H:RR17_3_L3)</LEFT_SINGLE_CODE></UseTemplate></Component>
@@ -5601,9 +5893,62 @@
     <Component ID="RR17_RR17_P_PFP" Node="RR17_P_PFP"><UseTemplate Name="ASOBO_GT_Interaction_LeftSingle_Code"><TOOLTIPID>PFP</TOOLTIPID><LEFT_SINGLE_CODE>(A:CIRCUIT GENERAL PANEL ON,Bool) (L:MFDX2 on,bool) ! and if{ (L:RR17_P_PFP,bool) ! (&gt;L:RR17_P_PFP,bool) (&gt;H:RR17_MCP_1_PFP) }</LEFT_SINGLE_CODE></UseTemplate></Component>
     <Component ID="RR17_RR17_P_FPL" Node="RR17_P_FPL"><UseTemplate Name="ASOBO_GT_Interaction_LeftSingle_Code"><TOOLTIPID>FPL</TOOLTIPID><LEFT_SINGLE_CODE>(A:CIRCUIT GENERAL PANEL ON,Bool) (L:MFDX2 on,bool) ! and if{ (L:RR17_P_FPL,bool) ! (&gt;L:RR17_P_FPL,bool) (&gt;H:RR17_MCP_1_FPL) }</LEFT_SINGLE_CODE></UseTemplate></Component>
     <Component ID="RR17_RR17_P_DATA" Node="RR17_P_DATA"><UseTemplate Name="ASOBO_GT_Interaction_LeftSingle_Code"><TOOLTIPID>DATA</TOOLTIPID><LEFT_SINGLE_CODE>(A:CIRCUIT GENERAL PANEL ON,Bool) (L:MFDX2 on,bool) ! and if{ (L:RR17_P_DATA,bool) ! (&gt;L:RR17_P_DATA,bool) (&gt;H:RR17_MCP_1_DATA) }</LEFT_SINGLE_CODE></UseTemplate></Component>
-    <Component ID="RR17_RR17_P_NVAD" Node="RR17_P_NVAD"><UseTemplate Name="ASOBO_GT_Interaction_LeftSingle_Code"><TOOLTIPID>NVAD</TOOLTIPID><LEFT_SINGLE_CODE>(A:CIRCUIT GENERAL PANEL ON,Bool) (L:MFDX2 on,bool) ! and if{ (L:RR17_P_NVAD,bool) ! (&gt;L:RR17_P_NVAD,bool) (&gt;H:RR17_MCP_1_NVAD) }</LEFT_SINGLE_CODE></UseTemplate></Component>
+    <Component ID="RR17_RR17_P_NVAD" Node="RR17_P_NVAD"><UseTemplate Name="ASOBO_GT_Interaction_LeftSingle_Code"><TOOLTIPID>NVAD</TOOLTIPID><LEFT_SINGLE_CODE>(A:CIRCUIT GENERAL PANEL ON,Bool) (L:MFDX2 on,bool) ! and if{ (L:RR17_P_NVAD,bool) if{ (L:RR17_P_NVAD_MODE,number) 1 + 4 % } els{ 1 } (&gt;L:RR17_P_NVAD_MODE,number) (L:RR17_P_NVAD_MODE,number) 0 != (&gt;L:RR17_P_NVAD,bool) (&gt;H:RR17_MCP_1_NVAD) }</LEFT_SINGLE_CODE></UseTemplate></Component>
     <Component ID="RR17_RR17_P_ARPT" Node="RR17_P_ARPT"><UseTemplate Name="ASOBO_GT_Interaction_LeftSingle_Code"><TOOLTIPID>ARPT</TOOLTIPID><LEFT_SINGLE_CODE>(A:CIRCUIT GENERAL PANEL ON,Bool) (L:MFDX2 on,bool) ! and if{ (L:MFDX2 MAP mode,enum) 1 == (L:MFDX2 MAP mode,enum) 3 == or if{ (L:MFDX2 MAP mode,enum) 1 - } els{ (L:MFDX2 MAP mode,enum) 1 + } (&gt;L:MFDX2 MAP mode,enum) (&gt;H:RR17_MCP_1_ARPT) }</LEFT_SINGLE_CODE></UseTemplate></Component>
-    <Component ID="RR17_Cube_155" Node="Cube.155"><UseTemplate Name="ASOBO_GT_Interaction_LeftSingle_Code"><TOOLTIPID>DCLT</TOOLTIPID><LEFT_SINGLE_CODE>(A:CIRCUIT GENERAL PANEL ON,Bool) (L:MFDX2 on,bool) ! and if{ (L:RR17_P_DCLT,bool) ! (&gt;L:RR17_P_DCLT,bool) (&gt;H:RR17_MCP_1_DCLT) }</LEFT_SINGLE_CODE></UseTemplate></Component>
+    <Component ID="RR17_Cube_155" Node="Cube.155"><UseTemplate Name="ASOBO_GT_Interaction_LeftSingle_Code"><TOOLTIPID>DCLT</TOOLTIPID><LEFT_SINGLE_CODE>(A:CIRCUIT GENERAL PANEL ON,Bool) (L:MFDX2 on,bool) ! and if{ 0 (&gt;L:RR17_P_DATA,bool) 0 (&gt;L:RR17_P_NVAD,bool) 0 (&gt;L:RR17_P_GRP,bool) 0 (&gt;L:RR17_P_TACT,bool) 0 (&gt;L:RR17_P_SEC_PLN,bool) 0 (&gt;L:RR17_P_DCLT,bool) 0 (&gt;L:RR17_P_NVAD_MODE,number) (L:MFDX2 MAP mode,enum) 2 &gt;= if{ 2 } els{ 0 } (&gt;L:MFDX2 MAP mode,enum) (&gt;H:RR17_MCP_1_DCLT) }</LEFT_SINGLE_CODE></UseTemplate></Component>
+<!-- RR17 WEATHER PANEL -->
+<Component ID="RR17_WX_MODE" Node="HANDLING_Switch_Wipers.005">
+  <UseTemplate Name="ASOBO_GT_Anim_Code">
+    <ANIM_NAME>RR17_WX_MODE_ROT</ANIM_NAME><ANIM_LENGTH>100</ANIM_LENGTH><ANIM_LAG>140</ANIM_LAG>
+    <ANIM_CODE>(L:RR17_WX_TEST,bool) if{ 23 } els{ (L:RR17_WX_PANEL,number) 1 == if{ 15 } els{ (L:RR17_WX_PANEL,number) 3 == if{ 44 } els{ (L:RR17_WX_PANEL,number) 4 == if{ 52 } els{ 33.3333 } } } }</ANIM_CODE>
+  </UseTemplate>
+  <MouseRect>
+    <MOUSEFLAGS>LeftSingle+Wheel</MOUSEFLAGS><Cursor>Hand</Cursor>
+    <TOOLTIPID>RADAR MODE - Scroll / Click TEST</TOOLTIPID>
+    <CallbackCode><Code>
+      (A:CIRCUIT GENERAL PANEL ON,Bool) if{
+        (M:Event) 'WheelUp' scmi 0 == if{ (L:RR17_WX_PANEL,number) 0 == if{ 2 } els{ (L:RR17_WX_PANEL,number) } 1 + 1 max 4 min (&gt;L:RR17_WX_PANEL,number) 0 (&gt;L:RR17_WX_TEST,bool) }
+        (M:Event) 'WheelDown' scmi 0 == if{ (L:RR17_WX_PANEL,number) 0 == if{ 2 } els{ (L:RR17_WX_PANEL,number) } 1 - 1 max 4 min (&gt;L:RR17_WX_PANEL,number) 0 (&gt;L:RR17_WX_TEST,bool) }
+        (M:Event) 'LeftSingle' scmi 0 == if{ (L:RR17_WX_TEST,bool) ! (&gt;L:RR17_WX_TEST,bool) }
+      }
+    </Code></CallbackCode>
+  </MouseRect>
+</Component>
+<Component ID="RR17_WX_GAIN" Node="Knob_Wiper_PWR.002">
+  <UseTemplate Name="ASOBO_GT_Anim_Code">
+    <ANIM_NAME>RR17_WX_GAIN_ROT</ANIM_NAME><ANIM_LENGTH>100</ANIM_LENGTH><ANIM_LAG>140</ANIM_LAG>
+    <ANIM_CODE>(L:RR17_P_WX_GAIN,number) 2 == if{ 62 } els{ (L:RR17_P_WX_GAIN,number) 1 == if{ 36 } els{ 44 } }</ANIM_CODE>
+  </UseTemplate>
+  <MouseRect>
+    <MOUSEFLAGS>LeftSingle+Wheel</MOUSEFLAGS><Cursor>Hand</Cursor>
+    <TOOLTIPID>RADAR GAIN - Scroll / Click AUTO</TOOLTIPID>
+    <CallbackCode><Code>
+      (A:CIRCUIT GENERAL PANEL ON,Bool) if{
+        (M:Event) 'WheelUp' scmi 0 == if{ (L:RR17_P_WX_GAIN,number) 2 == if{ 0 } els{ 1 } d (&gt;L:RR17_P_WX_GAIN,number) (&gt;L:RR17_CP_WX_GAIN,number) }
+        (M:Event) 'WheelDown' scmi 0 == if{ (L:RR17_P_WX_GAIN,number) 1 == if{ 0 } els{ 2 } d (&gt;L:RR17_P_WX_GAIN,number) (&gt;L:RR17_CP_WX_GAIN,number) }
+        (M:Event) 'LeftSingle' scmi 0 == if{ 0 d (&gt;L:RR17_P_WX_GAIN,number) (&gt;L:RR17_CP_WX_GAIN,number) }
+      }
+    </Code></CallbackCode>
+  </MouseRect>
+</Component>
+<Component ID="RR17_WX_TILT" Node="Knob_Center_P.002">
+  <UseTemplate Name="ASOBO_GT_Anim_Code">
+    <ANIM_NAME>RR17_WX_TILT_ROT</ANIM_NAME><ANIM_LENGTH>100</ANIM_LENGTH><ANIM_LAG>140</ANIM_LAG>
+    <ANIM_CODE>(L:RR17_WX_TILT,number) -14 max 14 min 2.5 * 50 +</ANIM_CODE>
+  </UseTemplate>
+  <MouseRect>
+    <MOUSEFLAGS>LeftSingle+Wheel</MOUSEFLAGS><Cursor>Hand</Cursor>
+    <TOOLTIPID>RADAR TILT - Scroll / Click LEVEL</TOOLTIPID>
+    <CallbackCode><Code>
+      (A:CIRCUIT GENERAL PANEL ON,Bool) if{
+        (M:Event) 'WheelUp' scmi 0 == if{ (L:RR17_WX_TILT,number) 1 + -14 max 14 min (&gt;L:RR17_WX_TILT,number) }
+        (M:Event) 'WheelDown' scmi 0 == if{ (L:RR17_WX_TILT,number) 1 - -14 max 14 min (&gt;L:RR17_WX_TILT,number) }
+        (M:Event) 'LeftSingle' scmi 0 == if{ 0 (&gt;L:RR17_WX_TILT,number) }
+      }
+    </Code></CallbackCode>
+  </MouseRect>
+</Component>
+<!-- END RR17 WEATHER PANEL -->
 <!-- RR17 RDR P -->
 <Component ID="RR17_P_RDR" Node="RR17_P_RDR"><UseTemplate Name="ASOBO_GT_Interaction_LeftSingle_Code"><TOOLTIPID>RDR / TERR</TOOLTIPID><LEFT_SINGLE_CODE>(A:CIRCUIT GENERAL PANEL ON,Bool) if{ (L:RR17_P_VIDEO,number) 1 + 3 % (&gt;L:RR17_P_VIDEO,number) (L:RR17_P_PPI_TERR,bool) ! (&gt;L:RR17_P_PPI_TERR,bool) }</LEFT_SINGLE_CODE></UseTemplate></Component>
 <Component ID="RR17_RANGE_P" Node="Cylinder.307">
@@ -5621,9 +5966,9 @@
     <Component ID="RR17_RR17_CP_PFP" Node="RR17_CP_PFP"><UseTemplate Name="ASOBO_GT_Interaction_LeftSingle_Code"><TOOLTIPID>PFP</TOOLTIPID><LEFT_SINGLE_CODE>(A:CIRCUIT GENERAL PANEL ON,Bool) (L:MFDX3 on,bool) ! and if{ (L:RR17_CP_PFP,bool) ! (&gt;L:RR17_CP_PFP,bool) (&gt;H:RR17_MCP_2_PFP) }</LEFT_SINGLE_CODE></UseTemplate></Component>
     <Component ID="RR17_RR17_CP_FPL" Node="RR17_CP_FPL"><UseTemplate Name="ASOBO_GT_Interaction_LeftSingle_Code"><TOOLTIPID>FPL</TOOLTIPID><LEFT_SINGLE_CODE>(A:CIRCUIT GENERAL PANEL ON,Bool) (L:MFDX3 on,bool) ! and if{ (L:RR17_CP_FPL,bool) ! (&gt;L:RR17_CP_FPL,bool) (&gt;H:RR17_MCP_2_FPL) }</LEFT_SINGLE_CODE></UseTemplate></Component>
     <Component ID="RR17_RR17_CP_DATA" Node="RR17_CP_DATA"><UseTemplate Name="ASOBO_GT_Interaction_LeftSingle_Code"><TOOLTIPID>DATA</TOOLTIPID><LEFT_SINGLE_CODE>(A:CIRCUIT GENERAL PANEL ON,Bool) (L:MFDX3 on,bool) ! and if{ (L:RR17_CP_DATA,bool) ! (&gt;L:RR17_CP_DATA,bool) (&gt;H:RR17_MCP_2_DATA) }</LEFT_SINGLE_CODE></UseTemplate></Component>
-    <Component ID="RR17_RR17_CP_NVAD" Node="RR17_CP_NVAD"><UseTemplate Name="ASOBO_GT_Interaction_LeftSingle_Code"><TOOLTIPID>NVAD</TOOLTIPID><LEFT_SINGLE_CODE>(A:CIRCUIT GENERAL PANEL ON,Bool) (L:MFDX3 on,bool) ! and if{ (L:RR17_CP_NVAD,bool) ! (&gt;L:RR17_CP_NVAD,bool) (&gt;H:RR17_MCP_2_NVAD) }</LEFT_SINGLE_CODE></UseTemplate></Component>
+    <Component ID="RR17_RR17_CP_NVAD" Node="RR17_CP_NVAD"><UseTemplate Name="ASOBO_GT_Interaction_LeftSingle_Code"><TOOLTIPID>NVAD</TOOLTIPID><LEFT_SINGLE_CODE>(A:CIRCUIT GENERAL PANEL ON,Bool) (L:MFDX3 on,bool) ! and if{ (L:RR17_CP_NVAD,bool) if{ (L:RR17_CP_NVAD_MODE,number) 1 + 4 % } els{ 1 } (&gt;L:RR17_CP_NVAD_MODE,number) (L:RR17_CP_NVAD_MODE,number) 0 != (&gt;L:RR17_CP_NVAD,bool) (&gt;H:RR17_MCP_2_NVAD) }</LEFT_SINGLE_CODE></UseTemplate></Component>
     <Component ID="RR17_RR17_CP_ARPT" Node="RR17_CP_ARPT"><UseTemplate Name="ASOBO_GT_Interaction_LeftSingle_Code"><TOOLTIPID>ARPT</TOOLTIPID><LEFT_SINGLE_CODE>(A:CIRCUIT GENERAL PANEL ON,Bool) (L:MFDX3 on,bool) ! and if{ (L:MFDX3 MAP mode,enum) 1 == (L:MFDX3 MAP mode,enum) 3 == or if{ (L:MFDX3 MAP mode,enum) 1 - } els{ (L:MFDX3 MAP mode,enum) 1 + } (&gt;L:MFDX3 MAP mode,enum) (&gt;H:RR17_MCP_2_ARPT) }</LEFT_SINGLE_CODE></UseTemplate></Component>
-    <Component ID="RR17_Cube_415" Node="Cube.415"><UseTemplate Name="ASOBO_GT_Interaction_LeftSingle_Code"><TOOLTIPID>DCLT</TOOLTIPID><LEFT_SINGLE_CODE>(A:CIRCUIT GENERAL PANEL ON,Bool) (L:MFDX3 on,bool) ! and if{ (L:RR17_CP_DCLT,bool) ! (&gt;L:RR17_CP_DCLT,bool) (&gt;H:RR17_MCP_2_DCLT) }</LEFT_SINGLE_CODE></UseTemplate></Component>
+    <Component ID="RR17_Cube_415" Node="Cube.415"><UseTemplate Name="ASOBO_GT_Interaction_LeftSingle_Code"><TOOLTIPID>DCLT</TOOLTIPID><LEFT_SINGLE_CODE>(A:CIRCUIT GENERAL PANEL ON,Bool) (L:MFDX3 on,bool) ! and if{ 0 (&gt;L:RR17_CP_DATA,bool) 0 (&gt;L:RR17_CP_NVAD,bool) 0 (&gt;L:RR17_CP_GRP,bool) 0 (&gt;L:RR17_CP_TACT,bool) 0 (&gt;L:RR17_CP_SEC_PLN,bool) 0 (&gt;L:RR17_CP_DCLT,bool) 0 (&gt;L:RR17_CP_NVAD_MODE,number) (L:MFDX3 MAP mode,enum) 2 &gt;= if{ 2 } els{ 0 } (&gt;L:MFDX3 MAP mode,enum) (&gt;H:RR17_MCP_2_DCLT) }</LEFT_SINGLE_CODE></UseTemplate></Component>
 <!-- RR17 RDR CP -->
 <Component ID="RR17_CP_RDR" Node="RR17_CP_RDR"><UseTemplate Name="ASOBO_GT_Interaction_LeftSingle_Code"><TOOLTIPID>RDR / TERR</TOOLTIPID><LEFT_SINGLE_CODE>(A:CIRCUIT GENERAL PANEL ON,Bool) if{ (L:RR17_CP_VIDEO,number) 1 + 3 % (&gt;L:RR17_CP_VIDEO,number) (L:RR17_CP_PPI_TERR,bool) ! (&gt;L:RR17_CP_PPI_TERR,bool) }</LEFT_SINGLE_CODE></UseTemplate></Component>
 <Component ID="RR17_RANGE_CP" Node="Cylinder.349">
@@ -6563,7 +6908,7 @@ typeParam="AutoPlay" />
 <Animation>
 <Parameter>
    <Code>
-    (A:LIGHT RECOGNITION:3, bool) 1 ==
+    (L:RR17_AD_RUNNING, bool) 1 ==
     if{
       (A:PLANE BANK DEGREES, degrees) 180 +
       } els{
@@ -6576,16 +6921,20 @@ typeParam="AutoPlay" />
 </Animation>
 </PartInfo>
 
+<Animation name="RR17_RAMP_CUTOFF" guid="a2b54ee4-f03d-4304-be5b-de64d42631c9" type="Sim" typeParam="AutoPlay" />
+<PartInfo>
+  <Name>RR17_RAMP_CUTOFF</Name>
+  <AnimLength>48</AnimLength>
+  <Animation><Parameter><Code>(L:RR17_AD_RUNNING, bool) (L:RR17_WORLD_ACTIVE, number) and if{ (L:RR17_AD_FRAME, number) 0 max 48 min } els{ 0 }</Code></Parameter></Animation>
+</PartInfo>
+
 <Animation name="AIRDROP_HUMMER" guid="54fd02b4-f2d7-4a05-8eea-2ef5120ed3c6" type="Sim" typeParam="AutoPlay" />
 <PartInfo>
 <Name>AIRDROP_HUMMER</Name>
 <AnimLength>530</AnimLength>
 <Animation>
 <Parameter>
-   <Code>
-    (A:LIGHT RECOGNITION:3, bool) 400 *
-  </Code> 
-  <Lag>8</Lag>
+   <Code>(L:RR17_AD_FRAME, number) 0 max 530 min</Code>
 </Parameter>
 </Animation>
 

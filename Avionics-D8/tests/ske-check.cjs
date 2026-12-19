@@ -65,7 +65,7 @@ async function check(head) {
   assert.equal(cdu.page, 'IDX', 'Ignore other heads');
   await event('SKE');
   assert.equal(cdu.model().title, 'STATION KEEPING');
-  assert.equal(cdu.model().rows[0][0], 'NOT BUILT');
+  assert.equal(cdu.model().rows[0][0], 'NO LINK');
   assert.equal(cdu.model().rows[1][0], 'MFD ' + mfd);
   assert.equal(cdu.model().rows[1][1], 'MAP');
   assert.equal(writes.length, 0);

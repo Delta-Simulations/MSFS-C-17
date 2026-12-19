@@ -26,6 +26,23 @@ function withoutCategory(model) {
       n.name === id ? { ...n, rotation: originalPose } : n),
   });
 }
+// Keep the category nodes last in this migration fixture. New cockpit controls
+// may have been appended after them, and migrations create nodes at the tail.
+function moveLast(list, predicate, references) {
+  const index=list.findIndex(predicate);
+  assert(index>=0);
+  const move=i=>i===index?list.length-1:i>index?i-1:i;
+  list.push(list.splice(index,1)[0]);
+  references(move);
+}
+for (const name of [hit,right]) moveLast(g.nodes,n=>n.name===name,move=>{
+  for(const n of g.nodes)if(n.children)n.children=n.children.map(move);
+  for(const a of g.animations)for(const c of a.channels)c.target.node=move(c.target.node);
+  for(const s of g.scenes)if(s.nodes)s.nodes=s.nodes.map(move);
+});
+moveLast(g.meshes,m=>m.name===hit,move=>{
+  for(const n of g.nodes)if(n.mesh!==undefined)n.mesh=move(n.mesh);
+});
 const before = withoutCategory(g);
 const { xml } = category(g, input);
 const nodeIndex = g.nodes.findIndex((n) => n.name === id);

@@ -5,6 +5,7 @@ import { createIO, timeout } from './IO';
 import { navService } from './Navigation';
 import { progressRows, readFms } from './FlightPlan';
 import { drawPanel } from './Panel';
+import { Airdrop } from './Airdrop';
 import { rrRouteTools } from '../shared/SimBrief';
 export function registerCdu(head: 1 | 2 | 3 | 4, tag: 'LWR_P' | 'LWR_CP' | 'UPR_P' | 'UPR_CP') {
   // Simulator only. No implicit autopilot command on import, validation or execution.
@@ -97,8 +98,8 @@ export function registerCdu(head: 1 | 2 | 3 | 4, tag: 'LWR_P' | 'LWR_CP' | 'UPR_
   const mhz = (x) => (x ? (x / 1000000).toFixed(3) : '---.---');
   // Numeric aircraft-local route channel. Each CDU owns one slot. No database or account data persisted.
   // Publish only complete geometry, then commit the positive serial last.
-  function rrPreview(h) {
-    const prefix = 'L:RR17_D1_' + head + '_';
+  function rrPreview(h,secondary=false) {
+    const prefix = (secondary?'L:RR17_SEC_':'L:RR17_D1_') + head + '_';
     const put = (k, v) => {
       const send = (key, x) => h.io.put(prefix + key, 'number', x);
       if (!['BEAT', 'SERIAL', 'COMMIT'].includes(k)) return send(k, v);
@@ -120,7 +121,7 @@ export function registerCdu(head: 1 | 2 | 3 | 4, tag: 'LWR_P' | 'LWR_CP' | 'UPR_
       legs: p.legs.map((l) => ({ id: l.id, via: l.via || '', hint: l.hint })),
     });
     const current = () =>
-      h.page === 'TABLET' && h.transfer && h.transfer.only ? h.transfer.plan : clean(h.plan);
+      secondary ? clean(h.sec) : h.page === 'TABLET' && h.transfer && h.transfer.only ? h.transfer.plan : clean(h.plan);
     const pack = (s) => {
       let n = 0;
       if (!/^[A-Z0-9]{1,7}$/.test(s)) throw Error('IDENT');
@@ -225,7 +226,7 @@ export function registerCdu(head: 1 | 2 | 3 | 4, tag: 'LWR_P' | 'LWR_CP' | 'UPR_
       }
       const p = current(),
         key = JSON.stringify(p);
-      const ack = !p.preview && !!h.ack && h.ack.gps && h.ack.draft === JSON.stringify(h.plan);
+      const ack = !secondary && !p.preview && !!h.ack && h.ack.gps && h.ack.draft === JSON.stringify(h.plan);
       if (!p.from && !p.to && !p.legs.length) {
         if (active) {
           active = false;
@@ -267,6 +268,7 @@ export function registerCdu(head: 1 | 2 | 3 | 4, tag: 'LWR_P' | 'LWR_CP' | 'UPR_
     // Local to this display for the instrument session, independent of the
     // selected page, material brightness, and the shared route.
     amber = false;
+    airdrop = new Airdrop();
     lamp = 'L:RR17_DU_' + tag + '_MSG';
     recover?: number | null;
     root: HTMLElement | null = null;
@@ -306,6 +308,7 @@ export function registerCdu(head: 1 | 2 | 3 | 4, tag: 'LWR_P' | 'LWR_CP' | 'UPR_
     dbRetry: number;
     last: number;
     d1: ReturnType<typeof rrPreview>;
+    secondaryPreview: ReturnType<typeof rrPreview>;
     get templateID() {
       return 'RR17_' + tag;
     }
@@ -766,6 +769,32 @@ export function registerCdu(head: 1 | 2 | 3 | 4, tag: 'LWR_P' | 'LWR_CP' | 'UPR_
         p = this.page,
         plan = this.activePlan(),
         io = this.io;
+      if (p === 'AIRDROP' && (/^[LR][1-6]$/.test(k) || ['INDEX', 'EXEC', 'PREVPAGE', 'NEXTPAGE'].includes(k))) {
+        const ad=this.airdrop;
+        this.busy=true;
+        let result;
+        try {
+          result=await ad.input(k,x,io);
+        } finally {
+          if(this.airdrop===ad)this.busy=false;
+        }
+        if(ad!==this.airdrop||this.page!==p)return;
+        if (result === 'BACK') {
+          this.goto(this.airdrop.returnTo);
+          this.pageNo = 1;
+        } else if (result === 'USED') this.scratch = '';
+        else if (result.startsWith('COPY ')) this.scratch = result.slice(5);
+        else if (result) this.fail(result);
+        return this.paint();
+      }
+      if ((p === 'MSN' || p === 'IDX') && this.pageNo === 1 && k === 'L5') {
+        if(!window.GetStoredData && window.document) {
+          rr17Include(window,'/JS/dataStorage.js').catch(()=>{});
+        }
+        this.airdrop.enter(p);
+        this.goto('AIRDROP');
+        return this.paint();
+      }
       if (k === 'MSG') {
         this.updateLamp(false);
         return this.paint();
@@ -1563,6 +1592,7 @@ export function registerCdu(head: 1 | 2 | 3 | 4, tag: 'LWR_P' | 'LWR_CP' | 'UPR_
       return legs.map((l) => [l.id, proc && (!l.via || l.via === 'GAP') ? 'CHECK' : l.via || 'DCT']);
     }
     pages() {
+      if (this.page === 'AIRDROP') return this.airdrop.pages();
       if (this.page === 'DRAFTLIST' && this.draftPicker)
         return Math.max(1, Math.ceil(this.draftPicker.list.length / 5));
       if (this.page === 'D6LIST' && this.procs) return Math.max(1, Math.ceil(this.procs.list.length / 5));
@@ -1581,6 +1611,7 @@ export function registerCdu(head: 1 | 2 | 3 | 4, tag: 'LWR_P' | 'LWR_CP' | 'UPR_
       return 1;
     }
     model() {
+      if (this.page === 'AIRDROP') return this.airdrop.model(this.io.read, this.scratch, this.msg);
       const p = this.page,
         o = this.pageNo,
         plan = this.activePlan(),
@@ -1853,7 +1884,7 @@ export function registerCdu(head: 1 | 2 | 3 | 4, tag: 'LWR_P' | 'LWR_CP' | 'UPR_
       } else if (p === 'MSN') {
         title = 'MSN INDEX ' + (o + 1);
         rows = o
-          ? [['<NAV DATA', 'PERF>'], ['<MFD MODE', ''], ['', 'DATABASE>'], [], [], ['', 'RETURN>']]
+          ? [['<NAV DATA', 'PERF>'], ['<MFD MODE', ''], ['', 'DATABASE>'], [], ['<AIRDROP'], ['', 'RETURN>']]
           : [
               ['<FLT PLN', 'TOLD MENU>'],
               ['<NAV SENSOR', 'APPROACH>'],
@@ -1950,7 +1981,7 @@ export function registerCdu(head: 1 | 2 | 3 | 4, tag: 'LWR_P' | 'LWR_CP' | 'UPR_
               ['<CONFIG', 'MAP DATA>'],
               ['<ENGINES', 'PERF>'],
               ['<TABLET', ''],
-              [],
+              ['<AIRDROP'],
               [this.target() === side ? '<MCK FWD' : '<MCK AFT', 'RETURN>'],
             ]
           : [
@@ -2188,7 +2219,7 @@ export function registerCdu(head: 1 | 2 | 3 | 4, tag: 'LWR_P' | 'LWR_CP' | 'UPR_
         const names = ['OFF', 'PFD', 'CMP', 'MAP', 'ENG', 'EXP', 'OIL', 'CFG', 'CHT', 'TFC', 'SKE', 'WXR'];
         title = 'STATION KEEPING';
         rows = [
-          ['NOT BUILT', '', 'SKE SOURCE'],
+          ['NO LINK', '', 'SKE SOURCE'],
           ['MFD ' + mfd, shown === null ? 'NO REPORT' : names[shown] || 'ERR', 'ON SIDE', 'DISPLAY'],
           ['<SHOW SKE', this.skeRestore && current === 10 ? 'RESTORE>' : ''],
           [],
@@ -2327,6 +2358,8 @@ export function registerCdu(head: 1 | 2 | 3 | 4, tag: 'LWR_P' | 'LWR_CP' | 'UPR_
       try {
         if (!this.d1) this.d1 = rrPreview(this);
         this.d1(power);
+        if(!this.secondaryPreview)this.secondaryPreview=rrPreview(this,true);
+        this.secondaryPreview(power && this.io.yes('L:RR17_'+seat+'_SEC_PLN'));
       } catch (_) {
         /* Optional map output cannot block CDU draw. */
       }
@@ -2342,6 +2375,7 @@ export function registerCdu(head: 1 | 2 | 3 | 4, tag: 'LWR_P' | 'LWR_CP' | 'UPR_
           this.busy = false;
           this.readyRoute = null;
           this.goto(this.start);
+          this.airdrop = new Airdrop();
         }
         this.power = false;
         this.signature = '';
@@ -2350,6 +2384,12 @@ export function registerCdu(head: 1 | 2 | 3 | 4, tag: 'LWR_P' | 'LWR_CP' | 'UPR_
         return;
       }
       this.power = true;
+      try {
+        if(this.page==='AIRDROP'&&!this.busy)this.airdrop.refresh(this.io.read);
+        this.airdrop.observe(this.io.read);
+      } catch (_) {
+        // An unavailable optional payload channel must not blank other pages.
+      }
       try {
         this.syncFms();
       } catch (_) {

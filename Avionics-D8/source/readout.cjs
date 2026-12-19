@@ -29,6 +29,7 @@ function render(html) {
   const gate = 'circuit: "81"';
   assert.equal(result.split(gate).length, 2, 'Unexpected READOUT power gate');
   result = result.replace(gate, 'circuit: "65"');
+  result = require('./display-tester.cjs').readout(result);
   const match = /<script id="READOUT_BUNDLED_LOGIC">([\s\S]*?)<\/script>/.exec(result);
   assert(match && match[1].includes('RR17Radio(useSimVar, jsxRuntime)'));
   new vm.Script(match[1], { filename: generated });
