@@ -46,6 +46,11 @@ const glyph = {
   ':': 'M2.5 1.8V2M2.5 5V5.2',
   '?': 'M0 1.5Q.4 0 2.5 0Q5 0 5 1.8Q5 3 2.5 4V4.8M2.5 6.7V7',
   '*': 'M2.5 1V6M0 2L5 5M0 5L5 2',
+  '→': 'M0 3.5H5M2.5 1L5 3.5 2.5 6',
+  '←': 'M5 3.5H0M2.5 1L0 3.5 2.5 6',
+  'Δ': 'M0 7L2.5 0 5 7Z',
+  '°': 'M2.5 0A1.4 1.4 0 1 1 2.49 0Z',
+  "'": 'M3 0L2 2',
 };
 const phosphors = {
   amber: { glass: '#241005', text: '#fff125', highlight: '#ffed20', ink: '#482008', weight: 0.93 },
@@ -114,12 +119,32 @@ export function drawPanel(view) {
   for (let i = 0; i < 6; i++) {
     const row = view.rows[i] || [],
       y = [197, 333, 469, 605, 741, 877][i];
+    if (view.airdrop && row[6]) {
+      const center = row[6];
+      const mid = center.x || 540;
+      for (const [label, data, x, align, limit, reverse] of [
+        [row[2], row[0], 30, 'left', mid - 188, row[4]],
+        [center.label, center.value, mid, 'center', 262, center.reverse],
+        [row[3], row[1], 1050, 'right', 890 - mid, row[5]],
+      ]) {
+        text(label, x, y - 59, Math.min(38, limit / Math.max(1, (label || '').length)), 36, align);
+        text(data, x, y, Math.min(43, limit / Math.max(1, (data || '').length)), 48, align, reverse);
+      }
+      continue;
+    }
     for (let j = 0; j < 2; j++) {
       const t = row[j] || '',
         align = j ? 'right' : 'left',
         x = j ? 1050 : 30;
-      text(row[j + 2], x, y - 61, 30, 33, align);
-      text(t, x, y, Math.min(42, 494 / Math.max(1, t.length)), 53, align, !!row[j + 4]);
+      if (view.airdrop) {
+        const label = row[j + 2] || '';
+        const limit = row[3 - j] ? 488 : 1010;
+        text(label, x, y - 59, Math.min(38, limit / Math.max(1, label.length)), 36, align);
+        text(t, x, y, Math.min(43, (row[1 - j] ? 494 : 1010) / Math.max(1, t.length)), 48, align, !!row[j + 4]);
+      } else {
+        text(row[j + 2], x, y - 61, 30, 33, align);
+        text(t, x, y, Math.min(42, 494 / Math.max(1, t.length)), 53, align, !!row[j + 4]);
+      }
     }
   }
   text('(' + (view.message || view.scratch || '').slice(0, 18), 28, 965, 40, 44, 'left');

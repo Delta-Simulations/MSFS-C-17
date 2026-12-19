@@ -116,6 +116,10 @@ try {
   assert(has('CAT II'));
   draw({ 'GPS DRIVES NAV1': 1, 'L:RR17_CAT_II': 0, 'L:RR17_D1_5_GP_STATE': 1 });
   assert(has('GP ARM') && !has('G/S') && !has('LOC') && !has('CAT I'));
+  for (const [p, cp] of [[1,0],[0,1],[1,1],[0,0]]) {
+    draw({'L:C17_HUD_DISABLE':p,'L:RR17_HUD_CP_STOW':cp});
+    assert.equal(labels.length===0,!!(p && cp));
+  }
   draw({ 'L:C17_HUD_CNTRL': 0 });
   assert.equal(labels.length, 0);
 } finally {

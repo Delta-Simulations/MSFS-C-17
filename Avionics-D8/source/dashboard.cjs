@@ -5,6 +5,15 @@ const dashboardMaterials = require('./dashboard-materials.cjs');
 // Give the printed legends their own dimmers, independent of the white
 // floodlights, LCD brightness and the CDU keypad minimum.
 module.exports = function dashboard(g, xml) {
+  // These independent controls used to give the same tooltip in both directions.
+  const display = /<NODE_ID>Knob_Center_DISP_PWR<\/NODE_ID>[\s\S]*?<\/UseTemplate>/g;
+  assert.equal(xml.match(display)?.length, 1);
+  xml = xml.replace(display, block => {
+    assert(block.includes('(L:C17_AFCS_DISP_BACKLIGHT, percent)'));
+    const labeled = block.replaceAll('AFCS PNL BACKLIGHT', 'AFCS DISP BACKLIGHT');
+    assert.equal(labeled.match(/AFCS DISP BACKLIGHT/g)?.length, 2);
+    return labeled;
+  });
   const groups = dashboardMaterials(g);
   const nl = xml.includes('\r\n') ? '\r\n' : '\n';
   const tag = 'RR17_DASH_';

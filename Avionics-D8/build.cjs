@@ -10,6 +10,7 @@ const overlay = path.join(__dirname, 'overlay/html_ui/Pages/VCockpit/Instruments
 const check = process.argv.includes('--check');
 const entries = [
   ['cdu/Mount', 'RR_CENTER_01/Mount'],
+  ['efb/Cargo', 'airdrop-tablet'],
   ['efb/Map', 'RR_CENTER_01/H1Map'],
   ['efb/Routes', 'RR_CENTER_01/H1Routes'],
   ['fms/index', 'RR17_D5/core'],
@@ -81,6 +82,11 @@ async function build() {
       assert.equal(result.output.length, 1);
       const [chunk] = result.output;
       new vm.Script(chunk.code, { filename: output + '.js' });
+      if(input==='efb/Cargo'){
+        const html=path.join(overlay,'C17EFB/template.html');
+        outputs.set(html,require('./source/airdrop-tablet.cjs')(fs.readFileSync(html,'utf8'),chunk.code));
+        continue;
+      }
       outputs.set(path.join(radio ? path.join(__dirname, 'source') : overlay, output + '.js'), chunk.code);
     } finally {
       await bundle.close();
@@ -132,6 +138,11 @@ function verifyPedestal() {
   model = require('./source/dashboard.cjs')(model.g, model.xml);
   model = require('./source/zone-controls.cjs')(model.g, model.xml);
   model = require('./source/starter-lenses.cjs')(model.g, model.xml);
+  for (const extension of ['cockpit-links','weather-knobs','flap-index','mcp-extra','airdrop-motion']) {
+    model = require('./source/'+extension+'.cjs')(model.g, model.xml);
+  }
+  model = require('./source/display-tester.cjs').model(model.g, model.xml);
+  model = require('./world-cargo/bind.cjs')(model.g, model.xml);
   for (const [name, content] of [
     [gltf, JSON.stringify(model.g)],
     [xml, model.xml],

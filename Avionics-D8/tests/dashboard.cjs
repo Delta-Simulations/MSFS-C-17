@@ -6,6 +6,11 @@ const dashboard = require('../source/dashboard.cjs');
 const model = path.resolve(__dirname, '../overlay/SimObjects/Airplanes/C17/model');
 const read = (file) => fs.readFileSync(path.join(model, file), 'utf8');
 const xml = read('C17INT.xml');
+for (const kind of ['PNL', 'DISP']) {
+  const knob = xml.split('<NODE_ID>Knob_Center_' + kind + '_PWR</NODE_ID>')[1].split('</UseTemplate>')[0];
+  assert(knob.includes('L:C17_AFCS_' + kind + '_BACKLIGHT'));
+  for (const dir of ['CW','CCW']) assert(knob.includes('<' + dir + '_ANIMTIP>AFCS ' + kind + ' BACKLIGHT</' + dir + '_ANIMTIP>'));
+}
 const gltf = read('C17int.gltf');
 const g = JSON.parse(gltf);
 const section = /<!-- RR17 dashboard lettering -->[\s\S]*?<!-- \/RR17 dashboard lettering -->\r?\n/g;

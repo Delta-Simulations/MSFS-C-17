@@ -1,3 +1,4 @@
+import { panelState, bandTest, ppiPlan, alignment } from './Cockpit';
 import { drawTraffic } from './Traffic';
 import { trafficReader } from '../shared/TrafficLink';
 import { rrAdjust, wxMap } from './Controls';
@@ -5,7 +6,9 @@ import type { RouteCache, DisplayRoute } from '../shared/Types';
 import { rrPfd } from './Primary';
 import { rrLayers, rrPpi } from './Layers';
 import { rrNav, rrNearby } from './Navigation';
-import { rrSystems } from './Systems';
+import { rrSystems, rrEngineClock } from './Systems';
+import { rrStation } from './Station';
+import { drawTaws } from './Taws';
 import { rrReadRoute } from '../shared/RouteReader';
 export function registerMfd(device: 1 | 2 | 3 | 4) {
   function rrKeys(n) {
@@ -42,6 +45,7 @@ export function registerMfd(device: 1 | 2 | 3 | 4) {
               put('L:RR17_' + side + '_RANGE', 'enum', 2);
               put('L:RR17_' + side + '_RADAR_RANGE', 'enum', 2);
               put('L:RR17_' + side + '_FPL', 'Bool', 1);
+              put('L:RR17_' + side + '_PFP', 'Bool', 1);
             }
             put(ready, 'number', 1);
           }
@@ -70,6 +74,8 @@ export function registerMfd(device: 1 | 2 | 3 | 4) {
     g: CanvasRenderingContext2D | null;
     mode: number;
     mem: RouteCache;
+    secMem: RouteCache={};
+    secondary:DisplayRoute={points:[]};
     timers: { seconds?: number };
     near: ReturnType<typeof rrNearby>;
     route: DisplayRoute;
@@ -201,7 +207,13 @@ export function registerMfd(device: 1 | 2 | 3 | 4) {
         this.rrReport(0, now);
         return;
       }
-      const mode = this.rrKeysForDisplay().sample(read);
+      const requestedMode=this.rrKeysForDisplay().sample(read);
+      const pos=read('L:RR17_'+side+'_MAP_POS','number');
+      const mode=requestedMode===2 && pos===1?11:requestedMode;
+      const aft=mode===2&&pos===2;
+      const test=read('L:RR17_'+side+'_MCP_TEST','bool')===1;
+      const panel=panelState(read,side);
+      rrEngineClock(read, this.timers || (this.timers = {}), mode === 3 || mode === 4);
       const centered = mode === 11,
         map = centered || mode === 2;
       // Draw the new page completely before changing which surface Coherent composites.
@@ -228,7 +240,9 @@ export function registerMfd(device: 1 | 2 | 3 | 4) {
         g.clip();
         const dim = read('L:MFDX dim', 'enum');
         g.globalAlpha = [1, 0.8, 0.58, 0.36][dim] || 1;
-        this.layers.update(mode, read, side, now);
+        this.layers.update(test?-1:mode, read, side, now);
+        if(test)alignment(g);
+        else {
         if (this.layers.visible) {
           const chart = mode === 7,
             left = chart ? 0 : 15,
@@ -256,13 +270,35 @@ export function registerMfd(device: 1 | 2 | 3 | 4) {
               g.arc(400, 565, 476, -Math.PI, 0);
               g.clip();
             }
+            if (map && this.layers.video === 'TERR') {
+              const range = [5,10,20,40,80,160,320][read('L:RR17_'+side+'_RANGE','enum')] || 20;
+              if (range > 160) {
+                g.beginPath();
+                g.arc(400, centered ? 380 : 565, (centered ? 292 : 476)*160/range, 0, 2*Math.PI);
+                g.clip();
+              }
+            }
             g.clearRect(left, top, width, ht);
             g.fillStyle = 'rgba(0,4,12,0.10)';
             g.fillRect(left, top, width, ht);
             g.restore();
           }
         }
-        if (!centered && mode >= 8) rrPpi(g, mode, read, side, this.layers);
+        if (!centered && mode >= 8) {
+          const plan = mode === 10 && read('L:RR17_'+side+'_PPI_PLN','bool') === 1;
+          if ((mode === 9 || plan) && (this.mode !== mode || now >= this.routeAt || now < this.routeAt - 350)) {
+            this.routeAt = now + 350;
+            this.route = rrReadRoute(read, this.mem, now);
+          }
+          if (mode === 9) rrStation(g, read, side, this.route, this.readTraffic(read, now));
+          else {
+            rrPpi(g, mode, read, side, this.layers);
+            if (mode === 10 && this.layers.video === 'TERR')
+              drawTaws(g, read, side, this.route, !!this.layers.visible);
+            else if (plan && !panel.test && !panel.off)
+              ppiPlan(g, read, side, this.route, false);
+          }
+        }
         else if (mode === 0) rrPfd(g, read, 1, side, this);
         else if (mode === 1 || map || mode === 7) {
           if (
@@ -272,23 +308,28 @@ export function registerMfd(device: 1 | 2 | 3 | 4) {
             this.routeAt = now + 350;
             this.route = rrReadRoute(read, this.mem, now);
           }
-          rrNav(g, mode, read, side, this.route, map ? this.near(read, side, now) : [], this.layers.visible);
-          if (map || mode === 7) {
+          if(map&&!aft&&this.layers.video==='WX' && panel.test)bandTest(g,centered?380:wxMap.y,centered?292:wxMap.radius,wxMap.arc,panel.ground);
+          const sec=(map||mode===7)&&read('L:RR17_'+side+'_SEC_PLN','bool')===1;
+          if(sec)this.secondary=rrReadRoute(read,this.secMem,now,side);
+          rrNav(g, mode, read, side, this.route, map || mode===7 ? this.near(read, side, now) : [], this.layers.visible,sec?this.secondary:undefined);
+          if (!aft && (map || mode === 7)) {
             const st = this.layers.status,
               video = this.layers.video || 'OFF';
             g.fillStyle = this.layers.visible ? '#9be1bd' : '#ffd056';
             g.font = mode === 7 ? '24px Consolas, monospace' : 'bold 20px Consolas, monospace';
             g.textBaseline = 'middle';
             g.textAlign = 'left';
-            const label = this.layers.visible
+            const radarFail = video === 'WX' && !panel.test &&
+              (panel.off || (!this.layers.visible && ['ERROR','IMAGE ERROR','UNAVAILABLE','STALE'].includes(st)));
+            const label = radarFail ? 'RDR FAIL' : video==='WX'&&panel.test?panel.label:this.layers.visible
               ? video === 'WX'
-                ? 'WX ON   ' + wxMap.degrees + ' DEG'
+                ? panel.label + (panel.ground?' MSL':'   ' + wxMap.degrees + ' DEG')
                 : mode === 7
                   ? 'TERR MSL'
-                  : 'TAWS'
+                  : this.layers.groundTerrain ? 'TAWS RWY' : 'TAWS'
               : video === 'OFF'
                 ? 'RDR OFF'
-                : (video === 'WX' ? 'WX ON' : video) +
+                : (video === 'WX' ? panel.label : video) +
                   ' ' +
                   (st === 'LOADING' || st === 'BINDING' ? 'WAIT' : st || 'WAIT');
             if (mode === 7) {
@@ -296,18 +337,20 @@ export function registerMfd(device: 1 | 2 | 3 | 4) {
               g.strokeStyle = '#010308';
               g.strokeText(label, 25, 728);
             }
-            if (mode === 2 && video === 'TERR' && this.layers.visible) {
+            if (mode === 2 && radarFail) {
+              g.fillStyle = '#ffd056';
+              g.fillText(label, 505, 29);
+            } else if (mode === 2 && video === 'TERR' && this.layers.visible) {
               g.fillStyle = '#65e7ff';
               g.font = 'bold 23px Consolas, monospace';
               g.fillText(label, 508, 29);
             } else g.fillText(label, 25, mode === 7 ? 728 : centered ? 672 : 593);
           }
         } else if (mode >= 3 && mode <= 6) {
-          if (this.mode !== mode) this.timers = {};
-          this.timers.seconds = read('E:ABSOLUTE TIME', 'seconds');
           rrSystems(g, mode, read, this.timers);
         } else throw Error('MODE');
-        if (map || mode === 8) {
+        const beacon=read('L:RR17_'+side+'_BCN','number');
+        if ((map&&beacon!==1&&beacon!==3) || mode === 8) {
           const frame = this.readTraffic(read, now);
           if (mode === 8 && frame.status === 'LIVE') {
             g.font = 'bold 22px Consolas, monospace';
@@ -316,6 +359,7 @@ export function registerMfd(device: 1 | 2 | 3 | 4) {
             g.fillText('TA/RA', 750, 730);
           }
           drawTraffic(g, mode, read, side, frame);
+        }
         }
         rrAdjust(this, device, read, g);
         this.mode = mode;

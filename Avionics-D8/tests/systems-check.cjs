@@ -57,7 +57,16 @@ const cfg = render(6, {
   'BRAKE RIGHT POSITION': 63,
   'BRAKE PARKING POSITION': 1,
 });
-assert.deepEqual(cfg.labels.filter(t => t.includes('NOT BUILT')), ['INDEX NOT BUILT', 'BRAKE TEMP NOT BUILT']);
+function noReadings(frame) {
+  assert(!frame.labels.some(t => t.includes('NOT BUILT')));
+  for (const y of [651, 713]) {
+    const readings = frame.text.filter(t => t.y === y && t.value !== '?');
+    assert.equal(readings.length, 6);
+    assert(readings.every(t => t.value === '---' && t.color === muted));
+  }
+  assert.deepEqual(frame.at(682), []);
+}
+noReadings(cfg);
 assert(cfg.labels.includes('GEAR'));
 const leftTemp = 'BRAKE LEFT TEMPERATURE', rightTemp = 'BRAKE RIGHT TEMPERATURE';
 const celsius = String.fromCharCode(176) + 'C';
@@ -75,12 +84,12 @@ assert.deepEqual(hot.requests.filter(([key]) => key.endsWith(' TEMPERATURE')), [
   [leftTemp, 'kelvin'], [rightTemp, 'kelvin'],
 ]);
 const row = y => hot.text.filter(t => t.y === y).map(t => [t.x, t.value, t.color]);
-assert.deepEqual(row(603), [[210, 'BRAKE TEMP ' + celsius, white], [590, 'BRAKE TEMP ' + celsius, white]]);
-assert.deepEqual(row(658), [[210, '18', green], [590, '338', green]]);
+assert.deepEqual(row(607), [[229, 'BRAKE TEMP ' + celsius, white], [571, 'BRAKE TEMP ' + celsius, white]]);
+assert.deepEqual(row(682), [[229, 'L 18\u00b0', green], [571, 'R 338\u00b0', green]]);
 for (const [left, right, lc, rc] of [[650, 651, green, yellow], [750, 751, yellow, red], [-110, 1050, green, red]]) {
   const output = brakes(273.15 + left, 273.15 + right);
-  assert.deepEqual(output.text.filter(t => t.y === 658).map(t => [t.value, t.color]),
-    [[String(Math.max(-99, left)), lc], [String(Math.min(999, right)), rc]]);
+  assert.deepEqual(output.text.filter(t => t.y === 682).map(t => [t.value, t.color]),
+    [['L ' + Math.max(-99, left) + '\u00b0', lc], ['R ' + Math.min(999, right) + '\u00b0', rc]]);
 }
 // Install-time profileBytes supplies this flag to all four 2020 MFD scripts.
 const host = {};
@@ -90,24 +99,24 @@ require('node:vm').runInNewContext(marker.toString(), { window: host });
 global.window = host;
 try {
   const legacy = brakes(290.8, 611.4);
-  assert(legacy.labels.includes('BRAKE TEMP NOT BUILT'));
+  noReadings(legacy);
   assert(!legacy.requests.some(([key]) => key.endsWith(' TEMPERATURE')));
 } finally {
   delete global.window;
 }
-assert.deepEqual(brakes(273.15, undefined).at(658), ['0', 'NOT BUILT']);
-assert.deepEqual(brakes(0, 258.15).at(658), ['NOT BUILT', '-15']);
+assert.deepEqual(brakes(273.15, undefined).at(682), ['L 0\u00b0']);
+assert.deepEqual(brakes(0, 258.15).at(682), ['R -15\u00b0']);
 for (const invalid of [undefined, null, 0, NaN, Infinity, -10, 1, 9999, '321']) {
   const missing = brakes(invalid, invalid);
-  assert.deepEqual(missing.labels.filter(t => t.includes('NOT BUILT')), ['INDEX NOT BUILT', 'BRAKE TEMP NOT BUILT']);
-  assert(!missing.labels.some(t => t.includes(celsius)));
+  noReadings(missing);
 }
 
 assert(!cfg.labels.some(value => /PEDAL|PARK BRAKE|HANDLE/.test(value)));
 assert(!cfg.requests.some(([key]) => /^BRAKE .* POSITION/.test(key)));
 assert(!cfg.labels.includes('FLAPS FULL'));
-assert.deepEqual(cfg.at(454), ['FLAPS ---']);
-assert.deepEqual(cfg.at(488), ['INDEX NOT BUILT']);
+assert.deepEqual(cfg.at(454), ['FLAPS 1/2']);
+assert.deepEqual(cfg.at(488), ['INDEX ---']);
+for(const v of [-1,0,1,68,100,101,NaN]) assert.deepEqual(render(6,{'L:RR17_FLAP_INDEX':v}).at(488),['INDEX '+(v>=0&&v<=100?v:'---')]);
 assert.deepEqual(cfg.at(555), ['GEAR']);
 assert.deepEqual(cfg.at(68), ['NL', 'NR']);
 assert.deepEqual(cfg.at(97), ['10', '0', '10']);
@@ -117,8 +126,8 @@ for (const label of ['RUD TRIM', 'STAB', 'AIL', 'NU', 'ND', 'RWD', 'LWD']) {
 assert.deepEqual([95, 170, 195].map(y => cfg.at(y)[0]), ['15', '0', '5']);
 assert.deepEqual([314, 364, 414].map(y => cfg.at(y)[0]), ['10', '0', '10']);
 const outline = cfg.strokes.find(s => s.path.length > 15);
-assert.equal(outline.color, white);
-for (const [x, y] of [[300, 150], [500, 150], [390, 365], [410, 365], [100, 356], [700, 356]]) {
+assert.equal(outline.color, muted);
+for (const [x, y] of [[309, 150], [491, 150], [393, 365], [407, 365], [117, 353], [683, 353]]) {
   assert(outline.path.some(p => p[1] === x && p[2] === y));
 }
 
@@ -128,27 +137,28 @@ for (const [x, y] of [[300, 150], [500, 150], [390, 365], [410, 365], [100, 356]
 const surfaces = [
   ['ELEVATOR DEFLECTION PCT', 310, 148, 74, -32],
   ['ELEVATOR DEFLECTION PCT', 420, 148, 74, -32],
-  ['RUDDER DEFLECTION PCT', 0, 0, 123, -40],
-  ['AILERON LEFT DEFLECTION PCT', 128, 372, 88, 40],
-  ['AILERON RIGHT DEFLECTION PCT', 588, 372, 88, -40],
-  ['SPOILERS LEFT POSITION', 228, 363, 116, -40],
-  ['SPOILERS RIGHT POSITION', 460, 363, 116, -40],
-  ['TRAILING EDGE FLAPS LEFT PERCENT', 228, 381, 116, 40],
-  ['TRAILING EDGE FLAPS RIGHT PERCENT', 460, 381, 116, 40],
+  ['RUDDER DEFLECTION PCT', 0, 0, 108, -33],
+  ['AILERON LEFT DEFLECTION PCT', 144, 372, 78, 34],
+  ['AILERON RIGHT DEFLECTION PCT', 582, 372, 78, -34],
+  ['SPOILERS LEFT POSITION', 228, 363, 126, -32],
+  ['SPOILERS RIGHT POSITION', 450, 363, 126, -32],
+  ['TRAILING EDGE FLAPS LEFT PERCENT', 234, 381, 114, 34],
+  ['TRAILING EDGE FLAPS RIGHT PERCENT', 456, 381, 114, 34],
 ];
 function hasStroke(page, x, y, u, v) {
-  return page.strokes.some(({color, path: [a,b]}) => color === white && b &&
+  return page.strokes.some(({color, path: [a,b]}) => color === muted && b &&
     a[1] === x && a[2] === y && b[1] === u && b[2] === v);
 }
 const neutralInputs = Object.fromEntries(surfaces.map(([key]) => [key, 0]));
 for (const [name, x, y, width, travel] of surfaces) {
   const reversible = name.includes('DEFLECTION');
-  for (const value of [null, NaN, 0, 1, 35, 100, ...(reversible ? [-1, -100] : []), 0]) {
+  for (const value of [null, NaN, 0, 1, 1.24, 1.25, 35, 50, 100, ...(reversible ? [-1, -100] : []), 0]) {
     const page = render(6, {...neutralInputs, 'FLAPS HANDLE INDEX': 5, [name]: value});
     for (const [key, left, base, span, range] of surfaces) {
       for (const direction of [-1, 1]) {
         const end = base + direction * range;
-        const visible = key === name && Math.sign(value) === direction;
+        const visible = key === name && Math.sign(value) === direction &&
+          (!name.startsWith('TRAILING') || value >= 1.25);
         for (const [u, step] of [[left - 3, 7], [left + span - 1, -7]]) {
           assert.equal(hasStroke(page, u, base, u, end), visible, key + ' travel');
           assert.equal(hasStroke(page, u, end, u + step, end), visible, key + ' cap');
@@ -157,6 +167,10 @@ for (const [name, x, y, width, travel] of surfaces) {
     }
     if (Number.isFinite(value)) {
       const mark = page.fills.find(([u,v]) => x === u && y === v);
+      if (value === 0 || (name.startsWith('TRAILING') && value < 1.25)) {
+        assert.equal(mark, undefined);
+        continue;
+      }
       assert.equal(mark[4], green);
       assert.equal(mark[3], (value < 0 ? -1 : 1) * Math.sign(travel) *
         Math.max(3, Math.abs(value * travel / 100)));
@@ -168,17 +182,17 @@ for (const [name, x, y, width, travel] of surfaces) {
 const gear = page => page.fills.filter(([x,y]) => y > 560);
 assert.deepEqual(gear(hot), [
   [383, 583, 34, 34, green],
-  [354, 631, 40, 40, green], [354, 683, 40, 40, green],
-  [406, 631, 40, 40, green], [406, 683, 40, 40, green],
+  [354, 631, 40, 40, green], [354, 693, 40, 40, green],
+  [406, 631, 40, 40, green], [406, 693, 40, 40, green],
 ]);
 assert.deepEqual(gear(cfg), gear(hot).slice(0, 3));
 const partial = render(6, { 'GEAR LEFT POSITION': 0, 'GEAR CENTER POSITION': 1000, 'GEAR RIGHT POSITION': 53 });
-assert.deepEqual(gear(partial), [[406, 631, 40, 40, red], [406, 683, 40, 40, red]]);
+assert.deepEqual(gear(partial), [[406, 631, 40, 40, red], [406, 693, 40, 40, red]]);
 assert.deepEqual(partial.at(600), ['?']);
 
 function configFlaps(handle, left, right) {
   return render(6, {
-    'FLAPS HANDLE INDEX': handle,
+    'FLAPS HANDLE INDEX': handle, 'L:RR17_FLAP_INDEX': 68,
     'TRAILING EDGE FLAPS LEFT PERCENT': left,
     'TRAILING EDGE FLAPS RIGHT PERCENT': right,
     'LEADING EDGE FLAPS LEFT PERCENT': 100,
@@ -191,24 +205,25 @@ function configFlaps(handle, left, right) {
 }
 for (let n = 0; n <= 5; n++) {
   const extension = configFlaps(n, n * 20, n * 20);
-  const label = ['UP', '8\u00b0', '16\u00b0', '24\u00b0', '32\u00b0', 'FULL'][n];
+  const label = ['UP', 'UP', '1/2', '1/2', '3/4', 'FULL'][n];
   assert.deepEqual(extension.at(454), ['FLAPS ' + label]);
-  assert.deepEqual(extension.at(488), ['INDEX NOT BUILT']);
+  assert.deepEqual(extension.at(488), ['INDEX 68']);
 }
 const moving = configFlaps(5, 60, 60);
-assert.deepEqual(moving.at(454), ['FLAPS 24\u00b0']);
-assert.deepEqual(moving.at(488), ['INDEX NOT BUILT']);
-assert.deepEqual(moving.outlines, [228, 286, 460, 518].map(x => [x, 381, 54, 40, green]));
-assert.deepEqual(moving.fills.filter(r => r[1] === 381), [228, 286, 460, 518].map(x => [x, 381, 54, 24, green]));
-assert.deepEqual(moving.fills.filter(r => r[1] === 372), [[128, 372, 84, 10, green], [588, 372, 84, -10, green]]);
-assert.deepEqual(moving.fills.filter(r => r[1] === 511),
-  [201, 236, 271, 306, 468, 503, 538, 573].map(x => [x, 511, 22, 22, green]));
+assert.deepEqual(moving.at(454), ['FLAPS FULL']);
+assert.deepEqual(moving.at(458), ['L 24\u00b0', 'R 24\u00b0']);
+assert.deepEqual(moving.at(488), ['INDEX 68']);
+assert.deepEqual(moving.outlines, []);
+assert.deepEqual(moving.fills.filter(r => r[1] === 381), [234, 291, 456, 513].map(x => [x, 381, 53, 20.4, green]));
+assert.deepEqual(moving.fills.filter(r => r[1] === 372), [[144, 372, 74, 8.5, green], [582, 372, 74, -8.5, green]]);
+assert.deepEqual(moving.fills.filter(r => r[1] === 512),
+  [202, 237, 272, 307, 464, 499, 534, 569].map(x => [x, 512, 29, 20, green]));
 const slats = render(6, {'LEADING EDGE FLAPS LEFT PERCENT': 0, 'LEADING EDGE FLAPS RIGHT PERCENT': 50});
-assert.equal(slats.outlines.filter(r => r[1] === 511 && r[4] === muted).length, 8);
-assert.deepEqual(slats.fills.filter(r => r[1] === 522), [468, 503, 538, 573].map(x => [x, 522, 22, 11, green]));
-assert.deepEqual(configFlaps(5, 80, 100).at(454), ['FLAPS L 32\u00b0  R FULL']);
-assert.deepEqual(configFlaps(5, NaN, 100).at(454), ['FLAPS L ---  R FULL']);
-assert.deepEqual(configFlaps(5, 99.9, 100).at(454), ['FLAPS L 40\u00b0  R FULL']);
+assert.deepEqual(slats.outlines, [464, 499, 534, 569].map(x => [x, 512, 29, 20, green]));
+assert.deepEqual(slats.fills.filter(r => r[1] === 512), []);
+assert.deepEqual(configFlaps(5, 80, 100).at(458), ['L 32\u00b0', 'R 40\u00b0']);
+assert.deepEqual(configFlaps(5, NaN, 100).at(458), ['L ---', 'R 40\u00b0']);
+assert.deepEqual(configFlaps(5, 99.9, 100).at(458), ['L 40\u00b0', 'R 40\u00b0']);
 assert.deepEqual(configFlaps(9, 101, -5).at(454), ['FLAPS ---']);
 assert.equal(configFlaps(9, 101, -5).outlines.length, 0);
 
@@ -225,13 +240,13 @@ const eprSignals = {
 };
 const epr = render(3, eprSignals);
 assert.deepEqual(epr.outlines.filter(r => r[1] === 211), centers.map(x => [x - 11, 211, 22, 400, white]));
-assert.deepEqual(epr.fills, [[118, 551, 16, 60, green],[277, 391, 16, 220, green],[507, 211, 16, 400, yellow]]);
+assert.deepEqual(epr.fills, [[118, 551, 16, 60, green],[277, 391, 16, 220, green],[507, 211, 16, 400, green]]);
 assert(epr.labels.includes('N1'));
 for (const [ratios, colors] of [
   [[1.69,1.695,1.4,1.6], [green,green,green,green]],
-  [[1.70,1.69,1.71,1.6], [yellow,green,yellow,green]],
-  [[1.7,1.7,1.7,1.7], [yellow,yellow,yellow,yellow]],
-  [[1.7,1.6,1.7,1.5], [yellow,green,yellow,green]],
+  [[1.70,1.69,1.71,1.6], [green,green,yellow,green]],
+  [[1.7,1.7,1.7,1.7], [green,green,green,green]],
+  [[1.7,1.6,1.7,1.5], [green,green,green,green]],
 ]) {
   const signals = { 'L:C17_ENG_SET_EPR':1.7, 'L:C17_THR_MODE':4 };
   ratios.forEach((v,i) => signals['TURB ENG PRESSURE RATIO:' + (i+1)] = v);
@@ -252,7 +267,7 @@ for (let n = 9; n <= 18; n++) {
   assert.equal(ticks.length,4);
 }
 const dark = render(3, { 'L:C17_THR_MODE':4 });
-assert.deepEqual(dark.at(117), ['---']);
+assert.deepEqual(dark.at(117), []);
 assert(!dark.labels.some(v => ['UNLK','REV','MAX'].includes(v)));
 assert.equal(dark.fills.length, 0);
 for (const [i,label] of ['MAN','DRT','MCT','INT','MAX'].entries()) {
@@ -265,7 +280,7 @@ for (const [i,label] of ['MAN','DRT','MCT','INT','MAX'].entries()) {
   const signals = {
     'L:C17_ENG_SET_EPR': 1.6,
     'L:AP N1 rating display': 1.35,
-    'TURB ENG N1:1': 100,
+    'TURB ENG N1:1': 100, 'GENERAL ENG THROTTLE LEVER POSITION:1': 100,
     'GENERAL ENG EXHAUST GAS TEMPERATURE:2': 661,
   };
   const state = { seconds: 200 };
@@ -273,10 +288,10 @@ for (const [i,label] of ['MAN','DRT','MCT','INT','MAX'].entries()) {
   assert(shown.labels.includes('RATING  1.60'));
   assert(shown.labels.includes('MAX EGT  661°C'));
   state.seconds += 61;
-  assert(render(mode, signals, state).labels.includes('HI N1 ELAPSED 01:01'));
+  assert(render(mode, signals, state).labels.includes('MAX THR TIME REM 03:59'));
   signals['L:C17_ENG_SET_EPR'] = 0;
   assert(render(mode, signals).labels.includes('RATING  1.35'));
-  assert(render(mode, {}).labels.includes('RATING  NOT SET'));
+  assert(render(mode, {}).labels.includes('***'));
 }
 // Expanded ENG. The four physical columns and the centre stack stay in
 // place even if individual senders are missing or a reverser is stowed.
@@ -316,7 +331,7 @@ for (const page of [expanded,empty]) {
   assert.deepEqual(labels.map(t=>[t.y,t.value]), centerLabels);
   assert(labels.every(t=>t.color===white && t.align==='center'));
   assert(!page.text.some(t=>t.color===green && /^[1-4]$/.test(t.value)));
-  assert(!page.labels.some(t=>/ELAPSED|\d\d:\d\d|---|NOT SET/.test(t)));
+  assert(!page.labels.some(t=>/ELAPSED|---|NOT SET/.test(t)));
   assert(!page.strokes.some(({path:[a,b]})=>b && Math.abs(b[1]-a[1])>700 && a[2]===b[2]));
   for (const x of centers) for (const y of [268,434,600]) {
     const arcs = page.strokes.filter(({path:[p]})=>p[0]==='arc' && p[1]===x && p[2]===y);
@@ -356,11 +371,11 @@ for (const [,x,y,r] of caps) {
     assert(top-(y+r+2) >= 12, 'Header touches the reverser at '+x);
   }
 }
-assert(expanded.text.some(t=>/^LIMIT\s+1\.70$/.test(t.value) && t.color===white));
+assert(expanded.text.some(t=>t.value==='LIMIT' && t.color===white));
 assert(expanded.text.some(t=>/^RATING\s+1\.60$/.test(t.value) && t.color===cyan));
 const mirror = render(4,{...expandedSignals,'L:C17_ENG_SET_EPR':0});
 assert(mirror.text.some(t=>/^RATING\s+1\.35$/.test(t.value) && t.color===cyan));
-assert.deepEqual(values(expanded,182).map(t=>[t.x,t.value,t.color]), [[126,'1.29',white],[285,'1.71',yellow]]);
+assert.deepEqual(values(expanded,182).map(t=>[t.x,t.value,t.color]), [[126,'1.29',white],[285,'1.71',white]]);
 assert.deepEqual(values(expanded,706).map(t=>[t.x,t.value,t.color]), [[126,'4130',white]]);
 for (const [y, readings, colors] of [
   [268, ['83.6','100.6','14.7'], [white,red,yellow]],
@@ -400,7 +415,7 @@ assert(!belowLimit.labels.some(s=>s.includes('MAX EGT')));
 clock.seconds += 61;
 const overLimit = render(4,{...expandedSignals,'GENERAL ENG EXHAUST GAS TEMPERATURE:2':661},clock);
 assert(overLimit.text.some(t=>/^MAX EGT\s+661/.test(t.value) && t.value.endsWith(celsius) && t.color===red));
-assert(!overLimit.labels.some(t=>/ELAPSED|\d\d:\d\d/.test(t)));
+assert(overLimit.labels.includes('TIME REM 03:59'));
 // Check text bounds, including the clearance between the header and EPR.
 for (const page of [expanded,empty,overLimit,unlocked,fullHeader]) {
   const bounds = [];

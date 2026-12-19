@@ -13,7 +13,7 @@ function draw(g: CanvasRenderingContext2D, read: SimRead, surface: object) {
     D = Math.PI / 180,
     diff = (x) => (((x % 360) + 540) % 360) - 180;
   g.clearRect(0, 0, 1170, 1280);
-  if (!yes('CIRCUIT ON:81') || yes('L:C17_HUD_DISABLE') || !num('L:C17_HUD_CNTRL', 'enum')) return;
+  if (!yes('CIRCUIT ON:81') || (yes('L:C17_HUD_DISABLE') && yes('L:RR17_HUD_CP_STOW')) || !num('L:C17_HUD_CNTRL', 'enum')) return;
   g.save();
   try {
     g.translate(0, 55);
@@ -46,6 +46,13 @@ function draw(g: CanvasRenderingContext2D, read: SimRead, surface: object) {
       for (let j = 0; j < 2; j++) {
         let a = x + j * 3 * d;
         l(a, y - 5, a + d * 5, y, a, y + 5);
+      }
+    }
+    // Both combiners share the HUD texture. Mechanical visibility is per lens.
+    if ((yes('L:RR17_P_MCP_TEST') && !yes('L:C17_HUD_DISABLE')) ||
+        (yes('L:RR17_CP_MCP_TEST') && !yes('L:RR17_HUD_CP_STOW'))) {
+      for (const [x,y] of [[34,180],[180,151],[326,180]]) {
+        l(x-12,y,x+12,y); l(x,y-12,x,y+12);
       }
     }
     if (yes('L:C17_HUD_TEST')) {

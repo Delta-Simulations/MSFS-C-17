@@ -250,7 +250,10 @@ console.log(
 // Optional read-only geometry verification against the owner's original 4.7.0 buffer.
 if (process.argv[2]) {
   const source = fs.readFileSync(process.argv[2]);
-  const patched = transform.remap(g, source);
+  const patched = transform.remap({...g,buffers:[{...g.buffers[0],byteLength:source.length}]}, source);
+  const full=require('../source/display-tester.cjs').buffer(g,patched);
+  assert.equal(full.length,g.buffers[0].byteLength);
+  assert(full.subarray(0,patched.length).equals(patched));
   const data = new DataView(patched.buffer, patched.byteOffset, patched.length);
   const restored = Buffer.from(patched);
   let total = 0;
