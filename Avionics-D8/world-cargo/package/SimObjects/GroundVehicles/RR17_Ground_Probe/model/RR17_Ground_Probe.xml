@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ModelInfo version="1.1" guid="{ffdd355f-d410-56b3-b8ec-48d97d7d9a2a}">
+  <LODS>
+    <LOD minSize="0" ModelFile="RR17_Ground_Probe.gltf"/>
+  </LODS>
+</ModelInfo>
