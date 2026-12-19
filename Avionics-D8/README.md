@@ -26,7 +26,7 @@ The [paint build](paint-8k/README.md) and the [personal audio build](sound-pack/
 
 The optional [Charleston 07-7187 livery](paint-8k/README.md) can be built separately. The livery builder uses an existing copy of the Delta aircraft to generate three 8K textures and a standalone variation. Installing this overlay alone leaves all existing paint selections in place.
 
-Download the Avionics-D8 folder, including the assets, overlay and source subfolders. Use Node.js 24 on Windows. Close MSFS and run these commands from this directory, substituting the path to your installed aircraft folder containing manifest.json.
+Download the entire Avionics-D8 folder, including assets, overlay, source and world-cargo. For GRP obstacle data, prepare the [optional database](#optional-ground-references) before installing. Use Node.js 24 on Windows. Close MSFS and run these commands from this directory, substituting the path to your installed aircraft folder containing manifest.json.
 
     node install.cjs "D:\Community\deltasimulations-c17" --check
     node install.cjs "D:\Community\deltasimulations-c17"
@@ -193,4 +193,11 @@ The test airports and procedures use synthetic fixtures. The live simulator supp
 
 GRP on ND MAP or CHART enables the local vertical obstruction layer at 80 NM and below. DATA adds obstacle class and elevation in feet MSL. DCLT suppresses the layer. This uses the FE corridor in the flight manual on page 1-495 and limits the display to 125 nearby obstructions before decluttering. It has no effect on TAWS thresholds, alerts or aircraft controls. A missing file or an area with no nearby database tiles shows NO DATA VO. Coverage within each tile may be incomplete.
 
-The static source is the [FAA Digital Obstacle File](https://aeronav.faa.gov/Obst_Data/DOF_261122.zip) dated November 22, 2026. The U.S. subset contains 643,346 records. This simulator snapshot is unsuitable for real navigation. Run `python Avionics-D8/source/build-obstacles.py DOF_261122.zip VO.js` to reproduce the local data file. For a custom package build, put the result at `html_ui/Pages/VCockpit/Instruments/C17/RR17_D1/VO.js` and include it in that package's layout. The cockpit installer leaves this optional database out.
+The static source is the [FAA Digital Obstacle File](https://aeronav.faa.gov/Obst_Data/DOF_261122.zip) dated November 22, 2026. The U.S. subset contains 643,346 records. This simulator snapshot is unsuitable for real navigation. The archive and generated data stay local. To include this layer, download that edition and run the following in `Avionics-D8`. Change the example paths to match your files. Close MSFS before installing.
+
+    python source/build-obstacles.py "D:\data\DOF_261122.zip" "D:\data\VO.js"
+    node install.cjs "D:\Community\deltasimulations-c17" "--obstacles=D:\data\VO.js" --check
+    node install.cjs "D:\Community\deltasimulations-c17" "--obstacles=D:\data\VO.js"
+    node install.cjs "D:\Community\deltasimulations-c17" "--obstacles=D:\data\VO.js" --verify
+
+The generator checks the archive hash. The installer checks the generated file against the expected SHA-256 before including it in the aircraft layout, backup and verification. Both simulator profiles support this option. Omitting the flag leaves existing obstacle data untouched. A clean installation without the file will show NO DATA VO when GRP requests obstacles.

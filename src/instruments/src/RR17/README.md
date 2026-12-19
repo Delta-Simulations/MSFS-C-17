@@ -6,6 +6,7 @@
 
 | Area | Start here |
 | --- | --- |
+| Cargo plans and tablet synchronization | [CDU pages](cdu/Airdrop.ts), [tablet interface](efb/Cargo.ts) |
 | CDU pages and keypad | [cdu/index.ts](cdu/index.ts), [Keys.ts](cdu/Keys.ts), [Panel.ts](cdu/Panel.ts) |
 | Facility lookup and duplicate selection | [cdu/Navigation.ts](cdu/Navigation.ts) |
 | SimBrief transfer and procedure parsing | [shared/SimBrief.ts](shared/SimBrief.ts), [Procedures.ts](shared/Procedures.ts) |
@@ -13,6 +14,7 @@
 | Lateral and vertical guidance | [Guidance.ts](fms/Guidance.ts), [Motion.ts](fms/Motion.ts), [Vertical.ts](fms/Vertical.ts) |
 | Calculated path and ND | [Path.ts](fms/Path.ts), [RouteReader.ts](shared/RouteReader.ts), [Navigation.ts](mfd/Navigation.ts) |
 | MFD, PFD, engine, terrain and radar | [mfd/index.ts](mfd/index.ts), [Primary.ts](mfd/Primary.ts), [Systems.ts](mfd/Systems.ts), [Layers.ts](mfd/Layers.ts) |
+| MFD controls and overlays | [Controls](mfd/Controls.ts), [traffic](mfd/Traffic.ts), [SKE](mfd/Station.ts), [TAWS](mfd/Taws.ts), [obstacles](mfd/Obstacles.ts) |
 | NAV DISPLAY and receiver data | [shared/NavDisplay.ts](shared/NavDisplay.ts) |
 | Cockpit clocks and DIST windows | [clock/index.ts](clock/index.ts), [Display.ts](clock/Display.ts), [model and buffer mapping](../../../../Avionics-D8/source/auxiliary.cjs) |
 | HUD and tablet | [hud/index.ts](hud/index.ts), [Map.ts](efb/Map.ts), [Routes.ts](efb/Routes.ts) |
@@ -30,7 +32,7 @@ npm run build:d8
 npm run test:d8
 ```
 
-The [builder](../../../../Avionics-D8/build.cjs) uses a separate entry list because these gauges register themselves with Coherent. Each output is a self-contained ES2017 script. `npm run check:d8` type-checks and compares all 14 outputs with the overlay without writing to it. `npm run test:d8` also checks instrument registration, motion, terrain texture validation, route loading, edits and guidance against synthetic inputs. These commands leave the installed aircraft untouched.
+The [builder](../../../../Avionics-D8/build.cjs) uses a separate entry list because these gauges register themselves with Coherent. Each output is a self-contained ES2017 script. `npm run check:d8` type-checks and compares all 16 outputs with the overlay without writing to it. `npm run test:d8` also checks instrument registration, motion, terrain texture validation, route loading, edits and guidance against synthetic inputs. These commands leave the installed aircraft untouched.
 
 Keep the Microsoft runtime SDKs, Natural Earth atlas and licensed QR code library as vendor JavaScript. The pedestal model builder and tests run in Node. See the [overlay instructions](../../../../Avionics-D8/README.md) for installation and live validation.
 

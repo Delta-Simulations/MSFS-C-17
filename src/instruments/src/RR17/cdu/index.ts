@@ -7,6 +7,13 @@ import { progressRows, readFms } from './FlightPlan';
 import { drawPanel } from './Panel';
 import { Airdrop } from './Airdrop';
 import { rrRouteTools } from '../shared/SimBrief';
+
+// The D2 request and D3 feedback slots are one-based. Legacy MFDX only has
+// one MAP enum, even though the ND buttons select two separate map formats.
+const mfdLabels = ['OFF', 'PFD', 'CMP', 'MAP', 'ENG', 'EXP', 'OIL', 'CFG', 'CHT', 'TFC', 'SKE', 'WXR', 'CTR'];
+const legacyMfdMode = (slot: number) => slot === 12 ? 2 : slot - 1;
+const nextNdMode = (mode: number) => mode === 2 ? 1 : mode === 1 ? 7 : mode === 7 ? 11 : 2;
+
 export function registerCdu(head: 1 | 2 | 3 | 4, tag: 'LWR_P' | 'LWR_CP' | 'UPR_P' | 'UPR_CP') {
   // Simulator only. No implicit autopilot command on import, validation or execution.
   // A cockpit key may request a GPS source or NAV hold only for a verified route.
@@ -655,10 +662,11 @@ export function registerCdu(head: 1 | 2 | 3 | 4, tag: 'LWR_P' | 'LWR_CP' | 'UPR_
         'SELECT MFD',
         async () => {
           await this.io.put(slot, 'number', mode);
-          await this.io.put('L:MFDX' + mfd + ' mode', 'enum', mode - 1);
+          await this.io.put('L:MFDX' + mfd + ' mode', 'enum', legacyMfdMode(mode));
         },
         () => {
-          this.skeRestore = !restore && current >= 1 && current <= 11 ? current : undefined;
+          this.skeRestore = !restore && Number.isInteger(current) && current >= 1 && current < mfdLabels.length
+            ? current : undefined;
         }
       );
     }
@@ -1530,11 +1538,7 @@ export function registerCdu(head: 1 | 2 | 3 | 4, tag: 'LWR_P' | 'LWR_CP' | 'UPR_
               row === 1
                 ? 0
                 : row === 2
-                  ? prev === 2
-                    ? 1
-                    : prev === 1
-                      ? 7
-                      : 2
+                  ? nextNdMode(prev)
                   : row === 3
                     ? prev === 3
                       ? 4
@@ -1546,7 +1550,7 @@ export function registerCdu(head: 1 | 2 | 3 | 4, tag: 'LWR_P' | 'LWR_CP' | 'UPR_
               'SELECT MFD',
               async () => {
                 await io.put(slot, 'number', mode + 1);
-                await io.put('L:MFDX' + d + ' mode', 'enum', mode);
+                await io.put('L:MFDX' + d + ' mode', 'enum', legacyMfdMode(mode + 1));
                 return 'MFD ' + d + ' REQUEST';
               },
               (m) => (this.msg = m)
@@ -2216,27 +2220,25 @@ export function registerCdu(head: 1 | 2 | 3 | 4, tag: 'LWR_P' | 'LWR_CP' | 'UPR_
         ];
       } else if (p === 'SKE') {
         const { mfd, shown, current } = this.skeDisplay();
-        const names = ['OFF', 'PFD', 'CMP', 'MAP', 'ENG', 'EXP', 'OIL', 'CFG', 'CHT', 'TFC', 'SKE', 'WXR'];
         title = 'STATION KEEPING';
         rows = [
           ['NO LINK', '', 'SKE SOURCE'],
-          ['MFD ' + mfd, shown === null ? 'NO REPORT' : names[shown] || 'ERR', 'ON SIDE', 'DISPLAY'],
+          ['MFD ' + mfd, shown === null ? 'NO REPORT' : mfdLabels[shown] || 'ERR', 'ON SIDE', 'DISPLAY'],
           ['<SHOW SKE', this.skeRestore && current === 10 ? 'RESTORE>' : ''],
           [],
           [],
           ['<RETURN', 'INDEX>'],
         ];
       } else if (p === 'SELECTMFD') {
-        const d = side === 1 ? 1 : 3,
-          names = ['PFD', 'CMP', 'MAP', 'ENG', 'EXP', 'OIL', 'CFG', 'CHT', 'TFC', 'SKE', 'WXR'];
+        const d = side === 1 ? 1 : 3;
         const state = (i) => {
           const slot = r('L:RR17_D2_MFD' + i, 'number'),
             shown = r('L:RR17_D3_SHOWN_' + i, 'number'),
             age =
               ((Math.floor(Date.now() / 1000) % 1000000) - r('L:RR17_D3_LIVE_' + i, 'number') + 1000000) %
               1000000;
-          const cmd = slot > 0 ? slot - 1 : [0, 0, 3, 6, 0][i];
-          return names[cmd] + '/' + (age > 4 ? '---' : shown === 0 ? 'OFF' : names[shown - 1] || 'ERR');
+          const cmd = slot > 0 ? slot : [0, 1, 4, 7, 1][i];
+          return (mfdLabels[cmd] || 'ERR') + '/' + (age > 4 ? '---' : mfdLabels[shown] || 'ERR');
         };
         title = 'MFD ' + d + '      MFD ' + (d + 1);
         rows = [
@@ -2269,6 +2271,7 @@ export function registerCdu(head: 1 | 2 | 3 | 4, tag: 'LWR_P' | 'LWR_CP' | 'UPR_
                   'TRAFFIC',
                   'SKE',
                   'WX RADAR',
+                  'CENTER MAP',
                 ][z] || '---',
           ],
           [

@@ -27,6 +27,32 @@ for (const bad of [
   assert.throws(() => parseArgs(bad));
 }
 
+const { target: obstacleTarget, readObstacles } = require('../source/obstacle-file.cjs');
+for (const sim of ['2020', '2024']) {
+  for (const mode of ['--check', '--verify']) {
+    const file = 'local data/VO.js';
+    assert.deepEqual(parseArgs(['--sim=' + sim, '--obstacles=' + file, 'root', mode]),
+      { sim, mode, root: 'root', obstacles: file });
+  }
+}
+assert.throws(() => parseArgs(['root', '--obstacles=  ']));
+assert.throws(() => parseArgs(['root', '--obstacles=a', '--obstacles=b']));
+assert.throws(() => readObstacles(__filename), /Expected the generated/);
+const temp = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'rr17-vo-'));
+const wrong = path.join(temp, 'bad.js');
+try {
+  fs.writeFileSync(wrong, Buffer.alloc(5804462));
+  assert.throws(() => readObstacles(wrong), /Unexpected VO.js contents/);
+} finally {
+  if (fs.existsSync(wrong)) fs.unlinkSync(wrong);
+  fs.rmdirSync(temp);
+}
+assert.equal(obstacleTarget, 'html_ui/Pages/VCockpit/Instruments/C17/RR17_D1/VO.js');
+if (process.env.RR17_TEST_OBSTACLES) {
+  assert.equal(readObstacles(process.env.RR17_TEST_OBSTACLES).length, 5804462);
+  console.log('Verified the optional GRP database against the pinned FAA edition');
+}
+
 // In-memory directories only. No user profile reads or writes and no installer invocation.
 const top = path.resolve('sample users');
 const env = { APPDATA: path.join(top, 'Roaming'), LOCALAPPDATA: path.join(top, 'Local') };
