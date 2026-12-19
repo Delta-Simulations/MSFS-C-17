@@ -1,0 +1,134 @@
+<Gauge Name="AIRDROP_SYS" Version="2.0">
+  <!-- Delta C-17. The EFB and CDUs share these two payload stations. -->
+  <Element>
+    <Select><Value>
+      (L:C17_PAYLOAD_MODE, enum) 1 ==
+      (A:PAYLOAD STATION WEIGHT:3, pounds) 10000 &gt;= and
+      (A:PAYLOAD STATION WEIGHT:4, pounds) 10000 &gt;= and
+      (&gt;L:RR17_AD_LOADED, bool)
+
+      (A:CIRCUIT ON:65, bool) (L:C17_AD_ADS_ARMED, bool) and
+      (L:C17_CargoDoor_POS, enum) 50 != and
+      (L:C17_AD_CARGO_DROPPABLE, bool)
+      (L:RR17_AD_LOADED, bool) (L:C17_AD_GreenLT, bool) and or and
+      (L:RR17_AD_RUNNING, bool) ! and
+      (&gt;L:C17_AD_Autodrop, bool)
+      (L:C17_AD_Autodrop, bool) if{ 0 (&gt;L:C17_AD_ADS_ARMED, bool) }
+
+      (A:CIRCUIT ON:65, bool) (L:C17_AD_ADS_ARMED, bool) and
+      (L:RR17_AD_LOADED, bool) and
+      (L:C17_CargoDoor_POS, enum) 50 == and
+      (A:SIM ON GROUND, bool) ! and
+      (&gt;L:RR17_AD_READY, bool)
+    </Value></Select>
+  </Element>
+
+  <!-- Retain the existing automatic mode and cues. A blank GPS leg is not a command. -->
+  <Element>
+    <Select><Value>
+      (A:CIRCUIT ON:65, bool) (L:C17_AD_ADS_ARMED, bool) and
+      (L:C17_AD_MODE, bool) 0 == and
+      (L:C17_AD_ACTIVE, bool) and (L:C17_AD_DirTo, bool) 1 == and
+      (L:RR17_AD_RUNNING, bool) ! and
+      (A:GPS IS ACTIVE WAY POINT, bool) and
+      (L:C17_AD_DROP_WP, number) 0 &gt; and
+      (L:C17_AD_DROP_WP, number) (A:GPS FLIGHT PLAN WP COUNT, number) &lt;= and
+      (L:C17_AD_DROP_WP, number) (A:GPS FLIGHT PLAN WP INDEX, number) == and
+      (&gt;L:RR17_AD_AUTO, bool)
+
+      (L:RR17_AD_AUTO, bool) (A:GPS WP ETE, seconds) 1800 == and (&gt;L:AD_Minute_30, bool)
+      (L:RR17_AD_AUTO, bool) (A:GPS WP ETE, seconds) 1200 == and (&gt;L:AD_Minute_20, bool)
+      (L:RR17_AD_AUTO, bool) (A:GPS WP ETE, seconds) 600 == and (&gt;L:AD_Minute_10, bool)
+      (L:RR17_AD_AUTO, bool) (A:GPS WP ETE, seconds) 360 == and (&gt;L:AD_Minute_6, bool)
+      (L:RR17_AD_AUTO, bool) (A:GPS WP ETE, seconds) 59 &gt; (A:GPS WP ETE, seconds) 61 &lt; and and (&gt;L:C17_AD_1Min, bool)
+      (L:RR17_AD_AUTO, bool) (A:GPS WP ETE, seconds) 30 == and (&gt;L:C17_AD_30Sec, bool)
+      (L:RR17_AD_AUTO, bool) (A:GPS WP ETE, seconds) 10 == and (&gt;L:C17_AD_10Sec, bool)
+      (L:RR17_AD_AUTO, bool) (A:GPS WP ETE, seconds) 5 == and (&gt;L:C17_AD_5Sec, bool)
+      (L:RR17_AD_AUTO, bool) (A:GPS WP ETE, seconds) 4 == and (&gt;L:C17_AD_4Sec, bool)
+      (L:RR17_AD_AUTO, bool) (A:GPS WP ETE, seconds) 3 == and (&gt;L:C17_AD_3Sec, bool)
+      (L:RR17_AD_AUTO, bool) (A:GPS WP ETE, seconds) 2 == and (&gt;L:C17_AD_2Sec, bool)
+      (L:RR17_AD_AUTO, bool) (A:GPS WP ETE, seconds) 1 == and (&gt;L:C17_AD_1Sec, bool)
+
+      (L:RR17_AD_AUTO, bool) (L:RR17_AD_READY, bool) and
+      (A:GPS WP ETE, seconds) 0 == and
+      (A:GPS WP DISTANCE, meters) 0 &gt;= and
+      (A:GPS WP DISTANCE, meters) 100 &lt; and
+      if{ 1 (&gt;L:C17_AD_GreenLT, bool) }
+    </Value></Select>
+  </Element>
+
+  <!-- Both JUMP/REL buttons and automatic mode enter the same one-shot playback. -->
+  <Element>
+    <Select><Value>
+      (L:RR17_AD_RUNNING, bool) !
+      if{
+        0 (&gt;L:RR17_AD_FRAME, number)
+        0 (&gt;L:C17_AD_MAN_DZ_TIME, seconds)
+        (L:RR17_AD_READY, bool) (L:C17_AD_GreenLT, bool) and
+        if{
+          (E:SIMULATION TIME, seconds) (&gt;L:RR17_AD_START, seconds)
+          (E:ZULU TIME, seconds) (&gt;L:C17_AD_TIME_GREENLT, seconds)
+          1 (&gt;L:RR17_AD_RUNNING, bool)
+          0 (&gt;L:RR17_AD_DEBITED, bool)
+          0 (&gt;L:C17_AD_AmberLT, bool)
+          0 (&gt;L:C17_AD_DirTo, bool)
+          0 (&gt;L:C17_AD_ACTIVE, bool)
+        } els{
+          0 (&gt;L:C17_AD_GreenLT, bool)
+          (A:CIRCUIT ON:65, bool) (L:C17_AD_ADS_ARMED, bool) and
+          (L:RR17_AD_LOADED, bool) and !
+          if{ 0 (&gt;L:C17_AD_AmberLT, bool) }
+          (L:C17_AD_AmberLT, bool) (&gt;L:C17_AD_CHUTE_ARMED, bool)
+          (L:C17_AD_CHUTE_ARMED, bool) (&gt;A:LIGHT RECOGNITION:5, bool)
+          0 (&gt;A:LIGHT RECOGNITION:6, bool)
+          0 (&gt;L:C17_AD_DROGUE_VIS, bool)
+        }
+      }
+
+      (L:RR17_AD_RUNNING, bool)
+      if{
+        (E:SIMULATION TIME, seconds) (L:RR17_AD_START, seconds) -
+        (&gt;L:C17_AD_MAN_DZ_TIME, seconds)
+
+        (* Stop on a clock reset, a cancelled pre-exit release, or after showing frame 530. *)
+        (L:C17_AD_MAN_DZ_TIME, seconds) 0 &lt;
+        (L:RR17_AD_READY, bool) ! (L:C17_AD_GreenLT, bool) ! or
+        (L:RR17_AD_DEBITED, bool) ! and or
+        (L:RR17_AD_FRAME, number) 530 &gt;= or
+        if{
+          (L:RR17_AD_DEBITED, bool) ! if{ 0 (&gt;L:RR17_AD_FRAME, number) }
+          0 (&gt;L:RR17_AD_RUNNING, bool)
+          0 (&gt;L:C17_AD_GreenLT, bool)
+          0 (&gt;L:C17_AD_TIME_GREENLT, seconds)
+          0 (&gt;L:C17_AD_MAN_DZ_TIME, seconds)
+          0 (&gt;L:C17_AD_CHUTE_ARMED, bool)
+          0 (&gt;A:LIGHT RECOGNITION:5, bool)
+          0 (&gt;A:LIGHT RECOGNITION:6, bool)
+          0 (&gt;L:C17_AD_DROGUE_VIS, bool)
+        } els{
+          (* Roll at 8 keys per second to the last exit at key 38.
+             Each pair clears 0.375 s apart. Continue at 24 keys/s after 4.75 s. *)
+          (L:C17_AD_MAN_DZ_TIME, seconds) 8 * 38 min
+          (L:C17_AD_MAN_DZ_TIME, seconds) 4.75 - 0 max 24 * +
+          530 min (&gt;L:RR17_AD_FRAME, number)
+          (L:C17_AD_MAN_DZ_TIME, seconds) 18 &lt; (&gt;L:C17_AD_GreenLT, bool)
+          0 (&gt;L:C17_AD_AmberLT, bool)
+
+          (* The last pallet is clear by frame 48. Do not test for a particular render tick. *)
+          (L:RR17_AD_FRAME, number) 48 &gt;= (L:RR17_AD_DEBITED, bool) ! and
+          if{
+            1 (&gt;L:RR17_AD_DEBITED, bool)
+            (A:PAYLOAD STATION WEIGHT:3, pounds) 10000 - 0 max (&gt;A:PAYLOAD STATION WEIGHT:3, pounds)
+            (A:PAYLOAD STATION WEIGHT:4, pounds) 10000 - 0 max (&gt;A:PAYLOAD STATION WEIGHT:4, pounds)
+          }
+          (L:C17_AD_CHUTE_ARMED, bool) (L:C17_AD_MAN_DZ_TIME, seconds) 5 &lt; and
+          (&gt;A:LIGHT RECOGNITION:5, bool)
+          (L:C17_AD_CHUTE_ARMED, bool) (L:C17_AD_MAN_DZ_TIME, seconds) 8 &lt; and
+          (&gt;A:LIGHT RECOGNITION:6, bool)
+          (L:C17_AD_MAN_DZ_TIME, seconds) 5 &gt;= (&gt;L:C17_AD_DROGUE_VIS, bool)
+        }
+      }
+      (L:RR17_AD_LOADED, bool) (L:RR17_AD_RUNNING, bool) or (&gt;L:RR17_AD_VISIBLE, bool)
+    </Value></Select>
+  </Element>
+</Gauge>
