@@ -1,0 +1,76 @@
+# C-17 D8 flight deck, airdrops and landing gear
+
+**Draft for simulator testing.** This proposal builds on `avionics-d8-typescript` at [f57aff4](https://github.com/Im561/MSFS-C-17/commit/f57aff4a18e8d3c2f9c084062b59b84b47f3b4c7). The cockpit overlay, independent cargo package and exterior generator can be reviewed separately. The renders below show the models under studio lighting. In-sim appearance and performance still need a flight test.
+
+| Review area | Start here | What to check |
+| --- | --- | --- |
+| Cockpit | [TypeScript](../src/instruments/src/RR17/) · [cockpit builders](source/) · [test guide](README.md) | Controls on both sides, displays and tablet synchronization |
+| Airdrops | [Cargo 1.0.17](world-cargo/README.md) · [release gauge](overlay/SimObjects/Airplanes/C17/Panel/SYS/C17-SYS-AIRDROP.xml) | One crate per position, visible black canopies and continuous motion through touchdown |
+| Exterior | [Wheel and gear bay generator](landing-gear/README.md) | Ground contact, moving doors, tire rotation and frame time |
+
+## Cockpit controls and displays
+
+| Area | What changes in this proposal |
+| --- | --- |
+| CDU and tablet | Open **INDEX → NEXT PAGE → L5 AIRDROP** on any of the four CDUs. AD01 and AD02 share edits with the in-cockpit tablet. Selection, edits, deletion and reload work in both directions. Each CDU keeps its own scratchpad and page. Recall is read-only. The pages include waypoints, data, ballistics, flight data, progress, chute options, COMBO and HALO. These are simulator planning fields. They do not compute a real release solution. |
+| Left and right controls | Reconnects 24 physical line-select keys on the two lower CDUs, separates the two HUD folding controls and adds seat-specific map selections and secondary-route controls. The HUDs still share display content. The AFCS PNL and DISP tooltips now distinguish the legend and readout dimmers. |
+| Fire and auxiliary panels | The fire loop tests latch for six seconds so one mouse can click A and B in succession. Both must overlap for the common annunciator test. The auxiliary display has power, brightness, keys, a cursor and test indications. Its test page does not simulate a defensive sensor. |
+| Navigation and radar | The radar controls drive mode, test and gain on the MFDs. The normal detent shows WX AUTO. Low and high gain show WX MAN. The full-screen test pattern has a magenta center. WX uses native precipitation and rebinds after a map surface changes. Tilt is an indication only. A clear sweep is valid in dry weather. The sim feed supplies no predictive windshear or turbulence classification. |
+| Maps and TAWS | Updates the forward, centered and chart views, range rings, course and guidance cues, declutter and optional ground references. Low flat terrain stays dark on the ground with **TAWS RWY** selected by weight on wheels. In flight the normal palette returns. The [terrain table](README.md#d8-navigation-and-terrain-revision) gives the bands. The optional obstacle generator requires a separate FAA data file. |
+| Flight and system pages | Each RA/BA button below F/D changes its own primary altitude scale. MIN SET stays separate. ENG and EXP revise EPR tapes, limits, throttle cues and timers. CFG shows trim, spoilers, slats, gear, brake data and selected flap index. The 0–100 index selector sets a reference and leaves the actual flap lever alone. Missing individual brake measurements show dashes. |
+| Traffic and formation | SKE shows available navigation and traffic information. Without a formation link, it reports missing SKE data. TCAS traffic remains distinct. UNABLE RNP requires an active GPS mission and fresh accuracy inputs. |
+| Starter handles | The four starter lenses gain a translucent amber cover, bevel, reflector and bulb maps. The individual lamp channels control the illumination. |
+
+## From ramp to touchdown
+
+| Lines extending | Canopy open | After landing |
+| --- | --- | --- |
+| ![Black parachute streaming behind a crate](review/trailing.webp) | ![Inflated canopy with a long suspension line](review/open.webp) | ![Settled fabric next to a grounded crate](review/landed.webp) |
+
+1. **Rollout.** The aircraft gauge sequences 22 pallets in 11 pairs. The first pair exits at 1.00 second, followed by a pair every 0.375 seconds. The last clears at 4.75 seconds. The gauge accounts for the payload once at animation key 48, about 5.17 seconds after release.
+2. **Separation.** Both cockpit detail models hide the corresponding onboard pallet and chute at each managed exit. The optional MSFS 2024 module preloads a separate object at the moving pallet center. The first 0.65 seconds smooth the transition. The aircraft-relative animation remains available if the module is absent.
+3. **Opening.** The black canopy streams aft, extends its lines and inflates. Opening starts 1.85–2.01 seconds after exit and takes 2.10 seconds. All three airborne detail models default to an open canopy. If animation feedback stays missing or stale above 25 m, the module can try one replacement and keep the original visible until the replacement is ready.
+4. **Descent.** Version 1.0.17 continues writing world position through the last 96 m. The old approach could leave a crate stationary between updates of the slower model animation. The open-canopy descent rate remains 8 m/s. Timing varies slightly between loads, and the dispersed landing positions are retained.
+5. **Landing.** A terrain probe tracks the surface. At touchdown the canopy folds to one side over 1.90 seconds and a grounded model takes over. The module tracks up to four releases in the flight and can restore culled loads. Simulator draw distance and object limits still apply.
+
+## Wheels and gear wells
+
+| Main wheel | Nose wheel |
+| --- | --- |
+| ![Rebuilt main tire and slotted rim](review/main-wheel.png) | ![Nose tire and recessed hub](review/nose-wheel.png) |
+
+The 12 main wheels and two nose wheels have rounded shoulders, four modeled tread grooves, worn rubber, raised sidewall markings, separate hub hardware and valve stems. The existing pivots, spin tracks, steering, contact points and suspension stay in place. A loaded tire can still show a sharp cut at the pavement because the mesh has no dynamic sidewall bulge.
+
+| Main bay and inner doors | Nose bay during extension |
+| --- | --- |
+| ![Main gear well with raised door ribs](review/bay-main.png) | ![Nose bay showing inner panels and lines](review/bay-nose.png) |
+
+![Line bundle with clamps, fittings and identification bands](review/bay-lines.png)
+
+The wells use dedicated materials, metal lines, flexible hoses, brackets, access covers and clamps. Raised ribs and rivets follow eight animated doors. The added plumbing and markings are visual approximations. The active wheel meshes increase from 19,072 to 150,692 triangles. The bays add 36,136 per exterior. The tested exterior has one active detail level, so frame time with multiple aircraft is an open question.
+
+## Integration and evidence
+
+Use **separate aircraft copies** for the two exterior workflows. The cockpit installer expects the original Delta 4.7.0 exterior binary and can select its own `RR17Exterior.gltf`. The gear generator targets supported pre-wheel layouts using `C17.gltf`. Combining those workflows in a single installer remains open. The cargo package requires a matching D8 release gauge and visibility bindings. It builds separately for MSFS 2024.
+
+| Offline check | Result |
+| --- | --- |
+| D8 cockpit | 16 generated gauge outputs and the pedestal assets checked. The regression suite passed with the installed cockpit fixtures, including both native cargo detail models. The installer passed dry runs for the 2020 and 2024 profiles on a local fixture. |
+| Cargo rebuild | The SDK build produced 33 files. All 31 model and configuration files matched the tested package byte for byte. SDK metadata and layout timestamps can vary. |
+| Ramp alignment | Across 22 exits at both cockpit detail levels, the largest center mismatch was 0.49 mm in the offline comparison. |
+| Descent replay against 1.0.15 | At 60 fps with a 15 Hz animation clock, the share of held frames between 80 and 10 m fell from 75% to 0%. The largest step fell from 0.538 m to 0.135 m. All 22 touchdown frames matched. These figures measure a controlled replay. |
+| Canopy fault tests | The mock host exercised missing, delayed and frozen animation feedback as well as failed replacement. The tests checked for duplicate visible crates. The sim can still cull objects independently. |
+| Gear geometry | Both supported exterior layouts passed offline checks. Regeneration of the later three variants matched six model files and eight DDS textures byte for byte. The fixed hardware clearance check sampled 201 gear positions. |
+
+### Flight test checklist
+
+- [ ] Edit AD01 from the tablet and a CDU, switch to AD02, then confirm recall and independent scratchpads. Check both lower CDU key banks, HUD fold controls, fire test and flap index.
+- [ ] Compare dry and rainy WX sweeps, radar test and failure states. Check ground terrain at a flat runway and confirm the airborne palette at liftoff.
+- [ ] Watch the ramp from behind and from the side. Check for overlapping crates, a missing canopy, stutter in the last 100 m and a jump at touchdown. Turn away, return and check the settled loads at different zoom levels.
+- [ ] Compare taxi and takeoff wheel rotation, gear travel and tire contact at different weights. Measure exterior frame time before and after, including a multi-aircraft scene.
+
+### Existing work and separate proposals
+
+The base branch already includes the Charleston 8K paint tools, fan rotation and blur driven by each engine's N1, removal of the inlet vapor effect, spool and takeoff tuning, and earlier cockpit lighting and navigation work. This draft leaves those changes in place. The later cabin sound experiment covers tire roll, pavement joints, panel rattle, mechanical gear travel and takeoff ambience. It remains a separate proposal. No new recordings or sound-pack edits are included. The local roof and air-deflector modifications are also outside this diff.
+
+This project is for Microsoft Flight Simulator only.
