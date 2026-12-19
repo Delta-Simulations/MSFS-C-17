@@ -19,11 +19,15 @@ function profileBytes(sim, relativePath, buffer) {
 }
 
 function parseArgs(argv) {
-  let sim, root, mode;
+  let sim, root, mode, obstacles;
   for (const arg of argv) {
     if (arg === '--sim=2020' || arg === '--sim=2024') {
       assert(!sim, 'Choose exactly one simulator profile');
       sim = arg.slice(6);
+    } else if (arg.startsWith('--obstacles=')) {
+      assert(!obstacles, 'Specify only one local obstacle file');
+      obstacles = arg.slice('--obstacles='.length);
+      assert(obstacles.trim(), 'Expected --obstacles=path/to/VO.js');
     } else if (arg === '--check' || arg === '--verify') {
       assert(!mode, 'Choose only one of --check or --verify');
       mode = arg;
@@ -37,7 +41,7 @@ function parseArgs(argv) {
   }
   sim = sim || '2024';
   assert(root || sim === '2020', 'Supply the MSFS 2024 Delta C-17 aircraft folder');
-  return { sim, root, mode };
+  return obstacles ? { sim, root, mode, obstacles } : { sim, root, mode };
 }
 
 function readManifest(root, io = fs) {

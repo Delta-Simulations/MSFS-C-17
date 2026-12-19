@@ -8,6 +8,20 @@
 | Airdrops | [Cargo 1.0.17](world-cargo/README.md) · [release gauge](overlay/SimObjects/Airplanes/C17/Panel/SYS/C17-SYS-AIRDROP.xml) | One crate per position, visible black canopies and continuous motion through touchdown |
 | Exterior | [Wheel and gear bay generator](landing-gear/README.md) | Ground contact, moving doors, tire rotation and frame time |
 
+## Full CDU and MFD implementation
+
+The [instrument source map](../src/instruments/src/RR17/README.md) links the editable TypeScript. The [build](build.cjs) emits the JavaScript loaded by MSFS. The [panel configuration](overlay/SimObjects/Airplanes/C17/Panel/panel.cfg) assigns the gauges and the [cockpit model](overlay/SimObjects/Airplanes/C17/model/C17INT.xml) connects the hardware controls.
+
+| Instrument | Included in this branch | Review in the simulator |
+| --- | --- | --- |
+| [Four CDUs](../src/instruments/src/RR17/cdu/) | [Upper and lower gauges](overlay/html_ui/Pages/VCockpit/Instruments/C17/RR_CENTER_01/) for both seats, keypad and line-select handling, facility lookup, route drafts, procedures, active and secondary legs, EXEC, progress, performance and airdrop pages | Edit a route on one CDU. Check that the other scratchpads remain independent and all CDUs show the accepted active route after EXEC. |
+| [Four MFDs](../src/instruments/src/RR17/mfd/) | [MFD1 through MFD4](overlay/html_ui/Pages/VCockpit/Instruments/C17/RR17_D1/) with 12 formats across PFD, compass, forward MAP, CHART, centered MAP, traffic, SKE, radar, normal ENG, expanded ENG, oil and CFG | Check seat-specific range, map layers, weather and terrain. Cycle ENG and check the CFG flap index, gear, trim and brake temperatures. |
+| [Shared flight plan](../src/instruments/src/RR17/fms/) | [Shared navigation and traffic](../src/instruments/src/RR17/shared/), [tablet](../src/instruments/src/RR17/efb/) and hidden FMS gauge | Compare the active leg, waypoint and route line on both sides. Edit AD01 or AD02 in the tablet, then change it on a CDU and check both directions. |
+
+**Centered MAP check.** On each CDU select INDEX, R5 MFD MODE, then L5 SELECT. Use L2 or R2 to cycle the selected display through MAP, compass, CHART and centered MAP. The ND bezel button should follow the same order. The command and display fields should settle on CTR/CTR. With centered MAP on MFD 2 or 3, try SKE, L3 SHOW SKE and R3 RESTORE on that side. The same centered view should return. The [regression test](tests/ske-check.cjs) covers all four heads.
+
+**Coverage limits.** The [GRP obstacle layer](README.md#optional-ground-references) uses a separately generated local database. SKE has a display and controls but no formation link. TAC and ETAC have no live guidance feed. The native simulator determines available traffic, weather and terrain data.
+
 ## Cockpit controls and displays
 
 | Area | What changes in this proposal |

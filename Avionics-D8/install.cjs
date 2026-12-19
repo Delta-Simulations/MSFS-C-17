@@ -36,6 +36,11 @@ local.set(secondary,require('./world-cargo/stage-native103.cjs').secondary(
  fs.readFileSync(dest(model+'C17int_LOD01.bin')),
  fs.readFileSync(path.join(src,model+'C17INT.xml'),'utf8')
 ));
+if (options.obstacles) {
+  const { target, readObstacles } = require('./source/obstacle-file.cjs');
+  local.set(target, readObstacles(options.obstacles));
+  console.log('GRP obstacle data included, FAA 11/22/26, simulation only.');
+}
 require('./source/exterior.cjs')(root,local);
 const audio=require('./source/exterior-audio.cjs')(root,local,args.includes('--exterior-audio'));
 files.push(...local.keys());
