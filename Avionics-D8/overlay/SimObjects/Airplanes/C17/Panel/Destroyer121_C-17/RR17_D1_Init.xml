@@ -1,0 +1,33 @@
+<Gauge Name="RR17 D1 MSFS display state" Version="1">
+  <Macro Name="INI1">0 (>L:MFDX1 mode,enum) 6 (>L:MFDX1 MAP Zoom,enum) (A:Fuel total quantity weight,pounds) (>L:Fuel actual quantity,pounds)</Macro>
+  <Macro Name="TMO">(L:thrust max,bool) 0 == if{ (P:Local time,seconds) (>L:thrust max time,seconds) 1 (>L:thrust max,bool) }</Macro>
+  <Macro Name="TMU">0 (>L:thrust max time,seconds) 0 (>L:thrust max,bool)</Macro>
+  <Element>
+    <Select>
+      <Value>(L:MFDX1,bool) 0 == if{ @INI1 1 (>L:MFDX1,bool) }</Value>
+    </Select>
+  </Element>
+  <Element>
+    <Select>
+      <Value>(A:Turb Eng1 corrected N1,percent) (A:Turb Eng2 corrected N1,percent) max (A:Turb Eng3 corrected N1,percent) max (A:Turb Eng4 corrected N1,percent) max 99.5 > (L:thrust max,bool) 0 == &amp;&amp; if{ @TMO } (A:Turb Eng1 corrected N1,percent) (A:Turb Eng2 corrected N1,percent) max (A:Turb Eng3 corrected N1,percent) max (A:Turb Eng4 corrected N1,percent) 90 &lt; (L:thrust max,bool) 1 == &amp;&amp; if{ @TMU }</Value>
+    </Select>
+  </Element>
+  <Macro Name="INI2">3 (>L:MFDX2 mode,enum) 6 (>L:MFDX2 MAP Zoom,enum) 2 (>L:RR17_P_RANGE,enum) 1 (>L:RR17_P_FPL,bool)</Macro>
+  <Element>
+    <Select>
+      <Value>(L:MFDX2,bool) 0 == if{ @INI2 1 (>L:MFDX2,bool) }</Value>
+    </Select>
+  </Element>
+  <Macro Name="INI3">6 (>L:MFDX3 mode,enum) 6 (>L:MFDX3 MAP Zoom,enum) 2 (>L:RR17_CP_RANGE,enum) 1 (>L:RR17_CP_FPL,bool)</Macro>
+  <Element>
+    <Select>
+      <Value>(L:MFDX3,bool) 0 == if{ @INI3 1 (>L:MFDX3,bool) }</Value>
+    </Select>
+  </Element>
+  <Macro Name="INI4">0 (>L:MFDX4 mode,enum) 6 (>L:MFDX4 MAP Zoom,enum)</Macro>
+  <Element>
+    <Select>
+      <Value>(L:MFDX4,bool) 0 == if{ @INI4 1 (>L:MFDX4,bool) }</Value>
+    </Select>
+  </Element>
+</Gauge>

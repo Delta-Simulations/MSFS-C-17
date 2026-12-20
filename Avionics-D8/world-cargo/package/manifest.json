@@ -1,0 +1,15 @@
+{
+  "dependencies": [],
+  "content_type": "MISC",
+  "title": "RR17 C-17 Cargo Visuals",
+  "manufacturer": "",
+  "creator": "RR17",
+  "package_version": "1.0.18",
+  "minimum_game_version": "1.0.0",
+  "release_notes": {
+    "neutral": {
+      "LastUpdate": "Updated descent timing within each frame, matched cargo visibility across touchdown and added a 2.4-second canopy collapse. The 8 m/s descent rate is unchanged.",
+      "OlderHistory": ""
+    }
+  }
+}

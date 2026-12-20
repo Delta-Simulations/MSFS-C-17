@@ -1,0 +1,16 @@
+<?xml version='1.0' encoding='utf-8'?>
+<ModelInfo version="1.1" guid="{72862515-537e-5d28-8573-2481419b7d15}">
+  <LODS>
+    <LOD minSize="4" ModelFile="RR17_Pallet_Packed_LOD0.gltf" />
+    <LOD minSize="0" ModelFile="RR17_Pallet_Packed_LOD1.gltf" />
+  </LODS>
+  <Behaviors Version="2">
+    <Component ID="RR17_Pallet_Packed_Visibility" UpdateFrequencyPreset="RR17_Cargo" Node="RR17_Pallet_Packed">
+      <Visibility Once="False">
+        <Parameter>
+          <Code>(L:1:RR17_CARGO_VISIBLE, number) 0 &gt;</Code>
+        </Parameter>
+      </Visibility>
+    </Component>
+  </Behaviors>
+</ModelInfo>

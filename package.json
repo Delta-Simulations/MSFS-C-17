@@ -2,6 +2,9 @@
     "name": "C17",
     "version": "0.1.0",
     "scripts": {
+        "build:d8": "node Avionics-D8/build.cjs",
+        "check:d8": "node Avionics-D8/build.cjs --check",
+        "test:d8": "npm run check:d8 && node Avionics-D8/tests/run.cjs",
         "build": "rollup -c src/instruments/rollup.config.js",
         "dev": "rollup -wc src/instruments/rollup.config.js"
     },

@@ -1,0 +1,8 @@
+<?xml version='1.0' encoding='utf-8'?>
+<ModelInfo version="1.1" guid="{46ba1e57-ccaa-59d2-831c-367cce712044}">
+  <LODS>
+    <LOD minSize="16" ModelFile="RR17_Pallet_Ground_LOD0.gltf" />
+    <LOD minSize="2.5" ModelFile="RR17_Pallet_Ground_LOD1.gltf" />
+    <LOD minSize="0" ModelFile="RR17_Pallet_Ground_LOD2.gltf" />
+  </LODS>
+</ModelInfo>

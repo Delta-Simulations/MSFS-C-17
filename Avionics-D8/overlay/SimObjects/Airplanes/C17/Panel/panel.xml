@@ -1,0 +1,67 @@
+<PlaneHTMLConfig>
+
+	<Instrument>
+		<Name>RR17_LWR_P</Name>
+		<Electric>
+			<Simvar name="CIRCUIT ON:70" unit="Boolean"/>
+		</Electric>
+	</Instrument>
+	<Instrument>
+		<Name>RR17_LWR_CP</Name>
+		<Electric>
+			<Simvar name="CIRCUIT ON:71" unit="Boolean"/>
+		</Electric>
+	</Instrument>
+
+	<Instrument>
+		<Name>RR17_UPR_P</Name>
+		<Electric>
+			<Simvar name="CIRCUIT ON:72" unit="Boolean"/>
+		</Electric>
+	</Instrument>
+
+	<Instrument>
+		<Name>RR17_UPR_CP</Name>
+		<Electric>
+			<Simvar name="CIRCUIT ON:73" unit="Boolean"/>
+		</Electric>
+		<AlwaysUpdate>True</AlwaysUpdate>
+	</Instrument>
+
+
+	<!-- WT: Sensors -->
+	<Sensors adc-count="1" ahrs-count="1" radar-altimeter-count="1" gps-count="2">
+		<Adc index="1" altimeter="1" airspeed-indicator="1">
+			<Electric>
+				<Simvar name="CIRCUIT ON:72" unit="Boolean" />
+			</Electric>
+		</Adc>
+
+		<Ahrs index="1" attitude-indicator="1" direction-indicator="1">
+			<Electric>
+				<Simvar name="CIRCUIT ON:72" unit="Boolean" />
+			</Electric>
+		</Ahrs>
+
+
+
+		<!--RadarAltimeter
+		index="2">
+			<Electric>
+				<Simvar name="CIRCUIT ON:122" unit="Boolean" />
+			</Electric>
+		</RadarAltimeter-->
+
+		<Gps index="1">
+			<Electric>
+				<Simvar name="CIRCUIT ON:72" unit="Boolean" />
+			</Electric>
+		</Gps>
+		<Gps index="2">
+			<Electric>
+				<Simvar name="CIRCUIT ON:72" unit="Boolean" />
+			</Electric>
+		</Gps>
+	</Sensors>
+
+</PlaneHTMLConfig>

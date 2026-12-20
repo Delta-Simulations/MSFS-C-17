@@ -1,0 +1,14 @@
+  const [hideSatcom, setHideSatcom] = useSimVar('L:RR17_HIDE_SATCOM', 'bool');
+  const satcomButton = jsxRuntime.jsx(Button$1, {
+    size: 'large',
+    variant: hideSatcom ? 'outlined' : 'contained',
+    title: hideSatcom ? 'Fit the aft SATCOM fairing' : 'Remove the aft SATCOM fairing',
+    'aria-pressed': !hideSatcom,
+    onClick: () => setHideSatcom(!hideSatcom),
+    style: {
+      position: 'absolute', left: '555px', top: '478px', width: '200px',
+      boxShadow: '0px 0px 5px rgba(0, 0, 0, 0.699)',
+      backgroundColor: hideSatcom ? '#22262a' : ButtonColour.palette.primary.main
+    },
+    children: 'SATCOM fairing'
+  });
