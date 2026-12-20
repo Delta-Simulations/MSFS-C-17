@@ -10,10 +10,11 @@ function check(name,...args) {
       {stdio:'inherit'});
 }
 for (const test of ['flight','cadence106','readback107','hang111','pause105','arrival117','cloth117']) check(test);
+check('sampling118',...(previous?[previous]:[]));
 if (previous) {
   check('compare116',previous);
   check('replay',path.resolve(previous,'rr17-world-cargo/modules/rr17_cargo.wasm'));
 } else check('replay');
 if (community) check('handoff116',community);
 console.log('PASS offline cargo checks.'+(community?' Native handoff included.':' Native handoff skipped.')+
-  (previous?' Compared with 1.0.15.':' No reference build supplied.'));
+  (previous?' Compared with 1.0.17.':' No reference build supplied.'));

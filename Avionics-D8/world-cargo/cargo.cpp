@@ -18,7 +18,9 @@ constexpr int Count=22, Batches=4;
 constexpr double PackedCenter=.84;
 constexpr double OpenSink=8.00, OpenAge=1.85, InflateTime=2.10;
 // Keep the 1.0.14 fall integrator and clock independent of animation timing.
-constexpr double CollapseTime=1.90;
+// Only the animation after ground contact is slowed. A late model update
+// gets a bounded grace period to reach its last key before the static swap.
+constexpr double CollapseTime=2.40, FoldGrace=.45;
 // Exact inverse of the aircraft gauge. The first 38 keys include the
 // roll to the ramp and all eleven exits, then playback returns to 24 Hz.
 constexpr double RollRate=8.0, PairInterval=3.0/RollRate;
@@ -47,6 +49,8 @@ unsigned stalls, packetUses;
 FsLVarId pinnedCount, pinTotal, rigFailures, foldingCount, foldTotal, yCorrections;
 unsigned rigErrors, folds, corrections;
 FsLVarId clothVerified, clothStale, clothUnknown;
+FsLVarId foldEchoCount, foldMissCount;
+unsigned confirmedFolds, missedFolds;
 unsigned verifiedCloth, staleCloth, unknownCloth;
 FsLVarId traceSamples, traceHolds, traceRises, traceTargetRises;
 struct DescentTrace {
@@ -95,7 +99,8 @@ struct Item {
     Pose pos;
     bool started, landed, handed, wasNear, fallback;
     double nextGroundTry, skipStep, owedTime, typicalStep;
-    double contactTime;
+    double contactTime, lastFoldProgress;
+    bool useReefForFold;
     bool folding, foldComplete, clothChecked, restartedCloth;
     int staleReef, reefPolls;
     double nextReefCheck;
@@ -186,6 +191,8 @@ void reset() {
     previousLocal=previousQueued=0;
     trace={};
     rigErrors=folds=corrections=0;
+    confirmedFolds=missedFolds=0;
+    put(foldEchoCount,0); put(foldMissCount,0);
     verifiedCloth=staleCloth=unknownCloth=0;
     for(auto id:{clothVerified,clothStale,clothUnknown}) put(id,0);
     for(auto id:{pinnedCount,pinTotal,rigFailures,foldingCount,foldTotal,yCorrections}) put(id,0);
@@ -333,7 +340,7 @@ void accept(DWORD req, DWORD id) {
     for(auto& b:batches) if(b.inUse) for(auto& p:b.items) {
         Handle* h = p.prop.pending==req ? &p.prop : (p.probe.pending==req ? &p.probe : nullptr);
         if(!h) continue;
-        // Airborne replacements stay invisible until the pre-draw pass.
+        // Airborne replacements stay invisible until the next placement pass.
         // Leave the outgoing mesh in place while an assignment is in flight.
         if(h==&p.prop && !p.landed) {
             // Seed the hidden model before the first animation evaluation.
@@ -591,8 +598,9 @@ void CALLBACK dispatch(SIMCONNECT_RECV* data, DWORD bytes, void*) {
                         put(removedCount,++culls);
                         if(elapsed-h->lastCull>8) h->cullStreak=0;
                         h->lastCull=elapsed;
-                        // Brief first retry. Repeated removals back off to 4 s.
-                        h->retry=elapsed+0.25*(1u<<h->cullStreak);
+                        // Repair a single visibility loss on the next update. A
+                        // repeatedly culled model still backs off to four seconds.
+                        h->retry=elapsed+(h->cullStreak ? .25*(1u<<h->cullStreak) : 0.);
                         if(h->cullStreak<4) ++h->cullStreak;
                     } else h->retry=elapsed+2;
                 }
@@ -784,10 +792,13 @@ void beginFold(Item& p) {
     if(h.blocked) { release(h); return; }
     if(h.model!=Open || p.age<p.openAt+InflateTime) return; // No full dome on a low drop.
     h.collapseKey=control("RR17_CARGO_COLLAPSE",h.id);
+    // An unavailable collapse channel should not make a flying dome pop
+    // straight into a static pile. Negative reef is a separate ground-only
+    // domain. The airborne fraction is always in the original [0,100].
     if(h.collapseKey==FS_VAR_INVALID_ID ||
        fsVarsZVarSet(h.collapseKey,number,0,h.id)!=FS_VAR_ERROR_NONE) {
+        p.useReefForFold=true;
         put(rigFailures,++rigErrors);
-        return;
     }
     p.folding=true;
     p.contactTime=elapsed;
@@ -796,17 +807,45 @@ void beginFold(Item& p) {
 bool advanceFold(Item& p) {
     Handle& h=p.prop;
     if(!p.folding) return false;
-    if(p.foldComplete) { p.folding=false; return false; }
-    if(h.model==Open && valid(h.id) && h.visible) {
-        const double t=fmin(1.,fmax(0.,(elapsed-p.contactTime)/CollapseTime));
-        if(t<=0) return true; // beginFold already seeded the contact frame.
+    if(h.model==Open && valid(h.id) && h.visible && !h.blocked) {
+        const double age=elapsed-p.contactTime;
+        if(age<=0) return true;
         stopResidual(h);
-        if(fsVarsZVarSet(h.collapseKey,number,100*t,h.id)==FS_VAR_ERROR_NONE) {
-            // Hold the last key for a complete draw even if an assignment
-            // can arrive in the visual event of this same frame.
-            p.foldComplete=t>=1;
-            return true;
-        } else put(rigFailures,++rigErrors);
+        // Read back the last *evaluated* animation value. Successful WASM
+        // writes alone say nothing about a distant model's animation rate.
+        const auto echo=fsVarsGetZVarId("RR17_CARGO_FOLD_ECHO",h.id);
+        double value=0;
+        if(echo!=FS_VAR_INVALID_ID &&
+           fsVarsZVarGet(echo,number,&value,h.id)==FS_VAR_ERROR_NONE &&
+           isfinite(value) && value>1 && value<=101)
+            p.lastFoldProgress=fmax(p.lastFoldProgress,value-1);
+        if(p.foldComplete && p.lastFoldProgress>=99.99) {
+            put(foldEchoCount,++confirmedFolds);
+        } else if(age<=CollapseTime+FoldGrace || !p.foldComplete) {
+            const double fraction=fmin(1.,age/CollapseTime);
+            const double progress=100*fraction;
+            // Some hosts acknowledge writes without animating a new variable.
+            // Mirror each touchdown pose on the existing opening control.
+            // Waiting for a stall and then dropping the mirror on the first
+            // good echo would produce a repeating hold-and-catch-up cycle.
+            bool written=false;
+            if(!p.useReefForFold) {
+                written=fsVarsZVarSet(h.collapseKey,number,progress,h.id)==FS_VAR_ERROR_NONE;
+                if(!written) {
+                    p.useReefForFold=true;
+                    put(rigFailures,++rigErrors);
+                }
+            }
+            if(h.reefKnown && h.reefKey!=FS_VAR_INVALID_ID) {
+                const bool alternate=fsVarsZVarSet(h.reefKey,number,-progress,h.id)==FS_VAR_ERROR_NONE;
+                written=written || alternate;
+            }
+            if(written) {
+                p.foldComplete=fraction>=1;
+                return true;
+            }
+            put(foldMissCount,++missedFolds);
+        } else put(foldMissCount,++missedFolds);
     }
     p.folding=false;
     return false;
@@ -1079,6 +1118,8 @@ extern "C" MSFS_CALLBACK void module_init() {
     rigFailures=fsVarsRegisterLVar("RR17_WORLD_RIG_FALLBACKS");
     foldingCount=fsVarsRegisterLVar("RR17_WORLD_FOLDING");
     foldTotal=fsVarsRegisterLVar("RR17_WORLD_FOLD_STARTS");
+    foldEchoCount=fsVarsRegisterLVar("RR17_WORLD_FOLD_CONFIRMED");
+    foldMissCount=fsVarsRegisterLVar("RR17_WORLD_FOLD_UNCONFIRMED");
     yCorrections=fsVarsRegisterLVar("RR17_WORLD_VY_RESETS");
     traceSamples=fsVarsRegisterLVar("RR17_WORLD_TRACE_SAMPLES");
     traceHolds=fsVarsRegisterLVar("RR17_WORLD_TRACE_HOLDS");
@@ -1122,10 +1163,11 @@ extern "C" MSFS_CALLBACK void module_init() {
         error();
     }
 }
-// Use the standalone pre-draw callback as the only normal clock. This
-// keeps the last position write next to rendering even when physics
-// runs in bursts. The Active Pause clock is exclusively handled in dispatch.
-extern "C" MSFS_CALLBACK void module_late_update(float dt) {
+// Publish the entire formation before physics, camera and LOD sampling.
+// A late writer can miss the position snapshot for some or all pallets.
+// This is the ONLY normal clock. The separate Frame event runs in Active
+// Pause only. Keep the same integration and exact ramp clock on both paths.
+extern "C" MSFS_CALLBACK void module_pre_sim_physics_update(float dt) {
     if(!client || pauseMask || !isfinite(dt) || dt<=0) return;
     dt=fmin(dt,1.0);
     elapsed+=dt;

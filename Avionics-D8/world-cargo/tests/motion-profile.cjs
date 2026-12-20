@@ -4,8 +4,8 @@ const fs=require('node:fs'), path=require('node:path');
 module.exports = folder => {
   const file=path.join(folder,'rr17-world-cargo/manifest.json');
   const version=JSON.parse(fs.readFileSync(file,'utf8').replace(/^\uFEFF/,'')).package_version;
-  if(version==='1.0.17') return {sink:8.00,first:37.25,fast:true,preload:true,slowRoll:8,rollHz:8,
-    deployAt:1.85,inflateTime:2.10,collapseTime:1.90,cargoOnly:true,forward116:true,
+  if(version==='1.0.18') return {sink:8.00,first:37.25,fast:true,preload:true,slowRoll:8,rollHz:8,
+    deployAt:1.85,inflateTime:2.10,collapseTime:2.40,cargoOnly:true,forward116:true,
     rigEnvelope:rigEnvelope};
   throw new Error('No motion profile for '+version);
 };

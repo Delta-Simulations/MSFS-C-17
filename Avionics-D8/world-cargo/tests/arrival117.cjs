@@ -1,5 +1,5 @@
 'use strict';
-// Drive the installed XML animation expressions through the offline gauge evaluator.
+// Drive the staged XML animation expressions through the offline gauge evaluator.
 const fs=require('node:fs'), path=require('node:path'), assert=require('node:assert/strict');
 const create=require('./host.cjs'), clock=require('./release-clock.cjs');
 const rpn=require('./paths.cjs').gauge;
@@ -13,10 +13,11 @@ function evaluate(o) {
   const s={'L:1:RR17_CARGO_VISIBLE':+o.visible,'L:1:RR17_CARGO_REEF':o.reef,
     'L:1:RR17_CARGO_DROP_M':o.dropM,'L:1:RR17_CARGO_COLLAPSE':o.collapse};
   rpn(controls,s);
-  const key=s['L:RR17_Cloth116']-Number(o.visible), metres=s['L:RR17_Drop115'], echo=s['L:1:RR17_CARGO_POSE_M'];
-  exact(metres,o.dropM??0); exact(echo,1+metres);
-  exact(key,!o.visible ? 0 : o.collapse!=null ? 36+.48*o.collapse : .36*(100-o.reef));
-  return {key,echo,alt:o.alt-metres/.3048};
+  const key=s['L:RR17_Cloth116']-Number(o.visible);
+  const progress=Math.max(o.collapse??0,-(o.reef??0));
+  if (progress>0) exact(s['L:1:RR17_CARGO_FOLD_ECHO'],1+progress);
+  exact(key,!o.visible ? 0 : o.collapse!=null ? 36+.48*progress : .36*(100-o.reef));
+  return {key,alt:o.alt,echo:s['L:1:RR17_CARGO_FOLD_ECHO']};
 }
 const speed=140*.514444, floor=500;
 function replay(dir,fps,mode) {
@@ -26,14 +27,20 @@ function replay(dir,fps,mode) {
   Object.assign(h.avars,{'PLANE LONGITUDE':-117.1,'PLANE ALTITUDE':1500,'GROUND ALTITUDE':floor,
     'PLANE HEADING DEGREES TRUE':0,'VELOCITY WORLD Z':speed,'AMBIENT WIND X':1.8});
   const landing=mode==='delay', active=mode==='active';
-  const echoes=new Map(), records=new Map(), touchdowns=[];
+  const records=new Map(), touchdowns=[];
   let frozen=false, time=0, pinnedMax=0, switching=0, foldsSeen=0, atRest=false;
-  const frozenAt=new Map();
+  const duration=2.4, slow=mode==='distant', observed=new Map();
+  // Use actual XML readback at 5 Hz instead of the host echo. Offset the
+  // samples from contact to cover a delayed evaluation of the final key.
+  if(slow)h.foldEcho=o=>observed.get(o);
   // Pending callbacks are pumped both by tick() and by visual().
   h.delay=name=>name.endsWith('Ground') && landing ? 2*Math.floor(.4*fps) : 0;
-  h.poseEcho=o=>mode==='missing'?null:echoes.get(o);
-  if(mode==='reject') h.rejectDrop=(_,o,v)=>v>35;
+  if(mode==='missing')h.foldEcho=()=>null;
+  if(mode==='frozen')h.foldEcho=()=>1;
+  if(mode==='reject') h.rejectCollapse=(_,o,v)=>v>0;
   if(mode==='noFold') h.rejectCollapse=(_,o,v)=>v>40;
+  if(mode==='ignored') h.rejectCollapse=(_,o,v)=>v>0?'ignore':false;
+  if(mode==='noMirror') h.rejectReef=(_,o,v)=>v<0;
   if(mode==='gravity') {
     const polls=new Set();
     h.velocityY=o=>{
@@ -67,11 +74,12 @@ function replay(dir,fps,mode) {
     for(const o of props) {
       if(o.onGround)continue;
       if(!o.title.endsWith('Chute')) { aloft.push([o.lat,o.lon,o.alt]); continue; }
-      const {key,echo,alt}=evaluate(o);assert.equal(o.dropM??0,0);assert.equal(o.alt,alt);
+      const {key,alt,echo}=evaluate(o);
+      if(slow && (i%Math.round(fps/5)===3))observed.set(o,echo);
+      assert.equal(o.dropM??0,0);assert.equal(o.alt,alt);
       const r=records.get(o)??{key:0, alt:Infinity, stable:0};
       records.set(o,r);
-      if(mode!=='frozen' || (o.dropM??0)<25) echoes.set(o,echo);
-      else if(!frozenAt.has(o)) frozenAt.set(o,i);
+      assert.equal(h.dropWrites,0);
       assert(key>=r.key-1e-8,'reversed cloth progression');
       if(o.collapse==null) {
         assert(key<=36 && key-r.key<=36/2.1/fps+.0001,'skipped deployment');
@@ -89,7 +97,7 @@ function replay(dir,fps,mode) {
           r.x=o.lat;r.z=o.lon;
         }
         exact(alt,floor);exact(o.lat,r.x);exact(o.lon,r.z);
-        exact(key,36+48*Math.min(1,(i-r.contact)/(fps*1.9)),.0001);
+        exact(key,36+48*Math.min(1,(i-r.contact)/(fps*duration)),.0001);
         if(key===84) r.end??=i;
         if(mode==='delay' && key>53 && !frozen) {
           const before=JSON.stringify([...h.objects]);
@@ -116,29 +124,39 @@ function replay(dir,fps,mode) {
     assert.equal(foldsSeen,22); assert.equal(v.RR17_WORLD_FOLD_STARTS,22);
     assert.equal(v.RR17_WORLD_ANCHORED,0);assert.equal(v.RR17_WORLD_FOLDING,0);
     assert.equal(v.RR17_WORLD_TRACE_TARGET_RISES,0);
-    assert.equal(v.RR17_WORLD_RIG_FALLBACKS,mode==='noFold'?22:0);
+    assert.equal(v.RR17_WORLD_RIG_FALLBACKS,['noFold','reject'].includes(mode)?22:0);
+    const stale=['frozen','missing'].includes(mode);
+    assert.equal(v.RR17_WORLD_FOLD_CONFIRMED,stale?0:22);
+    assert.equal(v.RR17_WORLD_FOLD_UNCONFIRMED,stale?22:0);
     if(mode==='gravity')assert.equal(h.verticalWrites,44);
     assert.equal(v.RR17_WORLD_ANCHOR_USES,0);
-    if(mode==='frozen')assert.equal(frozenAt.size,0);
+    assert.equal(h.dropWrites,0);
     if(['normal','active','delay','noise','gravity'].includes(mode)){
       assert.equal(switching,0);assert.equal(pinnedMax,0);
       for(const r of records.values())assert.equal(r.stable,0);
     }
-    if(mode!=='noFold')for(const r of records.values()){
+    for(const r of records.values()){
       exact(r.key,84);
-      assert(Math.abs((r.end-r.contact)/fps-1.9)<1.01/fps);
+      if(slow)assert(r.last>=r.end);
+      assert(Math.abs((r.end-r.contact)/fps-duration)<1.01/fps);
       if(landing)assert(r.last-r.end>=Math.floor(.4*fps));
+    }
+    if(slow) {
+      const readings=[...observed.values()];
+      assert.equal(readings.length,22);
+      assert(readings.every(x=>x>=100.99),'early handoff before evaluated final key');
+      assert([...records.values()].some(r=>r.last-r.end>2));
     }
     if(landing)assert(frozen);
     assert.equal(v.RR17_WORLD_CULLS,0);
     if(mode==='groundRetry')assert(v.RR17_WORLD_ERRORS>=1 && v.RR17_WORLD_ERRORS<=22);
     else assert.equal(v.RR17_WORLD_ERRORS,0);
     h.event('FlightLoaded');
-    for(const field of ['FOLD_STARTS','RIG_FALLBACKS','ANCHOR_USES','VY_RESETS'])
+    for(const field of ['FOLD_STARTS','FOLD_CONFIRMED','FOLD_UNCONFIRMED','RIG_FALLBACKS','ANCHOR_USES','VY_RESETS'])
       assert.equal(v['RR17_WORLD_'+field],0);
   }
   h.close();
   console.log('PASS',mode,fps+' Hz, 22 landed, no altitude offsets');
 }
 for(const [fps,mode] of [[18,'normal'],[60,'normal'],[30,'active'],[30,'delay'],[30,'reject'],
-   [30,'missing'],[30,'noFold'],[30,'frozen'],[30,'noise'],[30,'gravity'],[30,'drift'],[30,'groundRetry']]) replay(candidate,fps,mode);
+   [60,'distant'],[30,'ignored'],[30,'noMirror'],[30,'missing'],[30,'noFold'],[30,'frozen'],[30,'noise'],[30,'gravity'],[30,'drift'],[30,'groundRetry']]) replay(candidate,fps,mode);

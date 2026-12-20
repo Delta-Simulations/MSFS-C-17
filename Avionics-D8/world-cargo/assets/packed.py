@@ -100,14 +100,14 @@ def build(package):
     for lod in range(2):
         m=payload(lod)
         streams=bag(lod)
-        if lod:
-            # Double the selection diagonal with two masked bounds triangles.
-            solid=np.vstack([p for p,_,_ in m.faces.values()]+[p for p,_,_,_ in streams.values()])
-            dims=np.ptp(solid,axis=0)
-            half=np.sqrt((4*np.dot(dims,dims)-dims[1]**2)/8)
-            for sign in (-1,1):
-                x=sign*half
-                m.face(GUARD,(x,.69,x),(x-sign*.01,.69,x),(x,.69,x-sign*.01))
+        # Match the two selection spheres across the packed LOD swap.
+        # The harness, skid plane and bag define the same extents in both.
+        solid=np.vstack([p for p,_,_ in m.faces.values()]+[p for p,_,_,_ in streams.values()])
+        dims=np.ptp(solid,axis=0)
+        half=np.sqrt((4*np.dot(dims,dims)-dims[1]**2)/8)
+        for sign in (-1,1):
+            x=sign*half
+            m.face(GUARD,(x,.69,x),(x-sign*.01,.69,x),(x,.69,x-sign*.01))
         for name,(p,n,t,rgb) in streams.items():
             m.faces[name]=p,n,t.ravel().tolist()
             PALETTE[name]=(rgb,.96,0)

@@ -132,17 +132,32 @@ def crate(m):
             m.cord('Harness',(i*.53,.21,side*.584),(-i*.53,1.28,side*.584),.015,4)
 
 
-def shell(m):
-    # A common 1.24 x 1.38 m envelope. Merge each pair of straps into
-    # one wide band so it still covers pixels when the box is tiny.
+def shell(m, lod):
+    # Preserve the same footprint, skid plane, top and readable straps in flight
+    # and after landing. A strap across the crown also reads from overhead.
     m.box('Canvas', (0, .674, 0), (1.205, 1.348, 1.205))
+    if lod == 2:
+        # Share the side and floor corners, but split off the four roof
+        # normals so a sunlit roof stays bright at the far switch.
+        points, normals, indices = m.faces['Canvas']
+        roof = np.asarray(normals)[:, 1] > .5
+        corners = np.column_stack([points, roof])
+        unique, inverse = np.unique(corners, axis=0, return_inverse=True)
+        p = unique[:, :3]
+        n = p - [0, .674, 0]
+        n[:, 1] = np.minimum(0, n[:, 1])
+        n[unique[:, 3] > 0] = [0, 1, 0]
+        n /= np.linalg.norm(n, axis=1, keepdims=True)
+        m.faces['Canvas'] = p, n, inverse.ravel()[indices].tolist()
     for axis in (0, 2):
         radius = np.eye(3)[axis] * .62
-        half = np.cross([0, 1, 0], radius) * .124
+        half = np.cross([0, 1, 0], radius) * .144
         top = np.array([0, 1.38, 0])
         for side in (-1, 1):
             a, b = side * (radius - half), side * (radius + half)
             m.face('Harness', a, b, b + top, a + top)
+    m.face('Harness', (-.09,1.38,-.62), (-.09,1.38,.62),
+                      (.09,1.38,.62), (.09,1.38,-.62))
 
 
 GUARD = 'RR17_ViewBounds'
@@ -162,7 +177,10 @@ PALETTE[GUARD] = ([0,0,0],1,0)
 
 def payload(lod):
     m = Mesh()
-    (crate if lod==0 else shell)(m)
+    if lod == 0:
+        crate(m)
+    else:
+        shell(m, lod)
     return m
 
 

@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<UpdateFrequencyPresetList>
+  <UpdateFrequencyPreset>
+    <Name>RR17_Cargo</Name>
+    <SizeOnScreenForMaxUpdateFrequency>0.001</SizeOnScreenForMaxUpdateFrequency>
+    <SizeOnScreenForMinUpdateFrequency>0.0002</SizeOnScreenForMinUpdateFrequency>
+    <SizeOnScreenToStopUpdate>0</SizeOnScreenToStopUpdate>
+  </UpdateFrequencyPreset>
+</UpdateFrequencyPresetList>

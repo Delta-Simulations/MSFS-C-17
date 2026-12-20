@@ -79,6 +79,11 @@ def settled(m, lod):
     # vent and skirt are close to the surface, with folds between them.
     columns, rows = [(192, 20), (68, 9), (18, 3)][lod]
     def shape(a, t):
+        if lod == 2:
+            # Sample the actual skirt extrema rather than cutting off its
+            # corners. The other spokes stay evenly spaced for the slack lines.
+            i = round(a * columns / tau)
+            a = {0:3, 4:46, 8:88, 12:130}.get(i, i * 192 / columns) * tau / 192
         bend = a + .085*sin(5*t+2*a) + .055*sin(3*a-6*t)
         edge = 1 + .087*sin(3*a+2) + .077*sin(5*a) + .046*cos(9*a-.6)
         d = .028 + t*edge
@@ -89,6 +94,10 @@ def settled(m, lod):
         if lod == 0:
             ripple += .044*sin(33*a+6*t) + .025*sin(46*a-17*t)
         y = .036 + .045*t*(1+sin(9*a)) + (bulk+ripple)*sin(pi*t)**.84*(1-.42*t)
+        if lod == 2:
+            # Three straight radial spans underestimate the curved profile.
+            # Restore the lost volume without lifting either loose fabric edge.
+            y += .046 * sin(pi*t)
         return x, max(.018, y), z
 
     grid, ns = cloth(m, columns, rows, shape)
@@ -109,7 +118,8 @@ def extend_bounds(meshes):
     pts = np.vstack([p for mesh in meshes for p, _, _ in mesh.faces.values()])
     center = (pts.min(0) + pts.max(0)) / 2
     delta = np.ptp(pts, axis=0)
-    # Match 1.0.6's doubled diagonal without changing scale or floor level.
+    # Retain the airborne far-LOD margin. The rig generator merges this
+    # with the swept bounds of the actual fabric at all detail levels.
     scale = sqrt((4*np.dot(delta, delta) - delta[1]**2)/(delta[0]**2 + delta[2]**2))
     for sign in (-1, 1):
         x,y,z = center + sign*delta*[.5*scale, 0, .5*scale]
@@ -160,7 +170,6 @@ def slack(mesh, lod):
 
 def build(package):
     PALETTE.update(FABRIC)
-    folder,name=model('Ground')
     ground=[]
     air=[]
     for lod in range(3):
@@ -184,9 +193,21 @@ def build(package):
                 for z in (-.49,.49):
                     m.cord('Risers',[sign*.50,1.32,z],joint,.019)
         air.append(m)
-    extend_bounds(ground)
     extend_bounds(air)
+    return [m.quantized() for m in ground], [m.quantized() for m in air]
+
+
+def save_ground(package,ground,envelope):
+    # MSFS selects the static model independently. Its visibility envelope
+    # must match the rig on the final frame, even from a grazing angle.
+    # Reuse the two masked triangles, with positions included in VTX2.
+    from vtx2 import FORMAT
+    folder,name=model('Ground')
+    PALETTE.update(FABRIC)
     for lod,m in enumerate(ground):
+        for sign,key in ((-1,'BoundingBoxMin'),(1,'BoundingBoxMax')):
+            x,y,z=envelope[key]
+            m.face(GUARD,(x,y,z),(x-sign*.01,y,z),(x,y,z-sign*.01))
         stem=f'{name}_LOD{lod}'
         g,data=m.gltf(stem)
         visibility(g)
@@ -194,5 +215,6 @@ def build(package):
             if mat['name']=='Lines':
                 mat['doubleSided']=True
         assert g['accessors'][0]['count']<(18000,3200,150)[lod]
+        for key in ('BoundingBoxMin','BoundingBoxMax'):
+            assert g['asset']['extensions'][FORMAT][key]==envelope[key]
         save(package/folder,stem,g,data)
-    return [m.quantized() for m in ground], [m.quantized() for m in air]

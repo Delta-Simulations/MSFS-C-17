@@ -1,33 +1,34 @@
 <?xml version='1.0' encoding='utf-8'?>
 <ModelInfo version="1.1" guid="{02092705-4244-5d1d-85d3-d0d20b92f1bf}">
   <LODS>
-    <LOD minSize="20" ModelFile="RR17_Pallet_Chute_LOD0.gltf" />
-    <LOD minSize="3" ModelFile="RR17_Pallet_Chute_LOD1.gltf" />
+    <LOD minSize="16" ModelFile="RR17_Pallet_Chute_LOD0.gltf" />
+    <LOD minSize="2.5" ModelFile="RR17_Pallet_Chute_LOD1.gltf" />
     <LOD minSize="0" ModelFile="RR17_Pallet_Chute_LOD2.gltf" />
   </LODS>
   <Behaviors Version="2">
-    <Component ID="RR17_Pallet_Chute_Visibility" UpdateFrequencyPreset="Asobo_FrequentWhenSmall" Node="RR17_Pallet_Chute">
+    <Component ID="RR17_Pallet_Chute_Visibility" UpdateFrequencyPreset="RR17_Cargo" Node="RR17_Pallet_Chute">
       <Visibility Once="False">
         <Parameter>
           <Code>(L:1:RR17_CARGO_VISIBLE, number) 0 &gt;</Code>
         </Parameter>
       </Visibility>
     </Component>
-    <Component ID="RR17_Cloth116" UpdateFrequencyPreset="Asobo_FrequentWhenSmall">
+    <Component ID="RR17_Cloth116" UpdateFrequencyPreset="RR17_Cargo">
       <Animation Name="RR17_Cloth116" Guid="{2e9b81b2-a88f-4b2a-9b20-c5f5b4c8be46}" Length="85" Type="Sim" TypeParam="AutoPlay">
         <Parameter>
-          <Code>(L:1:RR17_CARGO_VISIBLE, number) 0 &gt; if{ (L:1:RR17_CARGO_REEF, number) 1 + (&gt;L:1:RR17_CARGO_REEF_ECHO, number) (L:1:RR17_CARGO_COLLAPSE, number) 0 &gt; if{ 37 (L:1:RR17_CARGO_COLLAPSE, number) 100 min 0.48 * + } els{ 100 (L:1:RR17_CARGO_REEF, number) - 0 max 100 min 0.36 * 1 + } } els{ 0 (&gt;L:1:RR17_CARGO_REEF_ECHO, number) 0 }</Code>
-          <Lag>0</Lag>
-          <Wrap>False</Wrap>
-          <Delta>False</Delta>
-          <BlendWeight>1.0</BlendWeight>
-        </Parameter>
-      </Animation>
-    </Component>
-  <Component ID="RR17_Drop115" UpdateFrequencyPreset="Asobo_FrequentWhenSmall">
-      <Animation Name="RR17_Drop115" Guid="{fc428e01-0595-491b-abcc-1b834b24d56b}" Length="128" Type="Sim" TypeParam="AutoPlay">
-        <Parameter>
-          <Code>(L:1:RR17_CARGO_DROP_M, number) 0 max 128 min 1 + (&gt;L:1:RR17_CARGO_POSE_M, number) (L:1:RR17_CARGO_DROP_M, number) 0 max 128 min</Code>
+          <Code>
+            (L:1:RR17_CARGO_VISIBLE, number) 0 &gt; if{
+              (L:1:RR17_CARGO_REEF, number) 1 + (&gt;L:1:RR17_CARGO_REEF_ECHO, number)
+              (L:1:RR17_CARGO_COLLAPSE, number) 0 &gt;
+              (L:1:RR17_CARGO_REEF, number) 0 &lt; or if{
+                (L:1:RR17_CARGO_COLLAPSE, number) 0 (L:1:RR17_CARGO_REEF, number) - max 100 min
+                1 + (&gt;L:1:RR17_CARGO_FOLD_ECHO, number)
+                37 (L:1:RR17_CARGO_COLLAPSE, number) 0 (L:1:RR17_CARGO_REEF, number) - max 100 min 0.48 * +
+              } els{
+                100 (L:1:RR17_CARGO_REEF, number) - 0 max 100 min 0.36 * 1 +
+              }
+            } els{ 0 (&gt;L:1:RR17_CARGO_REEF_ECHO, number) 0 }
+          </Code>
           <Lag>0</Lag>
           <Wrap>False</Wrap>
           <Delta>False</Delta>

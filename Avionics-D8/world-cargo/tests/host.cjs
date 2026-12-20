@@ -49,6 +49,7 @@ module.exports = function hostFor(bytes) {
   const host = {
     objects, lvars: {}, avars: {}, created: [], removed: [],
     rejectDrop:()=>false, rejectCollapse:()=>false,
+    foldEcho:o=>1+Math.max(o.collapse??0,-(o.reef??0)),
     reefEcho:o=>1+(o.reef??0), poseEcho:o=>1+(o.dropM??0), dropWrites:0,altitudeWrites:0,
     velocityY:()=>null, verticalWrites:0,
     pitchWrites:0, rejectPitch:()=>false, rejectReef:()=>false,
@@ -71,8 +72,13 @@ module.exports = function hostFor(bytes) {
       assert(opened && Number.isFinite(dt) && dt >= 0);
       // Delay all server callbacks at least a tick, even when callbacks issue new requests.
       for (const fn of pending.splice(0)) fn();
+      host.prePhysics(dt);
       host.physics(dt);
+      host.sampleScene?.();
       host.beforeDraw(dt);
+    },
+    prePhysics(dt) {
+      wasm.module_pre_sim_physics_update?.(dt);
     },
     physics(dt) {
       wasm.module_post_sim_physics_update?.(dt);
@@ -217,6 +223,8 @@ module.exports = function hostFor(bytes) {
     fsVarsGetZVarId(ptr,target) {
       checkId(target);assert(objects.has(target));
       const obj=objects.get(target);
+      if(name(ptr)==='RR17_CARGO_FOLD_ECHO' && obj.title==='RR17 Pallet Chute' &&
+         host.foldEcho(obj)!=null)return intern(ptr);
       if(name(ptr)==='RR17_CARGO_REEF_ECHO' && obj.title==='RR17 Pallet Chute' &&
          host.reefEcho(obj)!=null)return intern(ptr);
       if(name(ptr)==='RR17_CARGO_POSE_M' && obj.title==='RR17 Pallet Chute' &&
@@ -236,6 +244,7 @@ module.exports = function hostFor(bytes) {
     fsVarsZVarGet(key,unit,p,target) {
       checkId(target);
       const o=objects.get(target);
+      if(strings[key]==='RR17_CARGO_FOLD_ECHO')return put(p,host.foldEcho(o)??null);
       if(strings[key]==='RR17_CARGO_REEF_ECHO')return put(p,host.reefEcho(o)??null);
       assert.equal(strings[key],'RR17_CARGO_POSE_M');
       assert.equal(strings[unit],'number');
@@ -256,7 +265,9 @@ module.exports = function hostFor(bytes) {
           host.dropWrites++;
         } else {
           assert(val>=0 && val<=100);
-          if(host.rejectCollapse(target,obj,val))return 3;
+          const rejected=host.rejectCollapse(target,obj,val);
+          if(rejected==='ignore')return 0;
+          if(rejected)return 3;
           obj.collapse=val;
         }
         return 0;
@@ -264,7 +275,7 @@ module.exports = function hostFor(bytes) {
       if(strings[key]==='RR17_CARGO_REEF'){
         assert.equal(strings[unit],'number');
         assert.equal(obj.title,'RR17 Pallet Chute');
-        assert(val>=0 && val<=100);
+        assert(val>=-100 && val<=100);
         if(host.rejectReef(target,obj,val)) return 3;
         obj.reef=val;
         return 0;

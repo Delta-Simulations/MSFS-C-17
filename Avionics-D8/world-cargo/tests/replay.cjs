@@ -72,7 +72,7 @@ function replay(bytes,period,{ticks=[1/60],fault='',active=false}={}) {
     if(fault==='local')assert.equal(v.RR17_WORLD_WRITE_ERRORS,22);
     if(fault!=='local')assert.equal(v.RR17_WORLD_ERRORS,0);
     assert.equal(holds,0);
-  } else if(!fault)assert.equal(v.RR17_WORLD_ANCHOR_USES,22);
+  } else if(!fault)assert.equal(v.RR17_WORLD_ANCHOR_USES,0);
   const sink=[...records.values()].reduce((a,r)=>a+(r.initial-r.final)/(r.end-r.time),0)/22;
   assert(Math.abs(sink-8)<.03,'mean sink '+sink);
   const final=[...h.objects.values()].map(o=>[o.lat,o.lon,o.alt]).sort((a,b)=>a[0]-b[0]||a[1]-b[1]);
@@ -81,7 +81,7 @@ function replay(bytes,period,{ticks=[1/60],fault='',active=false}={}) {
 }
 function compare(a,b){
   assert.deepEqual(a.touchdown,b.touchdown);
-  // 1.0.15 rounded its geographic positions differently. Limit the discrepancy to a micrometre.
+  // Limit any geographic rounding error to a micrometre.
   if (process.argv[3] && !a.final.every((p,i)=>p.every((v,j)=>v===b.final[i][j]))) {
     assert.equal(a.final.length,b.final.length);
     assert(a.final.every((p,i)=>Math.hypot(...p.map((v,j)=>(v-b.final[i][j])*(j===2?.3048:111320)))<1e-6));
@@ -103,7 +103,7 @@ for(const [name,period,opts] of [
     compare(a,b);
     assert.equal(a.poses.length,b.poses.length);
     assert(a.poses.every((v,i)=>Math.abs(v-b.poses[i])<1e-9),'commanded path changed');
-    if(period[0]>=4)assert(a.holds>a.count*.70);
+    assert.equal(a.holds,0,'1.0.17 baseline should also issue a new position on each tick');
     console.log('BASE',name,'held %',(a.holds*100/a.count).toFixed(1),'max step m',
       a.max.toFixed(3),'same 22 contact frames');
   }

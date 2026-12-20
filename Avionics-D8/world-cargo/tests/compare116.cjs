@@ -1,5 +1,5 @@
 'use strict';
-// node tests/compare116.cjs <build folder> <prior build containing rr17-world-cargo 1.0.15>
+// node tests/compare116.cjs <build folder> <prior build containing rr17-world-cargo 1.0.17>
 // Compare the two compiled modules in the same offline flight. Observe the
 // skid, including its local descent offset, after each ramp transition ends.
 const assert = require('node:assert/strict');
@@ -7,7 +7,7 @@ const fs = require('node:fs'), path = require('node:path');
 const create = require('./host.cjs'), clock = require('./release-clock.cjs');
 const previous = process.argv[3];
 const candidate = process.argv[2];
-assert(candidate && previous, 'Expected both 1.0.17 and 1.0.15 build roots');
+assert(candidate && previous, 'Expected both 1.0.18 and 1.0.17 build roots');
 const speed = 140 * .514444, floor = 500, lat = 34.4, lon = -117.1;
 const north = 111319.49, east = north * Math.cos(lat * Math.PI / 180);
 const point = o => [(o.lon - lon) * east, (o.lat - lat) * north, (o.visualAlt - floor) * .3048];
@@ -65,7 +65,7 @@ function replay(folder, version, fps) {
   }
   assert.equal(slots.length, 22);
   assert.equal(h.lvars.RR17_WORLD_ERRORS, 0);
-  assert.equal(h.lvars.RR17_WORLD_ANCHOR_USES, version==="1.0.15" ? 22 : 0);
+  assert.equal(h.lvars.RR17_WORLD_ANCHOR_USES, 0);
   assert.equal(h.lvars.RR17_WORLD_GROUNDED_CLOTH, 22);
   for (const r of slots) {
     assert(r.contact > r.first && r.poses.length === r.contact - r.first + 1);
@@ -76,7 +76,7 @@ function replay(folder, version, fps) {
 }
 
 for (const fps of [30, 60]) {
-  const a = replay(previous, '1.0.15', fps), b = replay(candidate, '1.0.17', fps);
+  const a = replay(previous, '1.0.17', fps), b = replay(candidate, '1.0.18', fps);
   let maxPosition = 0, maxHeight = 0, maxSpeed = 0, maxFinal = 0, samples = 0;
   a.forEach((ref, i) => {
     const next = b[i], label = fps + ' Hz slot ' + (i + 1);
@@ -97,7 +97,7 @@ for (const fps of [30, 60]) {
       ++samples;
     });
   });
-  console.log('PASS 1.0.15 vs 1.0.17 at ' + fps + ' Hz, 22 matching touchdown ticks, ' + samples +
+  console.log('PASS 1.0.17 vs 1.0.18 at ' + fps + ' Hz, 22 matching touchdown ticks, ' + samples +
     ' poses from 0.65 s after each exit. Maximum deltas in metres and m/s',
     {maxPosition, maxHeight, maxSpeed, maxFinal});
 }

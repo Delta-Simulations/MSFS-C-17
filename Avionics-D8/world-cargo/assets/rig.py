@@ -1,4 +1,4 @@
-"""Round canopy with two independently sampled animation tracks."""
+"""Single cloth track. The world object owns the entire descent."""
 from copy import deepcopy
 import json
 from math import sin, cos, tau
@@ -11,7 +11,7 @@ from packed import bag
 DIR, NAME=model('Chute')
 CLOTH='RR17_Cloth116'
 DROP='RR17_Drop115'
-TRACKS=((CLOTH,85),(DROP,128))
+TRACKS=((CLOTH,85),)
 ANCHOR, SKIRT = 1.98, 14.60
 LENGTH = SKIRT - ANCHOR
 GROUPS = ('Payload','Payout','Streamer','Canopy','Fold','Bridle','Slack','Pack')
@@ -47,28 +47,44 @@ def canopy_motion():
     reach = .003 + .997*smooth(t/.40)
     sail = .001 + .999*smooth((t-.10)/.90)
     tail = .001 + .999*smooth(t/.18)*smooth((.49-t)/.24)
-    # During collapse the loose skirt spills air progressively. It leans
-    # away from the crate, then curls down towards the trailing folds.
-    fan = sail*(1-.53*smooth((c-.07)/.76)-.4699*smooth((c-.54)/.36))
-    payout = np.maximum(.0001,reach-sail) + (1-fan)*.333*(c>0)
-    payout *= 1-.999*smooth((c-.86)/.14)
-    half = np.deg2rad(-.5*(68*(1-smooth(t+.07))+
-                             54*smooth(c/.80)+49*smooth((c-.38)/.53)))
-    bridle = 1-.999*smooth((c-.31)/.41)
-    # Start the slack at the rear attachment and pay it out to the ground.
-    slack = .0001+.9999*smooth((c-.64)/.29)
-    fold = .0001+.9999*smooth((c-.655)/.345)
+    # After contact the skirt spills to one side. Keep the flying fabric and
+    # shrouds together under uniform scale (MSFS). Preserve a broad canopy
+    # through the first lean, then recover the gathering lines at the crate.
+    fan = sail*(1-.47*smooth(c/.66)-.5299*smooth((c-.49)/.40))
+    bridle = 1-.999*smooth((c-.21)/.36)
+    joint = 1.32 + (ANCHOR-1.32)*bridle
+    payout = np.maximum(.0001,reach-sail) + .35*(1-fan)*smooth((c-.62)/.25)
+    payout *= 1-.999*smooth((c-.88)/.12)
+    # Stop rotating when the lower rim touches down. A slightly oversized
+    # skirt radius accounts for billows, binding and key interpolation.
+    reach_m, radius = LENGTH*(payout+fan), 4.89*fan
+    contact = (np.arccos(np.clip((.035-joint)/np.hypot(reach_m,radius),-1.,1.))
+               - np.arctan2(radius,reach_m))
+    spill = np.deg2rad(102*smooth(c/.91))
+    half = -.5*(np.deg2rad(68*(1-smooth(t+.07))) + np.minimum(spill,contact))
+
+    # Let the loose lines lead the cloth. A second surface rolls out from
+    # its far hem, held upright by the last trapped air. As the bell drains
+    # the hem slides along the ground and the folds spread toward the load.
+    slack = .0001+.9999*smooth((c-.42)/.35)
+    fold = .0001+.9999*smooth((c-.58)/.26)
+    roll = np.deg2rad(38*(1-smooth((c-.61)/.34)))*smooth(c/.55)
+    hem = 2.72
+    gathered = FOLD_CENTER + xyz(
+        y=hem*fold*np.sin(roll)+.02*np.sin(np.pi*fold),
+        z=hem*fold*(1-np.cos(roll))-(.09+2.8*smooth((.72-c)/.13))*(1-fold),
+        x=-.60*(1-fold))
     anchor = np.array([0.,1.32,-.49])
     return {
         (2,'rotation'): np.column_stack([np.sin(half),zeros,zeros,np.cos(half)]),
-        (2,'translation'): xyz(1.32 + (ANCHOR-1.32)*bridle),
+        (2,'translation'): xyz(joint),
         (3,'scale'): uniform(payout),
         (4,'translation'): xyz(LENGTH*(payout+fan)),
         (4,'scale'): uniform(tail),
         (5,'translation'): xyz(LENGTH*payout),
         (5,'scale'): uniform(fan),
-        (6,'translation'): FOLD_CENTER + xyz(.032*np.sin(np.pi*fold),
-                                           -1.4*(1-fold), -.6*(1-fold)),
+        (6,'translation'): gathered,
+        (6,'rotation'): np.column_stack([np.sin(roll/2),zeros,zeros,np.cos(roll/2)]),
         (6,'scale'): uniform(fold),
         (7,'scale'): uniform(bridle),
         (8,'translation'): (1-slack[:,None])*anchor,
@@ -190,7 +206,7 @@ def geometry(lod,air,ground):
         if lod==0:
             m.cord('Lines',p,bottom,.006)
         else:
-            ribbon(m,'Lines',p,bottom,.016 if lod==1 else .048,
+            ribbon(m,'Lines',p,bottom,.023 if lod==1 else .073,
                    [p[0]-p[2],0.,p[0]+p[2]])
     PALETTE.update({
         'Risers':([.18,.17,.143],.98,0), 'Payout':([.174,.163,.13],.99,0),
@@ -232,13 +248,16 @@ def geometry(lod,air,ground):
         t=np.asarray(tri).reshape(-1,3)
         if name=='Nylon':
             if lod==2:
-                p,n,t=thin(p,n,18,[0,1,3],[0,3,5,9,12,14])
-                # A closed six-sided ground silhouette saves eleven vertices in
-                # the far LOD. Keep the entire outer edge and a raised centre.
-                p=(p-FOLD_CENTER).astype('<f4')
-                p=np.vstack([p[-6:],p[6:12].mean(0)])
-                n=np.tile([0.,1.,0.],(7,1))
-                t=np.array([[6,(j+1)%6,j] for j in range(6)])
+                # Preserve all skirt points, even on the far rig. The old
+                # six-sided outline changed shape when the ground mesh came in.
+                rim=p[-18:]-FOLD_CENTER
+                peak=p[18:36].mean(0)-FOLD_CENTER
+                # Match the resting crest height as well as the skirt. A
+                # mean-height apex used to rise 36 cm at the static swap.
+                peak[1]=p[:,1].max()-FOLD_CENTER[1]
+                p=np.vstack([rim,peak])
+                n=np.tile([0.,1.,0.],(19,1))
+                t=np.array([[18,(j+1)%18,j] for j in range(18)])
             else:
                 p=p-FOLD_CENTER
             m.faces['Fold']=p,n,t.ravel().tolist()
@@ -317,8 +336,9 @@ def animate(g,blob):
     def attach(name,**fields):
         return dict(name=name,extensions={'ASOBO_unique_id':dict(id=name)},**fields)
 
-    # The visibility switch wraps both tracks. A single translation node
-    # moves all meshes together, preserving pallet/line contact at every LOD.
+    # Preserve the original node hierarchy, with a fixed pallet parent.
+    # Applying displacement here as well as in SimConnect double-counts
+    # the motion and inflates the LOD bounds by the old 128 m track.
     nodes = [attach(NAME,children=[1]),
              attach(DROP,mesh=0,translation=[0,0,0],children=[2,6,7,8,9]),
              attach(CLOTH,children=[3,4,5])]
@@ -349,7 +369,6 @@ def animate(g,blob):
     # skipping the animation should never render a bare box at distance.
     # The hidden root holds key 0. Visible keys 1..85 never traverse 0.
     track(CLOTH,np.arange(86),{k:np.vstack([v[36],v]) for k,v in motion().items()})
-    track(DROP,np.array([0,128]),{(1,'translation'):np.array([[0,0,0],[0,-128,0]])})
     g['buffers'][0]['byteLength'] = len(blob)
     return bytes(blob)
 
@@ -365,7 +384,7 @@ def unpack(g,data):
     assert abs(np.linalg.norm(nrm,axis=1)-1).max()<.007
     nrm /= np.linalg.norm(nrm,axis=1,keepdims=True)
     assert len(g['meshes'])==8 and len(g['nodes'])==10
-    assert len(g['accessors'])==73 and len(g['bufferViews'])==19
+    assert len(g['accessors'])==72 and len(g['bufferViews'])==18
     vi=ii=0
     parts=[]
     for k,mesh in enumerate(g['meshes']):
@@ -398,15 +417,15 @@ def unpack(g,data):
     keys={}
     for (name,length),anim in zip(TRACKS,g['animations']):
         assert anim['name']==name
-        assert len(anim['channels'])==len(anim['samplers'])==(14 if name==CLOTH else 1)
-        times=np.arange(86) if name==CLOTH else np.array([0,128])
+        assert len(anim['channels'])==len(anim['samplers'])==15
+        times=np.arange(86)
         assert length==times[-1]
         for ch in anim['channels']:
             sampler=anim['samplers'][ch['sampler']]
             assert sampler['interpolation']=='LINEAR'
             assert np.allclose(array(sampler['input'],'t',len(times))[:,0],times/24)
             node,prop=ch['target']['node'],ch['target']['path']
-            assert (node==1)==(name==DROP)
+            assert node > 1
             assert (node,prop) not in keys
             val=array(sampler['output'],prop,len(times))
             if prop=='scale':
@@ -414,29 +433,31 @@ def unpack(g,data):
             if prop=='rotation':
                 assert np.allclose(np.linalg.norm(val,axis=1),1) and np.all(val[:,1:3]==0)
             assert np.allclose(val[0],g['nodes'][node][prop])
-            if name==CLOTH:
-                assert np.array_equal(val[0],val[37])
-                val=val[1:] # share the logical clock with preview and trajectory tests
-            keys[node,prop]=val
-    assert np.array_equal(keys[1,'translation'],[[0,0,0],[0,-128,0]])
+            assert np.array_equal(val[0],val[37])
+            keys[node,prop]=val[1:] # logical clock starts at packed key one
+    assert g['nodes'][1]['translation']==[0,0,0]
     return parts,keys
 
 
-def pose(parts,keys,frame,drop_m=0.):
-    """Sample the serialized animation channels, including the parent displacement."""
-    assert 0<=frame<=84 and 0<=drop_m<=128
+def pose(parts,keys,frame):
+    """Sample the serialized animation channels in pallet-local space."""
+    assert 0<=frame<=84
     i,j=int(np.floor(frame)),int(np.ceil(frame))
     def at(n,p):
         a=keys[n,p]
         return a[i]+(frame-i)*(a[j]-a[i])
-    x,_,__,w=normalize(at(2,'rotation'))
-    c,s=1-2*x*x,2*x*w
-    R=np.array([[1,0,0],[0,c,-s],[0,s,c]],np.float32)
-    offset=keys[1,'translation'][1]*drop_m/128
+    def rotation(node):
+        x,_,__,w=normalize(at(node,'rotation'))
+        c,s=1-2*x*x,2*x*w
+        return np.array([[1,0,0],[0,c,-s],[0,s,c]],np.float32)
+    R,fold=rotation(2),rotation(6)
     for pos,n,idx,rgb,two,name in parts:
         node=MESH_NODES[FACES.get(name,0)]
         if node!=1:
             pos=pos*at(node,'scale')
+            if node==6:
+                pos=pos @ fold.T
+                n=n @ fold.T
             if node==7:
                 pos=pos+np.array([0,1.32,0],np.float32)
             elif (node,'translation') in keys:
@@ -444,7 +465,7 @@ def pose(parts,keys,frame,drop_m=0.):
             if node in (3,4,5):
                 pos=pos @ R.T + at(2,'translation')
                 n=n @ R.T
-        yield pos+offset,n,idx,rgb,two,name
+        yield pos,n,idx,rgb,two,name
 
 
 def extent(parts,keys):
@@ -460,19 +481,26 @@ def extent(parts,keys):
 
 
 def build(package,ground,air):
+    outputs=[]
+    low,high=[],[]
     for lod in range(3):
         g,raw=geometry(lod,air[lod],ground[min(lod+1,2)])
         data=animate(g,separate(g,raw))
         parts,keys=unpack(g,data)
         frames=extent(parts,keys)
-        # Bound both tracks simultaneously, retaining the far visibility guard.
-        # Pad to cover between-key pivot interpolation.
+        # One swept box for all LODs includes the existing far visibility
+        # guard. This keeps the projected size stable through a LOD switch.
         box=g['asset']['extensions'][FORMAT]
-        box['BoundingBoxMin']=(np.min([box['BoundingBoxMin']]+[r['min'] for r in frames],axis=0)
-                               -[.05,128.05,.05]).tolist()
-        box['BoundingBoxMax']=(np.max([box['BoundingBoxMax']]+[r['max'] for r in frames],axis=0)+.05).tolist()
+        low.extend([box['BoundingBoxMin']]+[r['min'] for r in frames])
+        high.extend([box['BoundingBoxMax']]+[r['max'] for r in frames])
+        outputs.append((g,data))
+    envelope=dict(BoundingBoxMin=(np.min(low,axis=0)-.05).astype('<f4').tolist(),
+                  BoundingBoxMax=(np.max(high,axis=0)+.05).astype('<f4').tolist())
+    for lod,(g,data) in enumerate(outputs):
+        g['asset']['extensions'][FORMAT].update(envelope)
         save(package/DIR,f'{NAME}_LOD{lod}',g,data)
     verify(package)
+    return envelope
 
 
 def verify(folder):
@@ -482,6 +510,7 @@ def verify(folder):
         anim=binding.find('Animation')
         assert anim.get('Length')==str(length) and anim.get('Name')==name
     ref=None
+    bounds_ref=None
     for lod,item in enumerate(xml.findall('LODS/LOD')):
         file=folder/DIR/item.get('ModelFile')
         g=json.loads(file.read_bytes())
@@ -523,8 +552,12 @@ def verify(folder):
         assert np.allclose(upper,skirt[::len(skirt)//len(upper)],atol=2e-6)
         frames=extent(parts,keys)
         box=g['asset']['extensions'][FORMAT]
+        if bounds_ref is None:
+            bounds_ref=box
+        assert box==bounds_ref
+        assert box['BoundingBoxMin'][1]>-.3 and box['BoundingBoxMax'][1]<19
         for r in frames:
-            assert np.all(np.array(r['min'])-[0,128,0]>=box['BoundingBoxMin'])
+            assert np.all(np.array(r['min'])>=box['BoundingBoxMin'])
             assert np.all(np.array(r['max'])<=box['BoundingBoxMax'])
         # No movement of the load due to inflation, deflation, or a LOD switch.
         for name,(p,_,_) in payload(lod).faces.items():
@@ -553,9 +586,27 @@ def verify(folder):
         assert settled['Fold'][:,1].max()<1 and settled['Fold'][:,1].min()>=0
         assert np.ptp(settled['Fold'][:,0])>6.2 and np.ptp(settled['Fold'][:,2])>3.8
         assert settled['Fold'][:,2].max()<-1.
-        for frame,drop_m in [(0,0.),(17.5,3.81),(36,127.99),(59,80.),(84,128.)]:
-            moving=list(pose(parts,keys,frame,drop_m))
-            for a,b in zip(moving,pose(parts,keys,frame),strict=True):
-                assert np.max(abs(a[0]+[0,drop_m,0]-b[0]))<2e-5
+        # Check sub-frames of the roll-down after serialization. The old
+        # shrinking dome left a gap before a separate ground pile appeared.
+        # Check that the flying shell and gathering fabric visibly overlap.
+        widths=[]
+        fronts=[]
+        for frame in np.arange(36,84.01,.25):
+            stage=list(pose(parts,keys,frame))
+            lo,hi=bounds(stage)
+            assert lo[1]>=-.003 and np.all(lo>=box['BoundingBoxMin']), (lod,frame,lo)
+            assert np.all(hi<=box['BoundingBoxMax']), (lod,frame,hi)
+            fabric={name:p for p,_,_,_,_,name in stage if name in ('Nylon','Fold')}
+            widths.append(max(np.ptp(p[:,0]) for p in fabric.values()))
+            fronts.append(hi[1])
+        assert min(widths)>2.45, min(widths)
+        assert np.abs(np.diff(fronts)).max()<.6
+        assert np.max(np.diff(fronts))<.03
+        assert widths[48]>8 and widths[-1]>6.2
+        if lod==2:
+            # Ground and deployed models use the same skirt at distance.
+            assert len(settled['Fold'])==19
+            assert len(colors['Lines'])==16
+            assert np.min(np.linalg.norm(colors['Lines'][::4]-colors['Lines'][1::4],axis=1))>.14
         print(f'PASS LOD{lod} {count} vertices. Width {span[:37:9].round(2)} m. '
-              f'Settled height {frames[-1]["max"][1]:.2f} m. Drop 0-128 m.')
+              f'Settled height {frames[-1]["max"][1]:.2f} m. Fixed pallet, one cloth track.')
