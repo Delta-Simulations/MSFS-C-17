@@ -1,0 +1,35 @@
+  const [manualDeflectorL, setManualDeflectorL] = useSimVar('L:RR17_AIR_DEFLECTOR_L', 'bool');
+  const [manualDeflectorR, setManualDeflectorR] = useSimVar('L:RR17_AIR_DEFLECTOR_R', 'bool');
+  // Show the selected command. Door sequencing and travel are handled in the aircraft model.
+  const deflectorButton = (side, top, door, manual, select) => {
+    const active = !!(door || manual);
+    const mode = manual ? 'EXT' : door ? 'AUTO' : 'STOW';
+    const label = 'Air deflector ' + side;
+    const hint = door
+      ? (manual ? 'Close the para door to change the selection' : 'Extends automatically with the para door')
+      : (manual ? 'Stow the air deflector' : 'Extend the air deflector');
+    return jsxRuntime.jsxs(Button$1, {
+      size: 'large',
+      variant: active ? 'contained' : 'outlined',
+      title: hint,
+      'aria-label': label + ' ' + mode,
+      'aria-pressed': active,
+      'aria-disabled': !!door,
+      onClick: () => { if (!door) select(!manual); },
+      style: {
+        position: 'absolute', left: '396px', top: top + 'px', width: '224px',
+        paddingLeft: '12px', paddingRight: '12px', justifyContent: 'space-between',
+        fontSize: '14px', height: '42px', whiteSpace: 'nowrap',
+        boxShadow: '0px 0px 5px rgba(0, 0, 0, 0.699)',
+        backgroundColor: active ? ButtonColour.palette.primary.main : '#22262a',
+        cursor: door ? 'default' : 'pointer'
+      },
+      children: [label, jsxRuntime.jsx('span', {
+        style: {
+          width: '44px', paddingLeft: '10px', borderLeft: '1px solid currentColor',
+          fontSize: '13px', letterSpacing: '0.5px', fontWeight: 700, textAlign: 'center'
+        },
+        children: mode
+      })]
+    });
+  };

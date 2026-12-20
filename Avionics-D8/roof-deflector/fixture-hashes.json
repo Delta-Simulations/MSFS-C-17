@@ -1,0 +1,26 @@
+{
+  "input": {
+    "SimObjects/Airplanes/C17/model/C17.gltf": "664272c767f4821b386709065399f1e37302f6d54f57e8a7365fc59dba1e6a93",
+    "SimObjects/Airplanes/C17/model/C17.bin": "f7c07239dc33276b9f5af9653071cc57375c53ac346804a0c270842f63df8ae1",
+    "SimObjects/Airplanes/C17/model/C17.xml": "fbf796202779b4329365e8a6c884a8bd59e90d2d5fdc4a00aad45546c380afb1",
+    "SimObjects/Airplanes/C17/MODEL.RR17_9207/C17_9207.gltf": "e7a58c7d1a92592528a1f7e38914c2e8d7b8168ba65e6b553e3b180301b86696",
+    "SimObjects/Airplanes/C17/MODEL.RR17_9207/C17_9207.bin": "17e88d56c59af9464e1ca24cb36e1e1ce78000e59712ef62f433dcbb684dc474",
+    "SimObjects/Airplanes/C17/MODEL.RR17_9207/C17_9207.xml": "0cb484b99e103ca8c6523272156bac2a0f45195324fe39d947d47a166a66339a",
+    "SimObjects/Airplanes/C17/MODEL.RR17_3292/C17_3292.gltf": "696f86d7ffeded3f390b66718db8268c0c22813cc0d6dbe7b11a946743529cff",
+    "SimObjects/Airplanes/C17/MODEL.RR17_3292/C17_3292.bin": "4cb191eacaa2e7cb6c5c5d712e0cd6c658b43d64e479142a91ab05deb5248d1b",
+    "SimObjects/Airplanes/C17/MODEL.RR17_3292/C17_3292.xml": "ef51580e2d1c040c88dc64862158a548e067cc844d5865dad14c05229220379d",
+    "html_ui/Pages/VCockpit/Instruments/C17/C17EFB/template.html": "b09e1585bd5713f9a3d1d345450ca5e21cc93ee213c354ddf3dab4e8f468d612"
+  },
+  "output": {
+    "SimObjects/Airplanes/C17/model/C17.gltf": "782ddf169be773fdd9fcd8132f2451f58bfd49a0833a3476ba56b82e373315cb",
+    "SimObjects/Airplanes/C17/model/C17.bin": "22e5ff6cee7db07bd70af942b80b6401730fd53983f197f78d99c150db5cbd4f",
+    "SimObjects/Airplanes/C17/model/C17.xml": "10beff4f3b260ebf94ebfd95720a1c019ce817bb02fabd1378e2d45d637dac70",
+    "SimObjects/Airplanes/C17/MODEL.RR17_9207/C17_9207.gltf": "e34170449dd5a2507455e3997840a31d0789517f8bd5aa95f5bf9100795c67fa",
+    "SimObjects/Airplanes/C17/MODEL.RR17_9207/C17_9207.bin": "d0d0f34f994178d4032b3be29d5340d03a460acf35d192250a399a3056b16648",
+    "SimObjects/Airplanes/C17/MODEL.RR17_9207/C17_9207.xml": "9021073245b7b52bf729b56efeca826e8b6c4df309ae051593c9ceb75ca6c9a0",
+    "SimObjects/Airplanes/C17/MODEL.RR17_3292/C17_3292.gltf": "d207fc3f39c58eda6ecd1269a3364907e6b6690b10946afe5231ce84795fbe68",
+    "SimObjects/Airplanes/C17/MODEL.RR17_3292/C17_3292.bin": "99bf4674760a808dab4d25288dd55ffe9e8e33badba1c263b7fa9935184be522",
+    "SimObjects/Airplanes/C17/MODEL.RR17_3292/C17_3292.xml": "41aae2b9fd8cd9e9039aaa1ac218d9922f5ac516c13240ad5682506c974ec594",
+    "html_ui/Pages/VCockpit/Instruments/C17/C17EFB/template.html": "e3ac2154179052802793329c573942ccb9fe664fb478017349775e61ce434551"
+  }
+}

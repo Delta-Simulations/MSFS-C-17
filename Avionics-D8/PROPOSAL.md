@@ -47,6 +47,10 @@ The [instrument source map](../src/instruments/src/RR17/README.md) links the edi
 4. **Descent.** Version 1.0.17 continues writing world position through the last 96 m. The old approach could leave a crate stationary between updates of the slower model animation. The open-canopy descent rate remains 8 m/s. Timing varies slightly between loads, and the dispersed landing positions are retained.
 5. **Landing.** A terrain probe tracks the surface. At touchdown the canopy folds to one side over 1.90 seconds and a grounded model takes over. The module tracks up to four releases in the flight and can restore culled loads. Simulator draw distance and object limits still apply.
 
+## Roof, air deflectors and SATCOM fairing
+
+The [optional exterior staging tool](roof-deflector/README.md) builds the revised roof, recessed air deflectors and visual SATCOM fairing, plus the corresponding EFB controls, from a verified compiled baseline. Stage these visuals before landing gear on a disposable copy. This does not change the stock installer.
+
 ## Landing gear and doors
 
 | Previous parked position | Revised parked position |
