@@ -19,7 +19,7 @@ For an in-sim check use a ground-loaded PALLET, then wait until the AIRDROP ramp
 | 3. SimBrief and NAV | PROVEN IN SIM for KMIA–KADW import, agreement across four CDUs, 92 points with a vector break, GPS OUT and NAV1 lock across INTC, KROCS, RUSSS and RMIRO. | The custom LNAV flag stayed zero. Cross-track error later reached about 3 NM. Approach and landing were not flown. |
 | 4. ACT LEGS | OFFLINE ONLY for direct-to | Implement insert and delete for waypoints and airways, with MOD, EXEC and CANCEL while GPS OUT is active. |
 | 5. TCAS | OFFLINE ONLY for the current display tests | Port mode selection, altitude filters, CDU page and PFD positioning. Both MAP modes still need the requested TA/RA exclusions. |
-| 6. Path-limited commit | Completed in `4462b73` with 19 changes, zero deletions. | Keep using explicit paths in partial worktrees. |
+| 6. Path-limited commit | Completed in `99fd564` with 19 changes, zero deletions. | Keep using explicit paths in partial worktrees. |
 
 ## Current integration
 

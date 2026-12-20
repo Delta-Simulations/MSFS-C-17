@@ -102,6 +102,11 @@ class Model:
 
         return world
 
+    def material(self, name):
+        """Material slots differ between the two supported exterior builds."""
+        (index,) = (i for i, item in enumerate(self.g["materials"]) if item.get("name") == name)
+        return index
+
     def mesh(self, i):
         return self.g["meshes"][self.nodes[i]["mesh"]]
 

@@ -20,7 +20,7 @@ This original 2048 × 2048 atlas uses 16 cells of 512 × 512 pixels. Cell number
 | 10 | Muted yellow paint | Identification bands |
 | 11 | Black hydraulic equipment plaque | A 1.8 to 1 horizontal rectangle. Artwork sits inside the central 81.25% of the cell. The identifier and decorative barcode are fictional. |
 | 12 | Orange-red paint | Witness marks |
-| 13 | Pale green primer | Brackets and repair patches |
+| 13 | Muted blue | Tube ferrules and identifying bands |
 | 14 | Clean ivory enamel | New or lightly worn fittings |
 | 15 | Woven metal sleeving | Braided hose |
 

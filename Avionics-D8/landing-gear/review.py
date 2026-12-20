@@ -9,6 +9,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+import stance
+
 HERE = Path(__file__).resolve().parent
 AIR = Path("SimObjects/Airplanes/C17")
 CANDIDATES = ("model/C17.gltf", "MODEL.RR17_3292/C17_3292.gltf", "MODEL.RR17_9207/C17_9207.gltf")
@@ -45,8 +47,8 @@ def inspect(source):
     return models
 
 
-def invoke(script, source, work, models, *args):
-    component = script.split("/")[0]
+def invoke(script, source, work, models, *args, phase=None):
+    component = phase or script.split("/")[0]
     env = dict(
         os.environ,
         GEAR_INPUT=str(source),
@@ -57,10 +59,10 @@ def invoke(script, source, work, models, *args):
     subprocess.run([sys.executable, "-B", str(HERE / script), *args], env=env, check=True)
 
 
-def combine(source, work, models):
-    """The bay step overlays the wheel step. Copy each final path exactly once."""
+def combine(source, work, models, settings):
+    """Apply wheels, bay skins and moving gear in order. Copy each final path exactly once."""
     files = {}
-    for part in ("wheels", "bay"):
+    for part in ("wheels", "bay", "detail"):
         records = json.loads((work / part / "changes.json").read_bytes())
         for name, row in records.items():
             path = work / part / "stage" / name
@@ -76,7 +78,16 @@ def combine(source, work, models):
         shutil.copy2(path, target)
         assert sha(target) == sha(path)
     old = json.loads((source / "layout.json").read_bytes())["content"]
-    new = json.loads((out / "layout.json").read_bytes())["content"]
+    layout = out / "layout.json"
+    data = json.loads(layout.read_bytes())
+    if settings:
+        if settings != stance.prepare(source, AIR, models):
+            raise ValueError("Source configuration changed during generation")
+        stance.stage(out, settings, data)
+        layout.write_text(json.dumps(data, indent=2), encoding="utf8")
+        files.update({name: out / name for name in settings})
+        invoke("bay/check_stance.py", out, work, models)
+    new = data["content"]
     index = {entry["path"]: entry for entry in new}
     assert len(new) == len(index) == len(old) + 16
     for entry in old:
@@ -110,6 +121,7 @@ def main():
     models = inspect(source)
     invoke("wheels/check_motion.py", source, work, models, "--baseline")
     invoke("bay/preflight.py", source, work, models)
+    settings = stance.prepare(source, AIR, models)
     if args.check_only:
         return
     if not (source / AIR / "aircraft.cfg").is_file():
@@ -133,7 +145,10 @@ def main():
         "bay/check_bay.py",
     ):
         invoke(script, work / "wheels/stage", work, models)
-    combine(source, work, models)
+    for script in ("bay/detail.py", "bay/check_detail.py"):
+        invoke(script, work / "bay/stage", work, models, phase="detail")
+    invoke("bay/fit.py", work / "bay/stage", work, models, str(source), phase="detail")
+    combine(source, work, models, settings)
 
 
 if __name__ == "__main__":

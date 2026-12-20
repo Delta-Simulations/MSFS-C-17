@@ -114,11 +114,11 @@ def scars():
 # Albedo sRGB, linear roughness, metalness, low-frequency weathering intensity
 # and approximate surface height variation in texels.
 SPEC = [
-    ((211, 205, 190), 0.57, 0.00, 1.00, 0.037),  # 0 aged enamel
-    ((170, 165, 153), 0.65, 0.00, 1.24, 0.056),  # 1 exposed and recessed paint
+    ((210, 209, 200), 0.55, 0.00, 1.14, 0.037),  # 0 aged enamel
+    ((168, 166, 160), 0.62, 0.00, 1.36, 0.056),  # 1 exposed and recessed paint
     ((199, 202, 202), 0.39, 0.90, 0.68, 0.013),  # 2 brushed alloy
-    ((103, 109, 113), 0.43, 0.71, 0.68, 0.021),  # 3 phosphate steel
-    ((42, 42, 41), 0.70, 0.00, 0.46, 0.041),  # 4 flexible hose
+    ((96, 103, 107), 0.45, 0.65, 0.84, 0.021),  # 3 phosphate steel
+    ((36, 38, 40), 0.57, 0.00, 0.48, 0.041),  # 4 flexible hose
     ((202, 153, 79), 0.39, 0.84, 0.47, 0.018),  # 5 tarnished brass
     ((226, 229, 231), 0.19, 0.96, 0.15, 0.005),  # 6 polished ram
     ((62, 65, 67), 0.47, 0.49, 0.44, 0.024),  # 7 blackened clamps
@@ -127,7 +127,7 @@ SPEC = [
     ((224, 170, 50), 0.54, 0.00, 0.70, 0.025),  # 10 identification band
     ((35, 38, 39), 0.42, 0.22, 0.30, 0.018),  # 11 ID plate
     ((183, 61, 33), 0.49, 0.00, 0.50, 0.020),  # 12 witness paint
-    ((161, 164, 128), 0.64, 0.00, 0.89, 0.047),  # 13 primer
+    ((54, 102, 168), 0.53, 0.02, 0.64, 0.030),  # 13 blue ferrule
     ((227, 224, 210), 0.50, 0.00, 0.52, 0.024),  # 14 fresh enamel
     ((164, 169, 168), 0.46, 0.81, 0.69, 0.021),  # 15 braid
 ]

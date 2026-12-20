@@ -1,12 +1,12 @@
 # C-17 D8 flight deck, airdrops and landing gear
 
-**Draft for simulator testing.** This proposal builds on `avionics-d8-typescript` at [f57aff4](https://github.com/Im561/MSFS-C-17/commit/f57aff4a18e8d3c2f9c084062b59b84b47f3b4c7). The cockpit overlay, independent cargo package and exterior generator can be reviewed separately. The renders below show the models under studio lighting. In-sim appearance and performance still need a flight test.
+**Draft for simulator testing.** This proposal builds on `avionics-d8-typescript` at [dfdfe09](https://github.com/Im561/MSFS-C-17/commit/dfdfe090cff17f06c2f5e2f0e68a6b5e601bd2b6). The cockpit overlay, independent cargo package and exterior generator can be reviewed separately. The renders below show the models under studio lighting. In-sim appearance and performance still need a flight test.
 
 | Review area | Start here | What to check |
 | --- | --- | --- |
 | Cockpit | [TypeScript](../src/instruments/src/RR17/) · [cockpit builders](source/) · [test guide](README.md) | Controls on both sides, displays and tablet synchronization |
 | Airdrops | [Cargo 1.0.17](world-cargo/README.md) · [release gauge](overlay/SimObjects/Airplanes/C17/Panel/SYS/C17-SYS-AIRDROP.xml) | One crate per position, visible black canopies and continuous motion through touchdown |
-| Exterior | [Wheel and gear bay generator](landing-gear/README.md) | Ground contact, moving doors, tire rotation and frame time |
+| Exterior | [Landing gear and door generator](landing-gear/README.md) | Ground contact, moving doors, tire rotation and frame time |
 
 ## Full CDU and MFD implementation
 
@@ -47,7 +47,27 @@ The [instrument source map](../src/instruments/src/RR17/README.md) links the edi
 4. **Descent.** Version 1.0.17 continues writing world position through the last 96 m. The old approach could leave a crate stationary between updates of the slower model animation. The open-canopy descent rate remains 8 m/s. Timing varies slightly between loads, and the dispersed landing positions are retained.
 5. **Landing.** A terrain probe tracks the surface. At touchdown the canopy folds to one side over 1.90 seconds and a grounded model takes over. The module tracks up to four releases in the flight and can restore culled loads. Simulator draw distance and object limits still apply.
 
-## Wheels and gear wells
+## Landing gear and doors
+
+| Previous parked position | Revised parked position |
+| --- | --- |
+| ![Previous main doors above the tires](review/door-previous.png) | ![Lowered doors covering the upper tires](review/door-lowered.png) |
+
+The main doors now settle lower after the trucks turn clear. The outboard doors rotate another 28.5° between gear keys 55 and 100. The links follow their attachment points. In this studio pose the lower edges sit about 61 cm above the floor. Actual ramp height depends on strut compression.
+
+| Aft corner and fairing | Main door reinforcement |
+| --- | --- |
+| ![Aft corner with the gear down](review/door-aft.png) | ![Main door ribs, fasteners and link pivot](review/bay-main.png) |
+
+The upper aft tip curves down another 55 mm. The adjoining fairing follows the same contour with the gear up. The inboard doors have shallow recesses for the tire shoulders. All eight door interiors carry ribs and fasteners.
+
+| Main truck | Nose gear |
+| --- | --- |
+| ![Hydraulic lines on the isolated main truck](review/bay-lines.png) | ![Nose doors, links and steering cylinders](review/bay-nose.png) |
+
+![Twin springs and clipped hydraulic lines on the main brace](review/bay-springs.png)
+
+The new parts follow the original gear pivots. The hose sections are rigid. The details, paint and door angles are visual estimates from photographs. These are studio renders with some surrounding parts hidden to show the hardware.
 
 | Main wheel | Nose wheel |
 | --- | --- |
@@ -55,13 +75,7 @@ The [instrument source map](../src/instruments/src/RR17/README.md) links the edi
 
 The 12 main wheels and two nose wheels have rounded shoulders, four modeled tread grooves, worn rubber, raised sidewall markings, separate hub hardware and valve stems. The existing pivots, spin tracks, steering, contact points and suspension stay in place. A loaded tire can still show a sharp cut at the pavement because the mesh has no dynamic sidewall bulge.
 
-| Main bay and inner doors | Nose bay during extension |
-| --- | --- |
-| ![Main gear well with raised door ribs](review/bay-main.png) | ![Nose bay showing inner panels and lines](review/bay-nose.png) |
-
-![Line bundle with clamps, fittings and identification bands](review/bay-lines.png)
-
-The wells use dedicated materials, metal lines, flexible hoses, brackets, access covers and clamps. Raised ribs and rivets follow eight animated doors. The added plumbing and markings are visual approximations. The active wheel meshes increase from 19,072 to 150,692 triangles. The bays add 36,136 per exterior. The tested exterior has one active detail level, so frame time with multiple aircraft is an open question.
+The active wheel meshes increase from 19,072 to 150,692 triangles. The first bay pass adds 36,136 triangles and the new hardware adds 80,746 per exterior. The tested exterior has one active detail level. See the [build guide and checks](landing-gear/README.md) for supported models and measurements.
 
 ## Integration and evidence
 
@@ -74,14 +88,15 @@ Use **separate aircraft copies** for the two exterior workflows. The cockpit ins
 | Ramp alignment | Across 22 exits at both cockpit detail levels, the largest center mismatch was 0.49 mm in the offline comparison. |
 | Descent replay against 1.0.15 | At 60 fps with a 15 Hz animation clock, the share of held frames between 80 and 10 m fell from 75% to 0%. The largest step fell from 0.538 m to 0.135 m. All 22 touchdown frames matched. These figures measure a controlled replay. |
 | Canopy fault tests | The mock host exercised missing, delayed and frozen animation feedback as well as failed replacement. The tests checked for duplicate visible crates. The sim can still cull objects independently. |
-| Gear geometry | Both supported exterior layouts passed offline checks. Regeneration of the later three variants matched six model files and eight DDS textures byte for byte. The fixed hardware clearance check sampled 201 gear positions. |
+| Gear geometry | Both supported exterior layouts passed offline checks. Regeneration of the later three variants matched six model files and eight DDS textures byte for byte. Each model passed 201 gear keys and 162 steering poses. Minimum sampled tread clearance under the closed exterior was 9.77 mm. Existing tire overlap with internal ribs at keys 0–14 did not worsen. |
 
 ### Flight test checklist
 
 - [ ] Edit AD01 from the tablet and a CDU, switch to AD02, then confirm recall and independent scratchpads. Check both lower CDU key banks, HUD fold controls, fire test and flap index.
 - [ ] Compare dry and rainy WX sweeps, radar test and failure states. Check ground terrain at a flat runway and confirm the airborne palette at liftoff.
 - [ ] Watch the ramp from behind and from the side. Check for overlapping crates, a missing canopy, stutter in the last 100 m and a jump at touchdown. Turn away, return and check the settled loads at different zoom levels.
-- [ ] Compare taxi and takeoff wheel rotation, gear travel and tire contact at different weights. Measure exterior frame time before and after, including a multi-aircraft scene.
+- [ ] Cycle the gear on both sides. Watch the main doors settle after the trucks turn, check rod alignment and look for a gap at each aft corner with the gear up. Check nose door timing and steering.
+- [ ] Compare taxi and takeoff wheel rotation and tire contact at different weights. Measure exterior frame time before and after, including a multi-aircraft scene.
 
 ### Existing work and separate proposals
 

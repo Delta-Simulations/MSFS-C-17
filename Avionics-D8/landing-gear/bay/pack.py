@@ -174,13 +174,12 @@ def create(model):
             new["RR17_BAY_" + key.upper() + ("_L" if s > 0 else "_R")] = (
                 out,
                 [(len(model.g["materials"]), tri)],
+                None,
             )
     return revised, new
 
 
-def pack(model, rev, new):
-    g = copy.deepcopy(model.g)
-
+def add_atlas(g):
     def tex(k):
         j = len(g["images"])
         nm = "RR17_BAY_" + k
@@ -200,6 +199,14 @@ def pack(model, rev, new):
             extensions={"ASOBO_material_draw_order": {"drawOrderOffset": 1}},
         )
     )
+
+
+def pack(model, rev, new, *, detail=False):
+    """Write shared VTX2 geometry for the initial shells or the moving gear pass."""
+    g = copy.deepcopy(model.g)
+    if not detail:
+        add_atlas(g)
+    prefix = "RR17_Gear02" if detail else "RR17_Bay"
     verts = bytearray()
     indices = bytearray()
     vi = len(g["bufferViews"])
@@ -207,7 +214,10 @@ def pack(model, rev, new):
     def write(me, v, ranges, fresh):
         assert len(v) < 65535 and sum(t.size for mat, t in ranges) <= 65535
         pp = me["primitives"]
-        (base,) = pp
+        base = pp[0]
+        assert all(
+            p["attributes"] == base["attributes"] and p["indices"] == base["indices"] for p in pp
+        )
         index = base["indices"]
         attrs = base["attributes"].copy()
         for key, j in list(attrs.items()) + [("idx", index)]:
@@ -254,11 +264,14 @@ def pack(model, rev, new):
     for i, (v, ranges, _) in rev.items():
         me = g["meshes"][g["nodes"][i]["mesh"]]
         write(me, v, ranges, False)
-    for name, (v, ranges) in new.items():
-        me = copy.deepcopy(model.mesh(73))
+    for name, (v, ranges, parent) in new.items():
+        me = copy.deepcopy(model.mesh(60 if detail else 73))
         me["name"] = name
         write(me, v, ranges, True)
-        g["scenes"][g["scene"]]["nodes"].append(len(g["nodes"]))
+        if parent is None:
+            g["scenes"][g["scene"]]["nodes"].append(len(g["nodes"]))
+        else:
+            g["nodes"][parent].setdefault("children", []).append(len(g["nodes"]))
         g["nodes"].append(
             dict(name=name, mesh=len(g["meshes"]), extensions={"ASOBO_unique_id": {"id": name}})
         )
@@ -270,17 +283,21 @@ def pack(model, rev, new):
             byteLength=len(verts),
             target=34962,
             byteStride=36,
-            name="RR17_BayVertexND",
+            name=prefix + "VertexND",
         ),
         dict(
             buffer=0,
             byteOffset=len(model.b) + len(verts),
             byteLength=len(indices),
             target=34963,
-            name="RR17_BayIndex",
+            name=prefix + "Index",
         ),
     ]
     raw = model.b + verts + indices
+    if detail:
+        from angle import write_tracks
+
+        raw = write_tracks(model, g, raw)
     g["buffers"][0]["byteLength"] = len(raw)
     dst = STAGE / model.file.relative_to(SOURCE)
     dst.parent.mkdir(exist_ok=True, parents=True)
@@ -311,6 +328,11 @@ def main():
         shutil.copy2(f, dst)
         files.append(dst)
     assert len(files) == 6 + 2 * len(MODELS)
+    finalize(files, snapshot)
+    print("Staged", len(files), "files. Doors and inner skins", list(rev.keys()))
+
+
+def finalize(files, snapshot):
     old = json.loads((SOURCE / "layout.json").read_bytes())
     entries = {q["path"]: q for q in old["content"]}
     for f in files:
@@ -332,7 +354,6 @@ def main():
         for f in files
     }
     (ROOT / "changes.json").write_text(json.dumps(changes, indent=2), encoding="utf8")
-    print("Staged", len(files), "files. Doors and inner skins", list(rev.keys()))
 
 
 if __name__ == "__main__":
