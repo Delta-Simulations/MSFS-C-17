@@ -49,6 +49,12 @@ The two stages are incremental outputs. Neither is a stand-alone aircraft. Keep 
 
 For the optional third stage, follow the [distance model build](../landing-gear/distance/README.md). This step uses the completed helicopter stage and a matching copy of the detailed exteriors.
 
+### Optional restraint upgrade
+
+After the distance stage, follow the [chain and rack build guide](tie_downs/README.md). Both Abrams presets use 16 chains. The trucks and both MH-60M pairs also get new fittings. The guide includes renders, triangle counts and the required offline inputs.
+
+In the simulator, check that all six racks show four tensioners each in an empty bay. A secured solo Abrams leaves eight tensioners on the walls. A mixed load or either helicopter pair leaves the racks empty. Verify that unloading restores all 24, including with **Quick Unload**.
+
 ## Remaining checks
 
 Verify aircraft selection, ground contact on sloped aprons, the guide and both drivers, crew and chain timing in both directions, audio levels and close-to-distant camera transitions. On each helicopter pair, check clearances with the ramp moving and closed. Confirm power cycling and loading in the simulator, then compare frame times with an empty aircraft.

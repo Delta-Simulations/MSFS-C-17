@@ -28,6 +28,7 @@ releases the reservation without overwriting those values.
 | DAP | 787,710 | 100,022 |
 | 160th SOAR | 742,822 | 96,274 |
 
+These counts apply before the optional [chain and rack upgrade](../tie_downs/README.md#geometry-in-the-reference-build).
 Counts include each helicopter and its own restraints once. Both interior
 models keep the same 36 visibility nodes and placements. The distant
 model uses a bent tube for each chain, preserves the boom hooks, tire
