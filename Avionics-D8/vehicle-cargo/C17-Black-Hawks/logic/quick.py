@@ -19,14 +19,18 @@ def patch(js: str) -> str:
         'return quickSnapshot(mixed() ? mixSnapshot(original) : original);')
     sub('  function instruction(s) {', '''  function instruction(s) {
     if (s.quickPending) return s.quickRetry ?
-      {key:'retry',text:'Retry Quick Add',ok:!s.quickHold} :
+      {key:'retry',text:s.quickUnloading?'Retry Quick Unload':'Retry Quick Add',ok:!s.quickHold} :
       {key:'quick',text:'Verifying',ok:false};
     if (s.otherCargo) return {key:'load',text:'Bay occupied',ok:false};''')
     sub('  function command(key) {\n    if (lock > 0) return;', '''  function command(key, expectedMix) {
     if (otherCargo()) return;
     if (quick) {
       const info=snapshot();
-      if (key === 'cancelQuick' && info.canCancelQuick) {
+      if (key === 'keepQuick' && info.canKeepWeights) {
+        quick.releasing = true;
+        reset();
+        quickTick(snapshot());
+      } else if (key === 'cancelQuick' && info.canCancelQuick) {
         quick.cancel = true;
         quick.step = '';
         reset();
@@ -35,6 +39,12 @@ def patch(js: str) -> str:
         reset();
         quickTick(snapshot());
       }
+      return;
+    }
+    if (key === 'quickUnload') {
+      const info=snapshot();
+      if (expectedMix !== !!info.mix || !info.canQuickUnload) return;
+      beginQuick(info,true);
       return;
     }
     if (key === 'quick') {

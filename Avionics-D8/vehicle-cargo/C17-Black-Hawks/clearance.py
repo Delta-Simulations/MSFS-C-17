@@ -25,8 +25,8 @@ def poses(variant):
     if variant not in ('dap','soar'):
         raise ValueError('Recognized variants are dap and soar')
     if variant=='dap':
-        return [([-.21,DECK,8.84],8.),([.21,DECK,-2.35],188.)]
-    return [([-.41,DECK,8.84],5.5),([.41,DECK,-2.35],185.5)]
+        return [([-.255,DECK,8.37],8.),([.21,DECK,-2.35],188.)]
+    return [([-.50,DECK,8.37],5.5),([.41,DECK,-2.35],185.5)]
 
 def read(path):
     g=json.loads(path.read_bytes())

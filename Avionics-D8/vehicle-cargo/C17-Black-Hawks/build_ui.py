@@ -31,6 +31,21 @@ def transform_controller(js: str) -> str:
     s = _sub(s, "button(op.key,op.text,op.ok,true,clear||back?271:465)", "button(op.key,op.text,op.ok,true,clear?176:back?271:465)")
     s = _sub(s, "disabled:!ok,onClick:()=>command(key),","disabled:!ok,onClick:()=>command(key,!!s.mix),")
 
+    # On secured loads the third control bypasses the animated ramp transfer.
+    s = _sub(s, "clear?button('quick','Quick Add',s.canQuick,false,170):null,",
+             "clear?button('quick','Quick Add',s.canQuick,false,170):"
+             "s.done?button('quickUnload','Quick Unload',s.canQuickUnload,false,222):null,")
+    s = _sub(s, "clear?176:back?271:465", "clear?176:back?271:s.done?239:465")
+    s = _sub(s, "onClick:() => command(key),", "onClick:() => command(key,!!s.mix),")
+    s = _sub(s, "width:325,height:44", "width:done?218:325,height:44")
+    s = _sub(s, "          control(op.key, op.text, op.ok, true)),",
+             "          done ? control('quickUnload', 'Quick Unload', s.canQuickUnload, false) : null,\n"
+             "          control(op.key, op.text, op.ok, true)),")
+    s = _sub(s, "'Lower the ramp to unload.'", "'Quick Unload now or lower the ramp for animated unloading.'")
+    s = _sub(s, "s.hold || 'Secured on board. Close the ramp on the Aircraft tab.'",
+             "s.canQuickUnload && !s.ready ? 'Quick Unload now or lower the ramp for animated unloading.' : "
+             "s.hold || 'Secured on board. Close the ramp on the Aircraft tab.'")
+
     # Single selector and common status area for every load on the Cargo tab.
     s = _replace(s, '  function choice(s) {', '  // The cargo page', '/* RR17 M1A1 / vehicle transfer */')
     s = _sub(s, 'null,choice(s),convoy(s)','null,convoy(s)')

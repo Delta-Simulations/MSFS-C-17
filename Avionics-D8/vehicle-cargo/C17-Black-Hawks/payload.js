@@ -86,17 +86,21 @@ function RR17Payload(props) {
       path('M239 19L237 28M249 21L248 28M259 22L258 28',null,edge,1),
       path('M155 0L168 15L181 0 M168 15V27',null,deep,2));
     function aircraft(i){
-      const rear=i===2,dx=184.635,dy=(dap ? .21 : .41)*33;
+      const rear=i===2,station=rear?-2.35:8.37;
+      const lateral=rear?(dap ? .21 : .41):(dap?-.255:-.50);
       const yaw=(rear?180:0)-(dap?8:5.5);
-      const transform='translate('+(388+(rear?dx:-dx))+' '+(96+(rear?dy:-dy))+') rotate('+yaw+') translate(-168 0)';
+      const transform='translate('+(388+(3.245-station)*33)+' '+(96+lateral*33)+') rotate('+yaw+') translate(-168 0)';
       return h('g',{'data-hawk':i,transform},
         side(false),side(true),
         path('M20 0Q20 -28 63 -36L107 -40H201L273 -37L291 -14L425 -5V5L291 14L273 37L201 40H107L63 36Q20 28 20 0Z',body,edge,2),
         path('M21 -9H9L1 -4V4L9 9H21Z',deep),
         path('M71 -35V35M205 -30V30M298 -13V13 M344 -10V10 M389 -7V7',null,deep,1.3),
-        path('M424 -4L427 -17L345 -33L324 -31L321 -24L337 -18L408 -11L415 -4Z',panel),
-        path('M332 -24L339 -32L348 -24L340 -17Z',deep),
-        path('M361 -25L413 -15',null,deep,1.5),
+        // Extended pylon, upright stabilator panels and paired tail blades.
+        path('M416 -6L465 -6L503 -4L513 0L503 4L465 6H416Z',body),
+        path('M464 -6L470 -11H527L532 -8L493 -6Z M464 6L470 11H527L532 8L493 6Z',panel,edge,1.2),
+        path('M440 -12L548 -15V-11L440 -9Z',deep,edge,1.1),
+        path('M498 -2V-12',null,edge,3),
+        h('circle',{cx:498,cy:-12,r:4,fill:panel,stroke:edge}),
         top(false),top(true),
         path('M123 0L144 -18L185 -15L208 0L185 15L144 18Z',panel),
         path('M151 -15L185 15M185 -15L151 15',null,deep,5),
@@ -114,7 +118,7 @@ function RR17Payload(props) {
   function vehicleCard(){
     if(!helicopter&&s.on&&!s.quickPending)return h(m.Panel,{});
     const status=helicopter?c.loaded?'ON BOARD':c.external?'CHECK WEIGHT':c.pending?'VERIFYING':c.canAdd?'READY':'STANDBY':
-      s.quickPending?s.quickHold||s.quickRetry?'CHECK LOAD':'VERIFYING':s.canQuick?'READY':'STANDBY';
+      s.quickPending?s.quickHold||s.quickRetry?'CHECK LOAD':s.quickUnloading?'UNLOADING':'VERIFYING':s.canQuick?'READY':'STANDBY';
     const accent=status==='READY'?sky:status==='ON BOARD'?green:amber;
     const name=kind===1?'2 × MH-60M DAP':kind===2?'2 × 160th SOAR':s.mix?'MIXED LOAD':'M1A1 ABRAMS';
     const lbs=helicopter?2*hawk.share:s.mix?140000:126000;
@@ -126,8 +130,11 @@ function RR17Payload(props) {
       else if(c.pending){
         add('Cancel',()=>hawk.command('cancel',kind),c.canCancel,222);
         add(c.canRetry?'Retry':'Verifying',()=>hawk.command('retry',kind),c.canRetry,463,'hot');
-      }else if(c.active)add('Remove',()=>hawk.command('remove',kind),c.canRemove,700,'light');
+      }else if(c.active)add('Quick Unload',()=>hawk.command('remove',kind),c.canRemove,700,'light');
       else add('Quick Add',()=>hawk.command('add',kind),c.canAdd,700,'hot');
+    }else if(s.quickUnloading){
+      if(s.canKeepWeights)add('Keep external weights',()=>m.command('keepQuick'),true,700,'light');
+      else add(op.text,()=>m.command(op.key),op.ok,700,'hot');
     }else if(s.quickPending){
       add('Cancel',()=>m.command('cancelQuick'),s.canCancelQuick,222);
       add(op.text,()=>m.command(op.key),op.ok,463,'hot');
@@ -137,7 +144,7 @@ function RR17Payload(props) {
       add(s.mix?'Stage':op.text,()=>m.command(op.key),op.ok,247,'light');
       add('Quick Add',()=>m.command('quick',!!s.mix),s.canQuick,240,'hot');
     }
-    const note=helicopter?c.loaded&&c.canRemove?'Remove clears both Black Hawks and their payload weights.':c.reason||(c.canAdd?'Quick Add places both Black Hawks in the bay.':'Waiting for data'):
+    const note=helicopter?c.loaded&&c.canRemove?'Quick Unload clears both Black Hawks and their payload weights.':c.reason||(c.canAdd?'Quick Add places both Black Hawks in the bay.':'Waiting for data'):
       s.quickReason||(s.mix?'Stage the convoy for animated loading, or add it now.':
       s.ready?'Load with the crew, or place the tank on board now.':'Lower the ramp for animated loading. Quick Add works with it closed.');
     const detail=helicopter?'12,511 lb each  /  Main blades folded  /  Covers and 24 chains':

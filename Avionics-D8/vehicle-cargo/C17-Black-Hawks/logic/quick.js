@@ -36,12 +36,31 @@
     if (ch) { s.canMove = false; s.canStage = false; if (!s.busy) s.hold = safety; }
     s.canQuick = !q && !idleHold;
     s.quickPending = !!q;
+    s.quickUnloading = !!(q && q.unload);
+    const seated = s.on && s.secure && s.loaded && s.target === 100 && s.pos === 100 &&
+      s.crew === 100 && sec === (mix ? 254 : 0) && read(id+'INBOUND') === 0;
+    s.canQuickUnload = !q && !safety && seated && lock <= 0 && flag(conceal) === 0;
+    s.canKeepWeights = false;
     s.canCancelQuick = false;
     s.quickRetry = false;
     s.quickHold = '';
     s.quickReason = idleHold;
     if (!q) return s;
 
+    if (q.unload) {
+      const conflict = q.mix !== mix || !q.releasing &&
+        (!s.on || !s.secure || s.target !== 100 || s.pos !== 100 || s.crew !== 100 ||
+         sec !== (mix ? 254 : 0) || read(id+'INBOUND') !== 0 ||
+         s.weights.some((w,i) => !(empty(w) && q.sent[i] ||
+           matches(w,q.pair[i]) && !q.cleared[i])));
+      s.quickHold = safety || (![0,1].includes(flag(conceal)) ? 'Waiting for aircraft data' :
+        !q.releasing && (q.foreign || conflict) ? 'Payload changed externally. Keep current weights.' : '');
+      s.canKeepWeights = !safety && !q.releasing && (q.foreign || conflict);
+      s.quickRetry = attempts >= 3 && retry <= 0;
+      s.quickReason = s.quickHold || (s.quickRetry ? 'Check the payload and retry.' :
+        q.releasing ? 'Clearing the vehicle display' : 'Verifying payload removal');
+      return s;
+    }
     const unsafe = q.mix !== mix ? 'Vehicle selection changed' :
       q.claimed && !s.on ? 'Vehicle control changed' :
       !q.finish && !rest ? 'Vehicle position changed' :
@@ -61,14 +80,15 @@
       'Verifying payload stations');
     return s;
   }
-  function beginQuick(s) {
-    quick = {mix:!!s.mix,pair:s.mix ? pairs[3] : [lb,lb],base:s.gross,
+  function beginQuick(s, unload=false) {
+    quick = {unload,cleared:[false,false],mix:!!s.mix,pair:s.mix ? pairs[3] : [lb,lb],base:s.gross,
       sent:[false,false],seen:[false,false],claimed:s.on,step:'',cancel:false,finish:false};
     reset(); lock = 0; selecting = null; checkpoint = '';
     quickTick(snapshot());
   }
   function quickTick(s) {
     const q = quick;
+    if (s.canKeepWeights) q.foreign = true;
     if (s.quickHold) return;
     function request(step, fn) {
       if (q.step !== step) { q.step = step; reset(); }
@@ -79,6 +99,33 @@
     function finished() {
       if (flag(conceal)===1) return request('reveal',()=>write(conceal,'bool',0));
       quick = null; reset(); checkpoint = ''; lock = 0;
+    }
+    if (q.unload) {
+      // Wait for concealment before changing weight. Keep the service reserved
+      // while writes are outstanding, even with the ramp fully raised.
+      if (q.step==='reveal') return finished();
+      if (flag(conceal)!==1) return request('conceal',()=>write(conceal,'bool',1));
+      if (!q.releasing) {
+        for (let i=0; i<2; i++) {
+          if (empty(s.weights[i])) { q.cleared[i]=true; continue; }
+          return request('empty'+i, () => {
+            q.sent[i]=true;
+            write(station+(3+i),'pounds',0);
+          });
+        }
+        if (s.gross > q.base - q.pair[0] - q.pair[1] + 1000)
+          return request('balance', () => {});
+        q.releasing=true;
+      }
+      // Deactivate before resetting the XML clocks. This skips any reverse
+      // transfer, staging, crew walk, or sound on the next animation frame.
+      if (s.on) return request('deactivate',()=>write(id+'ACTIVE','bool',0));
+      const fields=['TARGET','SECURE','SEC','POS','CREW','INBOUND'];
+      const remaining=fields.filter(k => read(id+k)!==0);
+      if (remaining.length) return request('reset', () => {
+        for (const k of remaining) write(id+k,'number',0);
+      });
+      return finished();
     }
     if (q.cancel) {
       // Clear only the two values this operation actually requested.

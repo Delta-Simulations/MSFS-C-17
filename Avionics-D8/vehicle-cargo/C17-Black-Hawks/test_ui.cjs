@@ -34,6 +34,7 @@ window.SimVar={
 `;
 const station='PAYLOAD STATION WEIGHT:',fwd=station+3,aft=station+4;
 const hawk='L:RR17_H60_LOAD',id='L:RR17_M1_',gross='TOTAL WEIGHT';
+const quickUnload=/^Quick Unload$/i, animatedUnload=/^Unload(?: M1A1)?$/i;
 const slugs=['abrams','convoy','dap','soar'];
 const labels=[/^Abrams$/i,/Abrams\s*\+\s*2\s+Oshkosh/i,/2\s*\u00d7\s*MH-60M DAP/i,/2\s*\u00d7\s*160th SOAR/i];
 const print=msg=>console.log('PASS '+msg);
@@ -93,6 +94,42 @@ async function run(){
     const b=await control(regex);assert(await b.isVisible(),String(regex));
     assert.equal(await b.isEnabled(),want,String(regex));
   }
+  async function checkQuickUnload(index) {
+    const button=page.locator('button:visible').filter({hasText:quickUnload});
+    assert.equal(await button.count(),1,slugs[index]+' must have one Quick Unload');
+    assert(await button.isEnabled());
+    const layout=await button.evaluate(e=>{
+      const r=e.getBoundingClientRect(),row=e.parentElement.getBoundingClientRect();
+      const text=document.createRange();
+      text.selectNodeContents(e);
+      const lines=text.getClientRects();
+      const overlap=Array.from(e.parentElement.querySelectorAll('button')).some(b=>{
+        const a=b.getBoundingClientRect();
+        return b!==e && a.right>r.left && a.left<r.right && a.bottom>r.top && a.top<r.bottom;
+      });
+      return {visible:r.width>0 && r.height>0 && r.left>=0 && r.right<=innerWidth &&
+        r.top>=0 && r.bottom<=innerHeight && r.left>=row.left-1 && r.right<=row.right+1,
+        fits:lines.length===1 && e.scrollWidth<=e.clientWidth+1 && e.scrollHeight<=e.clientHeight+1,
+        overlap};
+    });
+    assert.deepEqual(layout,{visible:true,fits:true,overlap:false},slugs[index]+' Quick Unload button layout');
+  }
+  async function unloadNow(index){
+    await checkQuickUnload(index);
+    const before=await snap(),door='L:C17_CargoDoor_POS';
+    await click(quickUnload,14);
+    const {v,writes}=await snap();
+    assert.deepEqual([v[fwd],v[aft],v[gross],v[hawk],v[id+'ACTIVE']],[0,0,420000,0,0]);
+    for(const key of ['POS','SEC','CREW','TARGET','INBOUND','SECURE','QUICK'])
+      assert.equal(v[id+key]??0,0,slugs[index]+' leftover '+key);
+    assert.equal(v[door],before.v[door]);
+    const changes=writes.slice(before.writes.length);
+    assert(!changes.some(([k])=>k===door||k===id+'RAMP'||k==='L:C17_PAYLOAD_MODE'));
+    assert.deepEqual(changes.filter(([k])=>k.startsWith(station)).sort(),
+      [[fwd,'pounds',0],[aft,'pounds',0]],slugs[index]+' station reset');
+    await enabled(/^Quick Add$/i);
+    assert.equal(await page.locator('button:visible').filter({hasText:quickUnload}).count(),0);
+  }
   async function capture(tag) {
     await page.mouse.move(1038,808);
     const bounds=await page.locator('button:visible, a:visible').evaluateAll(els=>els.map(e=>{
@@ -103,8 +140,12 @@ async function run(){
     assert.deepEqual(outside,[],tag+' buttons outside 1040x810: '+JSON.stringify(outside));
     const overflow=bounds.filter(([k,x,y,r,b,dx,dy])=>dx>2 || dy>2);
     if(overflow.length)console.warn('Check text overflow',tag,JSON.stringify(overflow));
-    fs.mkdirSync(dir,{recursive:true});
-    if(!process.argv.includes('--no-images'))await page.screenshot({path:path.join(dir,'ui-'+tag+'.png'),animations:'disabled'});
+    const review=process.argv.includes('--review-images');
+    if(!process.argv.includes('--no-images') && (!review || ['convoy-loaded','dap-loaded'].includes(tag))){
+      const folder=review?path.join(__dirname,'../docs'):dir;
+      fs.mkdirSync(folder,{recursive:true});
+      await page.screenshot({path:path.join(folder,'ui-'+tag+'.png'),animations:'disabled'});
+    }
     assert.deepEqual(errors,[],tag+' page errors');
   }
   async function open() {
@@ -155,10 +196,10 @@ async function run(){
     await select(tabs[0]);
     await select(labels[2]);
     await click(/^Quick Add$/i,10);
-    await enabled(/^Remove$/i);
+    await enabled(quickUnload);
     await powerCycle();
-    await enabled(/^Remove$/i);
-    await click(/^Remove$/i,10);
+    await enabled(quickUnload);
+    await click(quickUnload,10);
     assert.deepEqual([(await snap()).v[fwd],(await snap()).v[aft]],[0,0]);
     print('bezel power off/on while browsing and with a DAP pair secured');
     if(process.argv.includes('--power-only'))return;
@@ -183,18 +224,20 @@ async function run(){
     await capture('staged');await click(/^Quick Add$/i,12);
     const stage=(await snap()).v;
     assert.deepEqual([stage[fwd],stage[aft],stage[id+'SECURE']],[77000,63000,1]);
-    print('Quick Add after normal convoy staging');
+    await unloadNow(1);
+    print('Quick Add and Quick Unload after normal convoy staging');
+    // Reuse the same mounted tablet to catch lingering crew or vehicle reservations.
+    await alter({'L:C17_CargoDoor_POS':0,'L:RR17_M1_RAMP':0,'LIGHT BEACON:5':0});
     for(let i=0;i<labels.length;i++){
-      await open();await select(tabs[0]);await select(labels[i]);
-      await alter({'L:C17_CargoDoor_POS':0,'L:RR17_M1_RAMP':0,'LIGHT BEACON:5':0});
+      await select(labels[i]);
       await click(/^Quick Add$/i,12);
       const {v}=await snap();
       assert.deepEqual([v[fwd],v[aft]],[[63000,63000],[77000,63000],[12511,12511],[12511,12511]][i]);
       assert.equal(v['L:C17_CargoDoor_POS'],0);
-      if(i<2){await enabled(/Unload/i,false);await enabled(/^Lower ramp$/i);}
-      else {await click(/^Remove$/i,10);assert.equal((await snap()).v[hawk],0);}
+      if(i<2){await enabled(animatedUnload,false);await enabled(/^Lower ramp$/i);}
+      await unloadNow(i);
     }
-    print('closed ramp Quick Add for all presets and closed ramp Black Hawks removal');
+    print('closed ramp Quick Add, Quick Unload and preset switching for all four loads');
     for(let i=0;i<labels.length;i++){
       await open();await select(tabs[0]);
       await select(labels[i]);
@@ -210,26 +253,27 @@ async function run(){
       assert.equal(v[gross],420000+expected[0]+expected[1]);
       assert.equal(v[hawk],isHawk?i-1:0); assert.equal(v[id+'ACTIVE'],+!isHawk);
       if(!isHawk)assert.equal(v[id+'SECURE'],1);
-      const remove=isHawk?/^Remove\b/i:/\bUnload\b/i;
-      await enabled(remove);
+      await checkQuickUnload(i);
+      if(!isHawk)await enabled(animatedUnload);
       if(isHawk){
         assert.equal(await page.locator('[data-hawk-plan="'+(i-1)+'"] [data-hawk]').count(),2);
         for(const rx of [tabs[1],tabs[2],...labels])await enabled(rx,false);
       }
       await capture(slugs[i]+'-loaded');
       await alter({'BRAKE PARKING POSITION':0});
-      const blocked=await control(remove);
-      if(await blocked.isVisible())await enabled(remove,false);
+      await enabled(quickUnload,false);
+      if(!isHawk)await enabled(animatedUnload,false);
       await alter({'BRAKE PARKING POSITION':1});
-      await click(remove,10);
-      const state=(await snap()).v;
-      if(isHawk)assert.deepEqual([state[fwd],state[aft],state[hawk],state[gross]],[0,0,0,420000]);
-      else {
+      await unloadNow(i);
+      if(!isHawk){
+        await click(/^Quick Add$/i,12);
+        await click(animatedUnload,10);
+        const state=(await snap()).v;
         assert.equal(state[id+'TARGET'],0);
         assert.equal(state[id+'ACTIVE'],1);
         assert.deepEqual([state[fwd],state[aft]],expected);
       }
-      print(slugs[i]+' Quick Add, parked protection and '+(isHawk?'Remove':'animated Unload request'));
+      print(slugs[i]+' Quick Add, parked protection, Quick Unload'+(isHawk?'':' and animated Unload'));
     }
     // Do not depend on unmounting the tablet between types. Both Black Hawk
     // presets have the same weight, so distinguish them by the number LVar.
@@ -238,12 +282,12 @@ async function run(){
       await select(labels[i]);await enabled(/^Quick Add$/i);
       const before=await snap();
       assert.deepEqual([before.v[hawk],before.v[fwd],before.v[aft]],[0,0,0]);
-      await click(/^Quick Add$/i,8);await enabled(/^Remove$/i);
+      await click(/^Quick Add$/i,8);await enabled(quickUnload);
       const after=await snap();
       assert.deepEqual(after.writes.slice(before.writes.length).filter(([k])=>[hawk,fwd,aft].includes(k)),
         [[hawk,'number',i-1],[fwd,'pounds',12511],[aft,'pounds',12511]]);
       assert.equal(await page.locator('[data-hawk-plan="'+(i-1)+'"] [data-hawk]').count(),2);
-      await click(/^Remove$/i,8);
+      await click(quickUnload,8);
     }
     await select(tabs[1]);await click(/^UH-60$/i);await select(tabs[0]);await select(labels[2]);
     await enabled(/^Quick Add$/i,false);
@@ -251,7 +295,7 @@ async function run(){
     await click(/^Quick Add$/i,12);
     const next=(await snap()).v;
     assert.deepEqual([next[hawk],next[fwd],next[aft],next[id+'SECURE']],[0,63000,63000,1]);
-    print('repeated DAP and SOAR switching after Remove, stock UH-60 blocking, then Abrams Quick Add');
+    print('repeated DAP and SOAR switching after Quick Unload, stock UH-60 blocking, then Abrams Quick Add');
     await open();await select(tabs[0]);await select(labels[2]);
     for (const [k,n] of [['BRAKE PARKING POSITION',0],['L:RR_C17_TUNNER_PHASE',2],[gross,559979],[fwd,9000]]){
       const old=(await snap()).v[k] || 0;
@@ -264,7 +308,7 @@ async function run(){
     await click(/^Aircraft$/i,10);
     const end=(await snap()).v;
     assert.deepEqual([end[fwd],end[aft],end[hawk]],[12511,12511,1]);
-    await click(/^Cargo$/i,4);await select(tabs[0]);await select(labels[2]);await enabled(/^Remove\b/i);
+    await click(/^Cargo$/i,4);await select(tabs[0]);await select(labels[2]);await enabled(quickUnload);
     await alter({[fwd]:23000,[gross]:455511});
     await enabled(/Keep external weights/i);
     await click(/Keep external weights/i,5);
@@ -276,8 +320,10 @@ async function run(){
     if(page && !page.isClosed()){
       console.error('Page errors',errors,'Visible controls',JSON.stringify(await buttons()));
       console.error((await content()).slice(0,1100));
-      fs.mkdirSync(dir,{recursive:true});
-      await page.screenshot({path:path.join(dir,'ui-debug.png')});
+      if(!process.argv.includes('--no-images') && !process.argv.includes('--review-images')){
+        fs.mkdirSync(dir,{recursive:true});
+        await page.screenshot({path:path.join(dir,'ui-debug.png')});
+      }
     }
     throw e;
   } finally {

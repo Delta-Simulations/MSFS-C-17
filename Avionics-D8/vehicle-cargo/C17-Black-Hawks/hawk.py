@@ -77,11 +77,9 @@ _CABIN={
     195:7,199:7,200:7,217:51,224:7,225:51,497:7,500:7,
     1504:7,1508:7,1532:51,1542:7,1547:7,1565:51,1597:51,1609:53,1610:53,
 }
-# These elements of the pylon are siblings of RearTailFold in the source model.
-_FIN={247,248,251,408,411,418,425,429,430,431,453,469,470,496,507,515,516,
-      519,520,521,551,552,561,562,563,564,565,566,567,722,858,859,1330,*range(35),*range(867,890)}
-_SKIP={4,13,21,29,58,59,76,77,94,95,112,113,508,509,510,511,512,513,514,551,552,
-       655,656,657,658,659}
+# The outboard halves, their discharge wicks and formation strips fold together.
+_STAB={509,511,512,514}
+_SKIP={58,59,76,77,94,95,112,113,508,510,513,655,656,657,658,659}
 _MATERIAL_SKIP={1,2,8,16,30,31,44,49,75,107,108}
 
 def _surface(label,m,points,triangles):
@@ -109,50 +107,48 @@ def _pin(label,m,a,b,r,count=10):
         faces.extend(((i,j,i+count),(j,j+count,i+count),(i,2*count,j),(i+count,j+count,2*count+1)))
     return _surface(label,m,pts,faces)
 
-def _joint(pivot,swing):
-    # Fill the now-exposed mating surfaces. The stock static shell is open here.
-    widths=[(.172,-.354,-7.799),(.18,-.305,-7.79),(.185,-.232,-7.78),
-            (.19,-.119,-7.762),(.191,-.006,-7.744),(.188,.052,-7.734),
-            (.177,.098,-7.727),(.168,.126,-7.722),(.149,.164,-7.718),
-            (.124,.194,-7.715),(.099,.213,-7.716),(.099,.255,-7.72)]
-    for moving in (False,True):
-        side=widths+([(.099,.322,-7.73),(.092,.358,-7.737),(.07,.39,-7.742),(.038,.411,-7.745)] if moving else [])
-        ring=np.vstack((side,np.array(side[::-1])*[-1.,1.,1.]))
-        pts=np.vstack((ring,[0.,-.048,-7.717]))
-        count=len(ring)
-        f=np.array([[i,(i+1)%count,count] for i in range(count)])
-        if moving:
-            pts[:,2]-=.0041
-            pts=(pts-pivot)@swing.T+pivot
-        else:
-            f=f[:,::-1]
-        yield _surface('Fin_coupling' if moving else 'Boom_coupling',51,pts,f)
-        for x in (-.104,.104):
-            for y in (-.242,-.032,.13):
-                base=np.array([x,y,-7.74+.152*y])
-                a,b=base+[0.,0.,-.041],base+[0.,0.,.033]
-                if moving:
-                    b[2]=min(b[2],-7.769+.133*y+.025*(x<0.))
-                    b[2]=max(b[2],a[2]+.021)
-                    a,b=(np.array([a,b])-pivot)@swing.T+pivot
-                yield _pin('Pylon_fastener',13,a,b,.018,6)
-    # Hinge knuckles connect the starboard skins after stowage.
-    yield _pin('Pylon_axis',41,[-.239,-.318,-7.822],[-.222,.17,-7.787],.019)
-    for y in (-.245,-.035,.1):
-        x=-.228+.035*y
-        z=-7.799+.07*y
-        yield _pin('Pylon_knuckle',13,[x,y-.041,z],[x,y+.041,z],.033)
-        yield _pin('Pylon_boom_lug',51,[x,y,z],[-.152,y,-7.69+.17*y],.026)
-        yield _pin('Pylon_fin_lug',51,[x,y,z],[-.356,y,-7.781],.024)
+# Coordinates in the source helicopter before its weight-on-wheels attitude.
+_CHORD=np.array([0.,1.,1.])/np.sqrt(2.)
+def _hinge(side):
+    return np.array([side*.197,.340,-9.342])
+
+def _stow_panels(v,n,f):
+    # One mesh contains BOTH panels. Hinge each about its own swept root
+    # chord, leaving the centre section, actuator and tail pylon in place.
+    assert np.all(np.ptp(np.sign(v[f,0]),axis=1)==0)
+    for side in (-1,1):
+        sel=side*v[:,0]>0
+        pivot=_hinge(side)
+        fold=Rotation.from_rotvec(_CHORD*np.deg2rad(side*88.)).as_matrix()
+        v[sel]=(v[sel]-pivot)@fold.T+pivot
+        n[sel]=n[sel]@fold.T
+
+def _hinges():
+    for side in (-1,1):
+        for along in (-.27,.105):
+            c=_hinge(side)+along*_CHORD
+            yield _pin('Stabilator_hinge',51,c-.064*_CHORD,c+.064*_CHORD,.033)
+            yield _pin('Stabilator_pin',41,c-.072*_CHORD,c+.072*_CHORD,.015,8)
+            yield _pin('Stabilator_bracket',51,c+[side*.063,.008,-.008],c+[-side*.052,-.043,.043],.025,8)
+
+def _scissor(node):
+    # Two opposed pairs on the canted tail shaft. Index their yokes as
+    # units, keeping the blade, grip and pitch links together in each pair.
+    center=np.asarray(node['translation'])
+    frame=Rotation.from_quat(node['rotation']).as_matrix()
+    for second,angle in enumerate((-30.,60.)):
+        turn=Rotation.from_euler('x',angle+(2.3 if second else .4),degrees=True).as_matrix()
+        R=frame@turn@frame.T
+        yield R,center-R@center-second*.078*frame[:,0]
 
 def _airlift(variant):
     g=model(variant)
     if g['nodes'][525]['name']!='RearTailFold' or g['nodes'][820]['name']!='DAP_BASE':
         raise ValueError('Unexpected Delta UH60 version. Check hinge IDs before exporting.')
-    # Rotate the entire pylon and its attached fairings at the side hinge.
-    # Rotating via the parent alone would leave most of the pylon in flight position.
-    pivot=np.array([-.214,.03,-7.794])
-    swing=Rotation.from_euler('yxz',[166.,27.,-5.0],degrees=True).as_matrix()
+    hub=g['nodes'][34]
+    if hub['name']!='REAR ROTOR HELPER' or g['nodes'][514]['name']!='Stab':
+        raise ValueError('Unexpected Delta UH60 tail nodes')
+    pairs=list(_scissor(hub))
     for i,name,m,v,f,n,uv in _raw(variant,.98):
         if i in _SKIP or m in _MATERIAL_SKIP: continue
         if i==788: uv.fill(0.)  # Untextured metal. Delta's source UVs exceed the normal tile range.
@@ -160,11 +156,14 @@ def _airlift(variant):
             keep=(v[f,1].max(axis=1)<3.)
             select,remap=np.unique(f[keep],return_inverse=True)
             v,n,uv,f=v[select],n[select],uv[select],remap.reshape(-1,3).astype(np.int32)
-        if i in _FIN:
-            v=(v-pivot)@swing.T+pivot
-            n=n@swing.T
+        if i in _STAB:
+            _stow_panels(v,n,f)
+        if i<32:
+            turn,offset=pairs[(i//8)%2]
+            v=v@turn.T+offset
+            n=n@turn.T
         yield name,m,v,f,n,uv
-    yield from _joint(pivot,swing)
+    yield from _hinges()
     for i,name,m,v,f,n,uv in _raw(variant,interior=True):
         if i in _CABIN:
             yield 'Cabin_'+name,_CABIN[i],v,f,n,uv

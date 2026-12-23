@@ -69,39 +69,60 @@ def batches(draw):
                 used.add(m);rows.append(entry);break
         else:buckets.append((order,{m},[entry]))
     return [rows for order,used,rows in sorted(buckets,key=lambda b:b[0])]
+def keep(name, m):
+    if name.startswith('Cabin_'):
+        return name.startswith(('Cabin_Cabin','Cabin_Glaresheild_Base','Cabin_FloorCabin'))
+    return m not in (56,223,224) and 'eyelet' not in name and name not in ('Chock ribs','Handle','Tire_bolts.001','Tire_bolts.002','HoistClip.001')
+
+def simplified(draws):
+    chunks=[]
+    def reduce(m,f):
+        return not (len(f)<95 or m in (3,45,46,57) or 200<=m<220)
+    for m,p,n,u,f in draws:
+        if reduce(m,f):
+            chunks.extend([struct.pack('<III',len(p),len(f),m),p.astype('<f4').tobytes(),
+                           np.hstack((n,u)).astype('<f4').tobytes(),f.astype('<u4').tobytes()])
+    data=subprocess.run(['node',str(ROOT/'reduce.cjs')],input=b''.join(chunks),
+                        stdout=subprocess.PIPE,check=True).stdout
+    off=0
+    for m,p,n,u,f in draws:
+        if reduce(m,f):
+            k,=struct.unpack_from('<I',data,off);off+=4
+            assert 0<k<=len(f)
+            f=np.frombuffer(data,dtype='<u4',count=3*k,offset=off).reshape(-1,3);off+=12*k
+            assert f.max()<len(p)
+        yield from split(m,p,n,u,f)
+    assert off==len(data)
+
+
+def match_nodes(parts, target):
+    # The model XML binds the same node names at both levels. Subdivide
+    # draw lists without mixing alpha modes or duplicating triangles.
+    while len(parts)<target:
+        i=max(range(len(parts)),key=lambda i:len(parts[i]))
+        rows=parts[i]
+        assert len(rows)>1
+        mid=len(rows)//2
+        parts[i:i+1]=[rows[:mid],rows[mid:]]
+    assert len(parts)==target
+    return parts
+
 def lods():
-    full={g:batches(draws(rows)) for g,rows in unique().items()}
-    chunks=[];where=set()
-    for group,sets in full.items():
-        for j,rows in enumerate(sets):
-            for i,(m,p,n,u,f) in enumerate(rows):
-                if m>=200 or len(f)<120 or m in (3,45,46,57):continue
-                where.add((group,j,i))
-                chunks.extend([struct.pack('<II',len(p),len(f)),p.astype('<f4').tobytes(),np.hstack((n,u)).astype('<f4').tobytes(),f.astype('<u4').tobytes()])
-    reduced=subprocess.run(['node',str(ROOT/'reduce.cjs')],input=b''.join(chunks),stdout=subprocess.PIPE,check=True).stdout
-    low={};off=0
-    for group,sets in full.items():
-        low[group]=[]
-        for j,rows in enumerate(sets):
-            items=[]
-            for i,(m,p,n,u,f) in enumerate(rows):
-                if (group,j,i) in where:
-                    k,=struct.unpack_from('<I',reduced,off);off+=4
-                    assert 0<k<=len(f)
-                    f=np.frombuffer(reduced,dtype='<u4',count=3*k,offset=off).reshape(-1,3);off+=12*k
-                    assert f.max()<len(p)
-                items.extend(split(m,p,n,u,f))
-            low[group].append(items)
-    assert off==len(reduced)
-    # Floor sockets differ between the two positions. Keep the rest of
-    # the airframe instanced and only give the hardware unique batches.
+    source=unique()
+    full={g:batches(draws(rows)) for g,rows in source.items()}
+    low={}
+    for group,rows in source.items():
+        filtered=list(draws(r for r in rows if keep(*r[:2])))
+        low[group]=match_nodes(batches(simplified(filtered)),len(full[group]))
+    # The two deck positions have different socket layouts. Each helicopter
+    # keeps its own hardware and shares the common airframe meshes.
     for lod,stage in enumerate((full,low)):
         for variant in ('dap','soar'):
             for slot in (1,2):
                 group=variant+'Tiedown'+str(slot)
                 stage[group]=batches(draws(restraints.parts(variant,slot,lod)))
                 assert len(stage[group])==1
-    for stage in (full,low):
         print('Batches',[(g,len(t),sum(len(row[-1]) for rows in t for row in rows)) for g,t in stage.items()])
     return full,low
+
 if __name__=='__main__':lods()

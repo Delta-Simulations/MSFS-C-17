@@ -9,13 +9,32 @@ from scipy.spatial.transform import Rotation
 from clearance import poses, DECK
 
 # X magnitudes, Y and Z picked on the lower nose, landing gear support,
-# sill, belly, tail cone and tail gear. Order front to back on each side.
+# sill, belly, boom eye and tail gear. Order front to back on each side.
+# The boom already has paired rings in Struts_M.001. Locate the metal
+# at the loaded edge of each opening in its own tilted plane.
+BOOM_RUNS = (4, 10)
+BOOM_EYE = np.array([.482275, .831540, -3.641701])
+BOOM_RADIUS = .03078
+BOOM_WIRE = .008075
+SWIVEL_HEIGHT = .036
+
+def eye_frame(side):
+    mirror = np.array([side, 1., 1.])
+    normal = np.array([.904701, .058018, -.422078]) * mirror
+    return BOOM_EYE * mirror, normal / np.linalg.norm(normal)
+
+def eye_seat(side, socket):
+    center, normal = eye_frame(side)
+    pull = socket + [0., SWIVEL_HEIGHT, 0.] - center
+    radial = pull - normal * np.dot(pull, normal)
+    return center + BOOM_RADIUS * radial / np.linalg.norm(radial)
+
 _LUGS = np.array([
     [.8892, .674, 3.63],
     [1.2717, .460, 1.93],
     [1.0472, .540, .54],
     [1.0465, .530, -1.23],
-    [.5470, .650, -3.30],
+    BOOM_EYE,
     [.0510, .516, -7.27],
 ])
 # C-17 X and Z of centers measured from the Int_1 deck fittings. The forward
@@ -49,4 +68,6 @@ def runs(variant, slot):
             deck[j]=xz
     ends=(np.array([(x,DECK,z) for x,z in deck])-origin)@rotation
     start=np.vstack((_LUGS*[-1,1,1],_LUGS))
+    for i in BOOM_RUNS:
+        start[i] = eye_seat(np.sign(start[i, 0]), ends[i])
     return list(zip(start,ends))

@@ -122,6 +122,20 @@ for(const m of [false,true]) {
     assert.equal(e.M1A1_RiggingV(v),1);assert.equal(e.M1A1_Workers3V(v),0);
     assert.equal(e.HMV2_DriveV(v),+m);assert.equal(e.TruckLocksV(v),+m);
     assert.equal(v[id+'CLINK']||0,0);assert.equal(v[id+'MOVING']||0,0);
+    // Verify the complete XML clock and visibility cycle before exercising
+    // the original animated path with a fresh load.
+    t.cmd('quickUnload',m);
+    advance(1.2);
+    assert.equal(v[gross],gross0);
+    assert(!t.snap().quickPending && t.snap().canQuick);
+    assert.equal(v[door],down?100:0);
+    assert.equal(v[active],0);
+    for(const key of ['M1A1_TankV','HMV1_DriveV','HMV2_DriveV','M1A1_RiggingV','M1A1_Workers3V'])
+      assert.equal(e[key](v),0,key);
+    assert(!v[id+'NATIVE']&&!v[id+'CLINK']&&!v[id+'MOVING']);
+    t.cmd('quick',m);
+    advance(1.2);
+    loaded(t,m);
     v[ground]=0;t.cmd('unload');advance(2);
     assert.equal(v[secure],1);assert.equal(v[gross],585000);v[ground]=1;
     if(!down){
@@ -137,7 +151,7 @@ for(const m of [false,true]) {
     assert.equal(v[active],0);
     assert(t.snap().canQuick,t.snap().quickReason);
   }
-  console.log('PASS Quick Add and animated unload, closed and open ramp, 30/60 Hz,',m?'mixed':'solo');
+  console.log('PASS Quick Add, Quick Unload and animated unload, closed and open ramp, 30/60 Hz,',m?'mixed':'solo');
   for (const fail of [id+'QUICK',active,fwd,aft,target,pos,crew,secure,...(m?[sec]:[])]){
     const t=prep(m);t.skip.push(fail);t.cmd('quick',m);t.tick(60);
     assert(t.snap().quickPending,fail);

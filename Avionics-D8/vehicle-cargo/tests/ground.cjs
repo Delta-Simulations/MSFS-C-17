@@ -110,3 +110,102 @@ t.tick();
 assert.equal(t.v[gross], 420000);
 assert(!t.m.active());
 console.log('PASS Mixed stage, brake pause, station handoffs, unload and clear.');
+
+for (const mixed of [false, true]) {
+    const initial = mixed ? [77000, 63000] : [63000, 63000];
+    function aboard(door = 0) {
+        const u = aircraft(mixed, {[ramp]: door, 'LIGHT BEACON:5': +(door === 100),
+            [prefix+'RAMP']: door === 100 ? 15 : 0});
+        u.m.command('quick', mixed);
+        u.tick(14);
+        assert(u.m.snapshot().canQuickUnload);
+        assert.deepEqual(u.stations(), initial);
+        u.writes.length = 0;
+        return u;
+    }
+    function cleared(u) {
+        assert(!u.m.active() && !u.m.moving());
+        assert(!u.m.snapshot().quickPending && u.m.snapshot().canQuick);
+        assert.deepEqual(u.stations(), [0,0]);
+        assert.equal(u.v[gross], 420000);
+        for (const k of ['ACTIVE','TARGET','POS','CREW','SEC','INBOUND','SECURE','QUICK'])
+            assert.equal(u.v[prefix+k] ?? 0, 0, k);
+        assert(!u.writes.some(([k]) => k === ramp || k === phase || k === hawks || k === 'L:C17_PAYLOAD_MODE'));
+    }
+    for (const door of [0,50,100]) {
+        const u = aboard(door);
+        u.m.command('quickUnload', !mixed);
+        u.m.command('quickUnload');
+        assert.deepEqual(u.writes, []);
+        u.m.command('quickUnload', mixed);
+        assert(u.m.snapshot().quickUnloading && u.m.moving());
+        u.m.command('quickUnload', mixed);
+        u.m.command('unload');
+        u.h.command('add', 1);
+        u.tick(12);
+        cleared(u);
+        assert.equal(u.v[ramp], door);
+        assert.deepEqual(u.writes.filter(([k])=>k===fwd || k===aft), [[fwd,0],[aft,0]]);
+        u.m.command('quick', mixed);
+        u.tick(14);
+        assert.deepEqual(u.stations(), initial);
+    }
+    for (const [k,value] of [[ground,0],[brake,0],['GROUND VELOCITY',.1],[phase,1],[hawks,1],
+        ['L:RR17_AD_RUNNING',1],['L:RR_C17_TUNNER_ABORT',1],['L:C17_FARPSHOW',1],
+        ['L:C17_PAYLOAD_MODE',1],[fwd,22000],[aft,0],[gross,NaN],[prefix+'SECURE',0],
+        [prefix+'CREW',90],[prefix+'POS',50],[prefix+'INBOUND',1],[prefix+'QUICK',1],
+        [prefix+'SEC',134],[prefix+'TARGET',0],[prefix+'ACTIVE',0]]) {
+        const u = aboard();
+        u.v[k] = value;
+        assert(!u.m.snapshot().canQuickUnload, k);
+        u.m.command('quickUnload', mixed);
+        assert.deepEqual(u.writes, [], k);
+    }
+    for (const failed of [prefix+'QUICK', fwd, aft, prefix+'ACTIVE', prefix+'CREW', prefix+'TARGET']) {
+        const u = aboard();
+        u.blocked.add(failed);
+        u.m.command('quickUnload', mixed);
+        u.tick(60);
+        assert(u.m.snapshot().quickRetry, failed);
+        assert.equal(u.writes.filter(([k])=>k===failed).length,3);
+        u.blocked.clear();
+        u.m.command('retry');
+        u.tick(12);
+        cleared(u);
+    }
+    {
+        const u = aboard();
+        u.m.command('quickUnload', mixed);
+        u.v[brake] = 0;
+        u.tick(15);
+        assert.deepEqual(u.stations(), initial);
+        u.v[brake] = 1;
+        u.tick(1);
+        assert.deepEqual(u.stations(), [0,initial[1]]);
+        u.v[fwd] = 22000;
+        u.tick(5);
+        assert(u.m.snapshot().canKeepWeights);
+        u.v[fwd] = initial[0];
+        u.m.command('retry');
+        u.tick(5);
+        assert(u.m.snapshot().canKeepWeights);
+        u.m.command('keepQuick');
+        u.tick(12);
+        assert(!u.m.active());
+        assert.deepEqual(u.stations(), initial);
+        assert.equal(u.writes.filter(([k])=>k===fwd||k===aft).length,1);
+    }
+    {
+        const u = aboard();
+        u.m.command('quickUnload', mixed);
+        u.tick(2);
+        u.v[gross] += 63000;
+        u.tick(55);
+        assert(u.m.snapshot().quickRetry && u.v[prefix+'ACTIVE']);
+        u.v[gross] -= 63000;
+        u.m.command('retry');
+        u.tick(12);
+        cleared(u);
+    }
+}
+console.log('PASS Quick Unload for both vehicle loads, ramp states, stale actions, external edits, interlocks and recovery.');

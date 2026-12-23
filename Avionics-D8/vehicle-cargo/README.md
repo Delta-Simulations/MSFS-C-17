@@ -1,12 +1,12 @@
 # C-17 vehicle cargo for MSFS 2024
 
-**Cargo > Vehicles** puts the vehicle presets, bay preview and transfer controls together. Choose **Quick Add** to place a load with the ramp closed. Choose the animated option to watch the ground vehicles board, the crew secure the chains and the workers walk off the ramp. **Static Cargo** retains the original UH-60, pallet, ISU and fuel options. **Airdrop Cargo** retains the airdrop controls.
+**Cargo > Vehicles** puts the vehicle presets, bay preview and transfer controls together. All four presets support **Quick Add** and **Quick Unload**. Both leave the ramp in its current position. Choose the animated option to watch the ground vehicles board, the crew secure the chains and the workers walk off the ramp. **Static Cargo** retains the original UH-60, pallet, ISU and fuel options. **Airdrop Cargo** retains the airdrop controls.
 
 This is an optional source proposal on top of [the D8 changes](https://github.com/Delta-Simulations/MSFS-C-17/pull/14). The code in this directory builds offline review files. The stock package, flight model and default installer stay unchanged. The full aircraft build needs private intermediate files and locally supplied models.
 
-| Mixed vehicle preview | DAP pair on board |
+| Secured mixed load | DAP pair on board |
 | --- | --- |
-| ![Tablet preview of the tank and trucks with Stage and Quick Add](docs/ui-convoy.png) | ![Tablet showing two secured Black Hawks and the Remove button](docs/ui-dap-loaded.png) |
+| ![Tablet showing the secured convoy with Unload and Quick Unload](docs/ui-convoy-loaded.png) | ![Tablet showing two secured Black Hawks and Quick Unload](docs/ui-dap-loaded.png) |
 
 Both views show the EFB running against simulated aircraft variables in a desktop browser.
 
@@ -26,13 +26,14 @@ Park on a level, clear apron with the parking brake set. Finish any Tunner, FARP
 
 | Selection | Forward / aft in lb | Loading | Clearing the bay |
 | --- | ---: | --- | --- |
-| M1A1 Abrams | 63,000 / 63,000 | Lower ramp and load, or Quick Add | Lower ramp and unload |
-| Abrams + 2 Oshkosh | 77,000 / 63,000 | Stage, lower ramp and load, or Quick Add | Unload, then clear the stage |
-| 2 × MH-60M DAP | 12,511 / 12,511 | Quick Add | Remove |
-| 2 × 160th SOAR | 12,511 / 12,511 | Quick Add | Remove |
+| M1A1 Abrams | 63,000 / 63,000 | Lower ramp and load, or Quick Add | Lower ramp and unload, or Quick Unload |
+| Abrams + 2 Oshkosh | 77,000 / 63,000 | Stage, lower ramp and load, or Quick Add | Unload and clear the stage, or Quick Unload |
+| 2 × MH-60M DAP | 12,511 / 12,511 | Quick Add | Quick Unload |
+| 2 × 160th SOAR | 12,511 / 12,511 | Quick Add | Quick Unload |
 
+- **Quick Unload.** With the aircraft parked and the brake set, wait for the load to be secured and the crew to finish. Select **Quick Unload** to skip the departure sequence. Verify that both station weights clear, the bay diagram empties and the ramp stays in place. Repeat with the ramp open and closed. For a ground load, **Unload** still runs the animated sequence.
 - **Ground transfers.** The solo sequence takes 142 seconds and the mixed sequence takes 316 seconds, before pauses and ramp travel. The mixed route brings the trucks in first. Two drivers stay seated in their cabs. Four workers attach the truck restraints while the Abrams approaches, secure the tank and leave via the ramp. Unloading brings the crew back. A separate MSFS marshaller guides staging. The route is scripted and cannot detect nearby obstacles.
-- **Helicopters.** Both pairs are static loads with folded main blades, tail folds, chocks, chain restraints and protective covers. The pair appears once the preset and both payload stations agree. The two variants have the same simulated weight but distinct model selections.
+- **Helicopters.** Both pairs are static loads with folded main blades, extended tails, upright stabilators, scissored tail blades, chocks, chain restraints and protective covers. The pair appears once the preset and both payload stations agree. The two variants have the same simulated weight but distinct model selections.
 - **Interlocks.** Confirm the tablet pauses with the brake released or another service active. For a missed payload write, check the values before retrying. If another system has changed the stations, **Keep external weights** releases the reservation and leaves those values untouched.
 - **Power and navigation.** The top-right **PWR** button blanks the tablet. Press it again to restore the display. Check a loaded pair through a power cycle and a visit to Aircraft, then remove it. Confirm both stations clear and the normal cargo presets are available again.
 
@@ -45,6 +46,8 @@ Weights, vehicle scale, restraint positions and timing are estimates for this si
 3. From the repository root, run `python -B Avionics-D8/vehicle-cargo/tests/check_stages.py`. This checks file hashes, layout sizes, the handoff between layers and preservation of unrelated layout entries. It rejects obsolete crew wrappers.
 
 The two stages are incremental outputs. Neither is a stand-alone aircraft. Keep local fixture sets, generated aircraft files, third-party meshes and textures, source recordings and SDK binaries outside Git. The review includes no 8K livery files. A clean build from stock sources still needs a reproducible Abrams baseline and a plan for licensed assets.
+
+For the optional third stage, follow the [distance model build](../landing-gear/distance/README.md). This step uses the completed helicopter stage and a matching copy of the detailed exteriors.
 
 ## Remaining checks
 
