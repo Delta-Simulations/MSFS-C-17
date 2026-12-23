@@ -6,6 +6,8 @@ Experimental overlay for the installed Delta Simulations C-17 **4.7.0**. Use onl
 
 ## Current proposal
 
+The optional [vehicle cargo proposal](vehicle-cargo/README.md) adds a Vehicles page to the C-17 tablet for ground transfers, static MH-60M pairs and an optional [six-M777A2 preset](vehicle-cargo/m777/README.md). Its controller tests run without MSFS. The aircraft build needs local model inputs and stays separate from the D8 installer.
+
 Read the [change summary and test plan](PROPOSAL.md) before building. The [independent cargo module](world-cargo/README.md) and [wheel and gear bay tools](landing-gear/README.md) are separate projects. The cockpit installer expects a compatible Delta 4.7.0 exterior. Use an unmodified copy for review. It will reject a replaced exterior binary. Keep the gear work in its own output folder.
 
 ## Charleston 3.3

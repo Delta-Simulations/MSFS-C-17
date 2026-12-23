@@ -1,0 +1,10 @@
+/inputs/
+/B/
+/recordings/
+/tex/
+/SimCrew/required.json
+/SimCrew/ApronFix/support.json
+/SimCrew/maxstudy/*
+!/SimCrew/maxstudy/extract_max.py
+*.mtl
+/SimCrew/ApronFix/poses.json

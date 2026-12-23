@@ -56,6 +56,6 @@ The builder generates the wheels, bay skins and moving hardware in sequence. It 
 | Stowage | At key 0, the minimum vertical gap between the sampled main treads and the covering exterior skin was 9.77 mm. A pre-existing tire overlap with internal ribs remains at keys 0–14. The test rejects new affected keys or an increase in peak depth for each tire and key. |
 | Hardware | Each exterior gains 46 detail nodes and 80,746 triangles beyond the first bay build. The checks cover buffer bounds, winding, UVs, unchanged wheels, livery surfaces and attachment points. |
 
-The active wheels use 150,692 triangles, up from 19,072. The first bay pass adds 36,136 triangles. With the additional gear and door detail, the two bay passes add 116,882 triangles per exterior. The tested models have one active detail level.
+The active wheels use 150,692 triangles, up from 19,072. The first bay pass adds 36,136 triangles. With the additional gear and door detail, the two bay passes add 116,882 triangles per exterior. These detailed exteriors use one active detail level. The [optional distance stage](distance/README.md) adds a second level for all three exteriors and verifies that the close models retain their triangles.
 
 Sampling cannot rule out contact between animation keys. In MSFS 2024, check tire contact at different weights, steering and wheel spin. Watch both sides through retraction and extension, especially the aft seam when closed and the linkages as the doors settle. Check lighting and compare exterior frame times with several aircraft in view.
