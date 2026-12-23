@@ -17,7 +17,10 @@ const hazards = [[ground,0],[speed,.1],[speed,-.15],[brake,0],[mode,1],[tnr+'PHA
   [tnr+'REQUEST',1],[tnr+'ABORT',1],['L:C17_FARP_TANK',1],['L:C17_FARPSHOW',1],
   ['L:RR17_AD_RUNNING',1],['L:RR17_AD_VISIBLE',1],[m1+'ACTIVE',1],[m1+'TARGET',100],
   [m1+'POS',1],[m1+'SEC',1],[m1+'CREW',1],[m1+'INBOUND',1],[m1+'SECURE',1]];
-for(const kind of [1,2]) {
+const withM777=process.argv.includes('--m777');
+for(const kind of (withM777 ? [1,2,3] : [1,2])) {
+const share=kind===3?30000:12511, maxEmpty=585000-2*share;
+const invalidKind=withM777?4:3, otherKind=kind===1?2:1;
 function rig(opts={}) {
   const writes=[], skip=new Set(),v={[ground]:1,[brake]:1,[speed]:0,[gross]:420000,[active]:0,[f]:0,[a]:0,...opts};
   let autoGross=true;
@@ -33,12 +36,12 @@ function rig(opts={}) {
   }};
   const {m,ch}=vm.runInNewContext(code,{SimVar:api,react:{createElement(){}}});
   const tick=(n=1,dt=100)=>{for(let i=0;i<n;i++) ch.tick(dt)};
-  const cmd=k=>ch.command(k,kind),s=ch.snapshot;
+  const cmd=k=>ch.command(k,kind),s=()=>ch.snapshot(kind);
   return {v,writes,skip,m,ch,tick,cmd,s,auto:yes=>autoGross=yes};
 }
 function loaded(t) {
   assert.equal(t.v[active],kind);
-  assert.deepEqual([t.v[f],t.v[a]],[12511,12511]);
+  assert.deepEqual([t.v[f],t.v[a]],[share,share]);
   assert.equal(t.s().pending,false);
   assert(t.s().canRemove && t.s().loaded);
 }
@@ -46,7 +49,7 @@ function gone(t) {
   assert.deepEqual([t.v[active],t.v[f],t.v[a]],[0,0,0]);
   assert(!t.s().active && !t.s().pending && !t.s().loaded);
 }
-for(const [k,w] of [...hazards,[active,3],[f,1],[a,22000],[a,12511],[gross,559979],[gross,0],
+for(const [k,w] of [...hazards,[active,invalidKind],[f,1],[a,22000],[a,share],[gross,maxEmpty+1],[gross,0],
     ...[...hazards.map(x=>x[0]),active,f,a,gross].map(key=>[key,NaN])]) {
   const t=rig({[k]:w});
   assert(!t.s().canAdd,k);
@@ -54,7 +57,7 @@ for(const [k,w] of [...hazards,[active,3],[f,1],[a,22000],[a,12511],[gross,55997
   t.tick(40); assert.deepEqual(t.writes,[],k);
 }
 for(const hz of [30,60])for(const mix of [0,1]){
-  const t=rig({[gross]:559978,[m1+'MIX']:mix});
+  const t=rig({[gross]:maxEmpty,[m1+'MIX']:mix});
   assert(t.s().canAdd,t.s().reason);
   t.cmd('add');t.cmd('add');t.cmd('remove');
   assert(t.s().pending);
@@ -66,10 +69,10 @@ for(const hz of [30,60])for(const mix of [0,1]){
   t.v[ground]=0; t.cmd('remove'); t.tick(10);
   assert(t.s().loaded && !t.s().canRemove);
   t.v[ground]=1;t.cmd('remove'); t.tick(hz,1000/hz);
-  gone(t);assert.equal(t.v[gross],559978);
-  assert.deepEqual(t.writes,[[active,kind],[f,12511],[a,12511],[f,0],[a,0],[active,0]]);
+  gone(t);assert.equal(t.v[gross],maxEmpty);
+  assert.deepEqual(t.writes,[[active,kind],[f,share],[a,share],[f,0],[a,0],[active,0]]);
 }
-console.log('PASS MH-60M add and remove at 30/60 Hz, 585k margin, static, FARP, Tunner, airdrop, M1 and parked gates.');
+console.log('PASS '+(kind===3?'M777A2':'MH-60M')+' add and remove at 30/60 Hz, 585k margin, static, FARP, Tunner, airdrop, M1 and parked gates.');
 for(const key of [active,f,a])for(const reverse of [true,false]){
   const t=rig();
   if(reverse){ t.cmd('add');t.tick(10);loaded(t);t.writes.length=0; }
@@ -92,18 +95,18 @@ for (const [key,value] of hazards) {
   const t=rig();t.cmd('add');t.tick(1);
   const initial=t.v[key] ?? 0;t.v[key]=value;t.tick(50);
   assert(t.s().pending && !t.s().canRetry && !t.s().canCancel,key);
-  assert.deepEqual(t.writes,[[active,kind],[f,12511]]);
+  assert.deepEqual(t.writes,[[active,kind],[f,share]]);
   t.v[key]=initial;t.tick(10);loaded(t);
 }
 {
   const t=rig();t.auto(false);t.cmd('add');t.tick(60);
   assert(t.s().canRetry && !t.s().loaded);
-  t.v[gross]+=25022;t.tick(1);loaded(t);
+  t.v[gross]+=2*share;t.tick(1);loaded(t);
   t.cmd('remove');t.tick(60);assert(t.s().canRetry && t.s().active);
-  t.v[gross]-=25022;t.tick(2);gone(t);
+  t.v[gross]-=2*share;t.tick(2);gone(t);
 }
 {
-  const t=rig({[gross]:559978});
+  const t=rig({[gross]:maxEmpty});
   t.cmd('add'); t.tick();t.v[gross]+=1;t.tick(60);
   assert.equal(t.v[a],0);assert(t.s().canCancel);
   t.cmd('cancel');t.tick(20);gone(t);
@@ -122,12 +125,12 @@ for(const i of [0,1,2,10,11]){
   assert(!t.s().pending && !t.s().active && !t.s().canAdd);
 }
 {
-  const t=rig();t.cmd('add');t.v[a]=12511;t.tick(5);
+  const t=rig();t.cmd('add');t.v[a]=share;t.tick(5);
   assert(t.s().external);t.cmd('release');t.tick(3);
-  assert.equal(t.v[a],12511);assert.equal(t.v[f],0);
+  assert.equal(t.v[a],share);assert.equal(t.v[f],0);
 }
 {
-  const t=rig({[active]:kind,[f]:12511,[a]:12511,[gross]:445022});
+  const t=rig({[active]:kind,[f]:share,[a]:share,[gross]:420000+2*share});
   loaded(t);t.cmd('remove');t.tick(10);gone(t);
 }
 {
@@ -145,34 +148,53 @@ console.log('PASS external changes before, during and after loading, release wit
   assert.deepEqual(t.writes,[[active,kind]]);
   t.skip.clear();t.tick(18);loaded(t);
   t.v[f]=15000;assert(t.s().external);
-  t.v[f]=12511;assert(t.s().external && !t.s().canRemove);
+  t.v[f]=share;assert(t.s().external && !t.s().canRemove);
   t.cmd('remove');t.cmd('release');t.tick(4);
-  assert.deepEqual([t.v[active],t.v[f],t.v[a]],[0,12511,12511]);
+  assert.deepEqual([t.v[active],t.v[f],t.v[a]],[0,share,share]);
 }
 console.log('PASS delayed reservation interlock and persistent station ownership after external changes.');
 
 {
-  const t=rig({[active]:kind,[f]:17000,[a]:12511,[gross]:449511});
+  const t=rig({[active]:kind,[f]:17000,[a]:share,[gross]:420000+17000+share});
   assert(t.s().external && t.s().canRelease);
   t.skip.add(active);t.cmd('release');t.tick(60);
   assert(t.s().pending && t.s().canRetry && !t.s().external);
   t.skip.clear();t.cmd('retry');t.tick(3);
-  assert.deepEqual([t.v[active],t.v[f],t.v[a]],[0,17000,12511]);
+  assert.deepEqual([t.v[active],t.v[f],t.v[a]],[0,17000,share]);
 }
 console.log('PASS retriable external release with station contents preserved.');
 
 {
-  const t=rig();for(const invalid of [undefined,null,true,0,3,'1',NaN])t.ch.command('add',invalid);
+  const t=rig();for(const invalid of [undefined,null,true,0,invalidKind,'1',NaN])t.ch.command('add',invalid);
   assert.deepEqual(t.writes,[]);
   t.cmd('add');t.tick(4);loaded(t);assert.equal(t.s().kind,kind);
-  t.ch.command('remove',3-kind);t.tick(10);loaded(t);
-  t.v[active]=3-kind;assert(t.s().external && !t.s().canRemove);
-  t.ch.command('release',3-kind);t.tick(4);
-  assert.deepEqual([t.v[active],t.v[f],t.v[a]],[0,12511,12511]);
+  t.ch.command('remove',otherKind);t.tick(10);loaded(t);
+  t.v[active]=otherKind;assert(t.s().external && !t.s().canRemove);
+  t.ch.command('release',otherKind);t.tick(4);
+  assert.deepEqual([t.v[active],t.v[f],t.v[a]],[0,share,share]);
 }
 {
-  const t=rig();t.cmd('add');t.v[active]=3-kind;t.tick(20);
+  const t=rig();t.cmd('add');t.v[active]=otherKind;t.tick(20);
   assert(t.s().external);assert.deepEqual(t.writes,[[active,kind]]);
 }
 console.log('PASS exclusive reservation, stale selection and changed variant safeguards for preset',kind);
+if(kind===3) {
+  // The same empty aircraft can hold a helicopter pair but exceed the
+  // gross limit with six howitzers. Never reuse a different preview's weight.
+  const t=rig({[gross]:530000});
+  assert(t.ch.snapshot(1).canAdd && t.ch.snapshot(2).canAdd);
+  assert(!t.s().canAdd);
+  t.cmd('add'); t.tick(10);
+  assert.deepEqual(t.writes,[]);
+  assert.equal(t.s().reason,'Reduce weight by 5000 lb');
+  t.v[gross]=525000;
+  t.cmd('add'); t.tick(10); loaded(t);
+  t.v[active]=2;
+  t.v[f]=t.v[a]=12511;
+  t.ch.command('remove',2); t.tick(10);
+  assert(t.ch.snapshot().external);
+  t.ch.command('release',2); t.tick(10);
+  assert.deepEqual([t.v[f],t.v[a],t.v[active]],[12511,12511,0]);
+  console.log('PASS different payload margins and preserved externally switched cargo.');
+}
 }

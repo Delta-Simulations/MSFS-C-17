@@ -37,6 +37,13 @@ const hawk='L:RR17_H60_LOAD',id='L:RR17_M1_',gross='TOTAL WEIGHT';
 const quickUnload=/^Quick Unload$/i, animatedUnload=/^Unload(?: M1A1)?$/i;
 const slugs=['abrams','convoy','dap','soar'];
 const labels=[/^Abrams$/i,/Abrams\s*\+\s*2\s+Oshkosh/i,/2\s*\u00d7\s*MH-60M DAP/i,/2\s*\u00d7\s*160th SOAR/i];
+const withM777=process.argv.includes('--m777');
+const weights=[[63000,63000],[77000,63000],[12511,12511],[12511,12511]];
+if(withM777){
+  slugs.push('m777');
+  labels.push(/6\s*\u00d7\s*M777A2$/i);
+  weights.push([30000,30000]);
+}
 const print=msg=>console.log('PASS '+msg);
 async function run(){
   const browser=await chromium.launch({headless:true,executablePath:browserPath,args:['--disable-background-networking','--disable-sync','--disable-extensions']});
@@ -94,6 +101,17 @@ async function run(){
     const b=await control(regex);assert(await b.isVisible(),String(regex));
     assert.equal(await b.isEnabled(),want,String(regex));
   }
+  async function checkPlan(index) {
+    if(slugs[index]==='m777') {
+      assert.equal(await page.locator('[data-howitzer-plan] [data-howitzer]').count(),6);
+      assert.equal(await page.locator('[data-hawk]').count(),0);
+      assert((await content()).includes('60,000 LB (SIM)'));
+      assert(!(await content()).includes('Black Hawks'));
+    } else if(index>=2) {
+      assert.equal(await page.locator('[data-hawk-plan="'+(index-1)+'"] [data-hawk]').count(),2);
+      assert.equal(await page.locator('[data-howitzer]').count(),0);
+    }
+  }
   async function checkQuickUnload(index) {
     const button=page.locator('button:visible').filter({hasText:quickUnload});
     assert.equal(await button.count(),1,slugs[index]+' must have one Quick Unload');
@@ -141,7 +159,7 @@ async function run(){
     const overflow=bounds.filter(([k,x,y,r,b,dx,dy])=>dx>2 || dy>2);
     if(overflow.length)console.warn('Check text overflow',tag,JSON.stringify(overflow));
     const review=process.argv.includes('--review-images');
-    if(!process.argv.includes('--no-images') && (!review || ['convoy-loaded','dap-loaded'].includes(tag))){
+    if(!process.argv.includes('--no-images') && (!review || ['convoy-loaded','dap-loaded','m777-loaded'].includes(tag))){
       const folder=review?path.join(__dirname,'../docs'):dir;
       fs.mkdirSync(folder,{recursive:true});
       await page.screenshot({path:path.join(folder,'ui-'+tag+'.png'),animations:'disabled'});
@@ -167,6 +185,15 @@ async function run(){
     const tabs=[/^Vehicles$/i,/^Static Cargo$/i,/^Airdrop Cargo$/i];
     await select(tabs[0]);
     for(const rx of labels)assert(await (await control(rx)).isVisible(),String(rx));
+    if(withM777){
+      const layout=await page.locator('button[aria-pressed]').evaluateAll(btns=>
+        btns.filter(e=>e.offsetHeight===48).map(e=>{
+          const range=document.createRange();range.selectNodeContents(e);
+          return {label:e.innerText,lines:range.getClientRects().length,overflow:e.scrollWidth-e.clientWidth};
+        }));
+      assert.equal(layout.length,labels.length,JSON.stringify(layout));
+      assert(layout.every(b=>b.lines===1&&b.overflow<=1),JSON.stringify(layout));
+    }
     await capture('vehicles');
     const baseline=(await snap()).v;
     assert.equal(await page.locator('button svg').count()>=2,true,'Camera SVGs not found');
@@ -232,40 +259,47 @@ async function run(){
       await select(labels[i]);
       await click(/^Quick Add$/i,12);
       const {v}=await snap();
-      assert.deepEqual([v[fwd],v[aft]],[[63000,63000],[77000,63000],[12511,12511],[12511,12511]][i]);
+      assert.deepEqual([v[fwd],v[aft]],weights[i]);
       assert.equal(v['L:C17_CargoDoor_POS'],0);
       if(i<2){await enabled(animatedUnload,false);await enabled(/^Lower ramp$/i);}
       await unloadNow(i);
     }
-    print('closed ramp Quick Add, Quick Unload and preset switching for all four loads');
+    print('closed ramp Quick Add, Quick Unload and preset switching for all '+labels.length+' loads');
     for(let i=0;i<labels.length;i++){
       await open();await select(tabs[0]);
       await select(labels[i]);
       await enabled(/Quick Add/i);
       const initial=await snap();
       assert.equal(initial.v[fwd]+initial.v[aft],0);
-      if(i>=2)assert.equal(await page.locator('[data-hawk-plan="'+(i-1)+'"] [data-hawk]').count(),2);
+      await checkPlan(i);
+      if(slugs[i]==='m777'){
+        await alter({[gross]:525001});
+        await enabled(/Quick Add/i,false);
+        await alter({[gross]:420000});
+        await enabled(/Quick Add/i);
+      }
       await capture(slugs[i]);
       await click(/Quick Add/i,12);
-      const {v}=await snap(), isHawk=i>=2;
-      const expected=i===0?[63000,63000]:i===1?[77000,63000]:[12511,12511];
+      const {v}=await snap(), staticLoad=i>=2;
+      const expected=weights[i];
       assert.deepEqual([v[fwd],v[aft]],expected);
       assert.equal(v[gross],420000+expected[0]+expected[1]);
-      assert.equal(v[hawk],isHawk?i-1:0); assert.equal(v[id+'ACTIVE'],+!isHawk);
-      if(!isHawk)assert.equal(v[id+'SECURE'],1);
+      assert.equal(v[hawk],staticLoad?i-1:0); assert.equal(v[id+'ACTIVE'],+!staticLoad);
+      if(!staticLoad)assert.equal(v[id+'SECURE'],1);
       await checkQuickUnload(i);
-      if(!isHawk)await enabled(animatedUnload);
-      if(isHawk){
-        assert.equal(await page.locator('[data-hawk-plan="'+(i-1)+'"] [data-hawk]').count(),2);
+      if(!staticLoad)await enabled(animatedUnload);
+      if(staticLoad){
+        await checkPlan(i);
         for(const rx of [tabs[1],tabs[2],...labels])await enabled(rx,false);
       }
       await capture(slugs[i]+'-loaded');
+      if(slugs[i]==='m777'){await powerCycle();await enabled(quickUnload);}
       await alter({'BRAKE PARKING POSITION':0});
       await enabled(quickUnload,false);
-      if(!isHawk)await enabled(animatedUnload,false);
+      if(!staticLoad)await enabled(animatedUnload,false);
       await alter({'BRAKE PARKING POSITION':1});
       await unloadNow(i);
-      if(!isHawk){
+      if(!staticLoad){
         await click(/^Quick Add$/i,12);
         await click(animatedUnload,10);
         const state=(await snap()).v;
@@ -273,20 +307,20 @@ async function run(){
         assert.equal(state[id+'ACTIVE'],1);
         assert.deepEqual([state[fwd],state[aft]],expected);
       }
-      print(slugs[i]+' Quick Add, parked protection, Quick Unload'+(isHawk?'':' and animated Unload'));
+      print(slugs[i]+' Quick Add, parked protection, Quick Unload'+(staticLoad?'':' and animated Unload'));
     }
     // Do not depend on unmounting the tablet between types. Both Black Hawk
     // presets have the same weight, so distinguish them by the number LVar.
     await open();await select(tabs[0]);await select(labels[1]);
-    for(const i of [2,3,2]){
+    for(const i of (withM777?[2,4,3,4,2]:[2,3,2])){
       await select(labels[i]);await enabled(/^Quick Add$/i);
       const before=await snap();
       assert.deepEqual([before.v[hawk],before.v[fwd],before.v[aft]],[0,0,0]);
       await click(/^Quick Add$/i,8);await enabled(quickUnload);
       const after=await snap();
       assert.deepEqual(after.writes.slice(before.writes.length).filter(([k])=>[hawk,fwd,aft].includes(k)),
-        [[hawk,'number',i-1],[fwd,'pounds',12511],[aft,'pounds',12511]]);
-      assert.equal(await page.locator('[data-hawk-plan="'+(i-1)+'"] [data-hawk]').count(),2);
+        [[hawk,'number',i-1],[fwd,'pounds',weights[i][0]],[aft,'pounds',weights[i][1]]]);
+      await checkPlan(i);
       await click(quickUnload,8);
     }
     await select(tabs[1]);await click(/^UH-60$/i);await select(tabs[0]);await select(labels[2]);
@@ -295,7 +329,7 @@ async function run(){
     await click(/^Quick Add$/i,12);
     const next=(await snap()).v;
     assert.deepEqual([next[hawk],next[fwd],next[aft],next[id+'SECURE']],[0,63000,63000,1]);
-    print('repeated DAP and SOAR switching after Quick Unload, stock UH-60 blocking, then Abrams Quick Add');
+    print('repeated static preset switching after Quick Unload, stock UH-60 blocking, then Abrams Quick Add');
     await open();await select(tabs[0]);await select(labels[2]);
     for (const [k,n] of [['BRAKE PARKING POSITION',0],['L:RR_C17_TUNNER_PHASE',2],[gross,559979],[fwd,9000]]){
       const old=(await snap()).v[k] || 0;
@@ -316,6 +350,19 @@ async function run(){
     assert.deepEqual([kept[hawk],kept[fwd],kept[aft]],[0,23000,12511]);
     assert.deepEqual(errors,[]);
     print('aircraft interlocks, gross margin, external cargo and global MH-60M tick while viewing Aircraft');
+    if(withM777){
+      await open();await select(tabs[0]);await select(labels[4]);
+      await click(/^Quick Add$/i,0);await click(/^Aircraft$/i,10);
+      const artillery=(await snap()).v;
+      assert.deepEqual([artillery[fwd],artillery[aft],artillery[hawk]],[30000,30000,3]);
+      await click(/^Cargo$/i,4);await enabled(quickUnload);
+      await alter({[fwd]:11000,[gross]:461000});await enabled(/Keep external weights/i);
+      await click(/Keep external weights/i,5);
+      const left=(await snap()).v;
+      assert.deepEqual([left[hawk],left[fwd],left[aft]],[0,11000,30000]);
+      assert.deepEqual(errors,[]);
+      print('M777A2 reservation, off-tab tick and external edits');
+    }
   } catch(e) {
     if(page && !page.isClosed()){
       console.error('Page errors',errors,'Visible controls',JSON.stringify(await buttons()));

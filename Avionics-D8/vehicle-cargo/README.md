@@ -1,6 +1,6 @@
 # C-17 vehicle cargo for MSFS 2024
 
-**Cargo > Vehicles** puts the vehicle presets, bay preview and transfer controls together. All four presets support **Quick Add** and **Quick Unload**. Both leave the ramp in its current position. Choose the animated option to watch the ground vehicles board, the crew secure the chains and the workers walk off the ramp. **Static Cargo** retains the original UH-60, pallet, ISU and fuel options. **Airdrop Cargo** retains the airdrop controls.
+**Cargo > Vehicles** puts the vehicle presets, bay preview and transfer controls together. The ground and helicopter builds provide four presets. The optional [M777A2 build](m777/README.md) adds a fifth. All five support **Quick Add** and **Quick Unload**. Both leave the ramp in its current position. Choose the animated option to watch the ground vehicles board, the crew secure the chains and the workers walk off the ramp. **Static Cargo** retains the original UH-60, pallet, ISU and fuel options. **Airdrop Cargo** retains the airdrop controls.
 
 This is an optional source proposal on top of [the D8 changes](https://github.com/Delta-Simulations/MSFS-C-17/pull/14). The code in this directory builds offline review files. The stock package, flight model and default installer stay unchanged. The full aircraft build needs private intermediate files and locally supplied models.
 
@@ -18,11 +18,11 @@ From the repository root, run the following with Python 3.12 and Node.js 22 or n
 python -B Avionics-D8/vehicle-cargo/tests/run.py
 ```
 
-The test assembles the actual vehicle and helicopter controllers. An in-memory simulator supplies the station weights and the same travel checkpoints as the model XML. The checks cover the gross-weight limit, interlocks, a brake pause, duplicate requests, missed writes, changed station values and the return to an empty bay. They also exercise both helicopter choices at 30 and 60 Hz.
+The test exercises the original vehicle and helicopter controllers and the optional M777A2 extension. An in-memory simulator supplies the station weights and the same travel checkpoints as the model XML. The checks cover the gross-weight limit, interlocks, a brake pause, duplicate requests, missed writes, changed station values and the return to an empty bay. They also exercise both helicopter choices and the six-model load at 30 and 60 Hz.
 
 ## Review in the simulator
 
-Park on a level, clear apron with the parking brake set. Finish any Tunner, FARP or airdrop operation and check both cargo stations. **Empty** clears both stations. Only use it when you intend to remove the current load. Browsing the four choices does not load cargo.
+Park on a level, clear apron with the parking brake set. Finish any Tunner, FARP or airdrop operation and check both cargo stations. **Empty** clears both stations. Only use it when you intend to remove the current load. Browsing the choices does not load cargo.
 
 | Selection | Forward / aft in lb | Loading | Clearing the bay |
 | --- | ---: | --- | --- |
@@ -30,10 +30,12 @@ Park on a level, clear apron with the parking brake set. Finish any Tunner, FARP
 | Abrams + 2 Oshkosh | 77,000 / 63,000 | Stage, lower ramp and load, or Quick Add | Unload and clear the stage, or Quick Unload |
 | 2 × MH-60M DAP | 12,511 / 12,511 | Quick Add | Quick Unload |
 | 2 × 160th SOAR | 12,511 / 12,511 | Quick Add | Quick Unload |
+| 6 × M777A2 (optional) | 30,000 / 30,000 | Quick Add | Quick Unload |
 
 - **Quick Unload.** With the aircraft parked and the brake set, wait for the load to be secured and the crew to finish. Select **Quick Unload** to skip the departure sequence. Verify that both station weights clear, the bay diagram empties and the ramp stays in place. Repeat with the ramp open and closed. For a ground load, **Unload** still runs the animated sequence.
 - **Ground transfers.** The solo sequence takes 142 seconds and the mixed sequence takes 316 seconds, before pauses and ramp travel. The mixed route brings the trucks in first. Two drivers stay seated in their cabs. Four workers attach the truck restraints while the Abrams approaches, secure the tank and leave via the ramp. Unloading brings the crew back. A separate MSFS marshaller guides staging. The route is scripted and cannot detect nearby obstacles.
 - **Helicopters.** Both pairs are static loads with folded main blades, extended tails, upright stabilators, scissored tail blades, chocks, chain restraints and protective covers. The pair appears once the preset and both payload stations agree. The two variants have the same simulated weight but distinct model selections.
+- **M777A2s.** Look for three pairs in the bay and six numbered positions on the tablet. The stands and chains should appear with the load. Quick Unload should clear the diagram and restore all 24 wall tensioners.
 - **Interlocks.** Confirm the tablet pauses with the brake released or another service active. For a missed payload write, check the values before retrying. If another system has changed the stations, **Keep external weights** releases the reservation and leaves those values untouched.
 - **Power and navigation.** The top-right **PWR** button blanks the tablet. Press it again to restore the display. Check a loaded pair through a power cycle and a visit to Aircraft, then remove it. Confirm both stations clear and the normal cargo presets are available again.
 
@@ -54,6 +56,14 @@ For the optional third stage, follow the [distance model build](../landing-gear/
 After the distance stage, follow the [chain and rack build guide](tie_downs/README.md). Both Abrams presets use 16 chains. The trucks and both MH-60M pairs also get new fittings. The guide includes renders, triangle counts and the required offline inputs.
 
 In the simulator, check that all six racks show four tensioners each in an empty bay. A secured solo Abrams leaves eight tensioners on the walls. A mixed load or either helicopter pair leaves the racks empty. Verify that unloading restores all 24, including with **Quick Unload**.
+
+### Optional six-M777A2 load
+
+The [M777A2 build and checks](m777/README.md) use the restraint upgrade and the matching four-preset tablet. Supply the licensed model locally. This step adds a single static load with timber supports, wheel pads and 24 chains.
+
+| Ramp view | Six positions on the EFB |
+| --- | --- |
+| ![Six green howitzers on timber supports](docs/m777-ramp.jpg) | ![Six positions and Quick Unload on the Cargo page](docs/ui-m777-loaded.png) |
 
 ## Remaining checks
 
